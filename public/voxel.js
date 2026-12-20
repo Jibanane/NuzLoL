@@ -66,7 +66,7 @@ export function createVoxelMountain() {
 
   function project(wx, wy, h, cs, sn) {
     const rx = wx * cs - wy * sn, ry = wx * sn + wy * cs;
-    return [LW / 2 + (rx - ry) * TILE * 0.72, LH * 0.6 + (rx + ry) * TILE * 0.36 - h * UNIT, rx + ry];
+    return [LW / 2 + (rx - ry) * TILE * 0.72, LH * 0.5 + (rx + ry) * TILE * 0.36 - h * UNIT, rx + ry];
   }
 
   function draw(t) {

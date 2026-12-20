@@ -83,6 +83,8 @@ function onFx(effects) {
     else if (e.type === 'runOver') queueCine(async () => { sfx.death(); await wait(400); toast('Run terminée', null, 'death'); });
     else if (e.type === 'void') { sfx.warn(); toast('Partie à vide', null, 'death', e.reason); }
     else if (e.type === 'achievement') queueCine(() => trophyAnim(e));
+    else if (e.type === 'skinWon') queueCine(() => skinRoulette(e.key, e.candidates, e.result));
+    else if (e.type === 'skinTicket') { sfx.item(); toast(`${cname(e.key)} gagne un Ticket skin`, e.key, 'gold', 'Ouvre sa fiche et clique sur la palette.'); }
     else if (e.type === 'trainerReward') queueCine(() => trainerAnim(e));
     else if (e.type === 'arena') queueCine(() => arenaAnim(e));
     else if (e.type === 'sash') queueCine(() => sashAnim(e.key));
@@ -149,6 +151,7 @@ function render() {
   renderDev();
   if (detailKey) renderDetail();
   if (tab === 'mountain' && run && run.status !== 'starter') mountVoxel();
+  if (tab === 'team' && run && run.status !== 'starter') mountPix();
   afterRender();
   checkNick();
 }
@@ -225,25 +228,27 @@ function card(c, opts = {}) {
     c.status === 'kidnapped' ? '<span class="tag kid">🚀 Kidnappé</span>' : '',
     c.status === 'gone' ? '<span class="tag angry">Parti</span>' : '',
   ].join('');
-  const acts = [];
-  if (!opts.readonly && run.status === 'active') {
-    const pcOk = run.rules.team.pcAccess === 'always' || run.pcOpen;
-    if (c.status === 'team') {
-      if (pcOk) acts.push(`<button class="small" data-action="move" data-key="${esc(c.key)}" data-to="pc">→ PC</button>`);
-      if (run.rules.pension.enabled) acts.push(`<button class="small" data-action="move" data-key="${esc(c.key)}" data-to="pension">→ Pension</button>`);
-    }
-    if (c.status === 'pc' && pcOk) acts.push(`<button class="small" data-action="move" data-key="${esc(c.key)}" data-to="team">→ Équipe</button>`);
-    if (c.status === 'pension') acts.push(`<button class="small" data-action="move" data-key="${esc(c.key)}" data-to="team">Reprendre</button>`);
-  }
   const dead = c.status === 'dead' || c.status === 'gone';
-  return `<div class="card ${c.shiny ? 'shiny' : ''} ${c.legendary ? 'legendary' : ''} stage${c.stage} ${dead ? 'dead' : ''} ${S.lol.pick === c.key ? 'picked' : ''}" data-action="detail" data-key="${esc(c.key)}" style="--splash:url('${splash(c.key, c.stage)}')">
+  return `<div class="card ${c.shiny ? 'shiny' : ''} ${c.legendary ? 'legendary' : ''} stage${c.stage} ${dead ? 'dead' : ''} ${S.lol.pick === c.key ? 'picked' : ''}" data-action="detail" data-key="${esc(c.key)}" style="--splash:url('${cardSplash(c)}')">
     <div class="art"></div>
     <div class="top"><div class="pwrap"><img class="portrait" src="${img(c.key)}" alt=""><span class="lvbadge">${c.level}</span></div>
-      <div class="grow"><div class="name">${c.shiny ? PLAT : ''}${esc(c.nickname || cname(c.key))}</div><div class="nick">${c.nickname ? esc(cname(c.key)) : esc(SOURCES[c.source] || c.source)}${dead && c.epitaph ? ` · 🪦 ${esc(c.epitaph)}` : ''}</div>
-      <div class="lvl">${c.games} partie${c.games > 1 ? 's' : ''} · ${c.wins} V · ${c.kills} kills</div></div></div>
+      <div class="grow"><div class="name">${c.shiny ? PLAT : ''}${esc(c.nickname || cname(c.key))}</div><div class="nick">${c.nickname ? esc(cname(c.key)) : ''}${dead && c.epitaph ? ` · « ${esc(c.epitaph)} »` : ''}</div>
+      <div class="src src-${esc(c.source)}">${esc(SOURCES[c.source] || c.source)} · partie ${c.caughtGame}</div>
+      <div class="cstats"><span>${ico('games')}<b>${c.games}</b></span><span>${ico('win')}<b>${c.wins}</b></span><span>${ico('kills')}<b>${c.kills}</b></span></div></div></div>
     ${run.rules.levels.enabled ? `<div class="xp" title="${c.xp} / ${S.xpTable[c.level - 1]} XP"><div style="width:${pct}%"></div></div>` : ''}
     <div class="tags">${tags}</div>
-    ${acts.length ? `<div class="actions">${acts.join('')}</div>` : ''}</div>`;
+  </div>`;
+}
+const cardSplash = (c) => (c.skin ? `${DD}/img/champion/splash/${encodeURIComponent(c.key)}_${c.skin}.jpg` : splash(c.key, c.stage));
+function moveButtons(c) {
+  const run = S.run; const acts = [];
+  if (run.status !== 'active') return '';
+  const pcOk = run.rules.team.pcAccess === 'always' || run.pcOpen;
+  const b = (to, label) => `<button class="mvb" data-action="move" data-key="${esc(c.key)}" data-to="${to}">${label}</button>`;
+  if (c.status === 'team') { if (run.rules.pension.enabled) acts.push(b('pension', 'Envoyer à la Pension')); if (pcOk) acts.push(b('pc', 'Ranger au PC')); }
+  if (c.status === 'pc' && pcOk) acts.push(b('team', 'Mettre dans l\'équipe'));
+  if (c.status === 'pension') acts.push(b('team', 'Reprendre de la Pension'));
+  return acts.length ? `<div class="mvrow">${acts.join('')}</div>` : '';
 }
 
 const byStatus = (st) => Object.values(S.run.champions).filter((c) => (Array.isArray(st) ? st.includes(c.status) : c.status === st)).sort((a, b) => a.link - b.link);
@@ -253,7 +258,21 @@ function teamView() {
   const size = S.run.rules.team.size;
   const slots = Array.from({ length: Math.max(0, size - byStatus('team').length) }, () => '<div class="slot"><span class="ball dim"></span></div>');
   return `<div class="panel"><h2>Équipe <span class="count">${byStatus('team').length}/${size}</span> <span class="grow"></span><button class="small" data-action="recap" title="Télécharger une image de ta run">📸 Récap</button></h2>
-    <div class="grid">${team.map((c) => card(c)).join('')}${slots.join('')}</div></div>`;
+    <div class="teamwrap">${pickHero()}<div class="grid team2">${team.map((c) => card(c)).join('')}${slots.join('')}</div></div></div>`;
+}
+let pixHero = null;
+function pickHero() {
+  const c = S.run.champions[S.lol.pick];
+  if (!c) return '';
+  return `<div class="pickhero ${c.shiny ? 'shiny' : ''}"><small>Sélectionné</small><div id="pixSlot"></div><b>${c.shiny ? PLAT : ''}${esc(c.nickname || cname(c.key))}</b><span>Niv. ${c.level}${c.stage ? ' ' + '★'.repeat(c.stage) : ''}</span></div>`;
+}
+async function mountPix() {
+  const slot = $('#pixSlot'); if (!slot) return;
+  const c = S.run.champions[S.lol.pick]; if (!c) return;
+  pixHero ||= import('/pixelchamp.js').then((m) => m.createPixelChamp());
+  const ph = await pixHero; const sl = $('#pixSlot'); if (!sl) return;
+  ph.set(c.key, c.skin || skinFor(c.key, c.stage)?.num || 0, c.shiny);
+  if (ph.canvas.parentNode !== sl) sl.append(ph.canvas);
 }
 function pcView() {
   const pc = byStatus('pc'); const pen = byStatus('pension'); const r = S.run.rules;
@@ -284,7 +303,7 @@ function dexView() {
     <div class="dexbar"><div style="width:${(100 * ever / list.length).toFixed(1)}%"></div></div>
     <div class="row" style="margin:12px 0">${f('all', 'Tous')}${f('run', '🟢 Dans la run')}${f('caught', '🔴 Déjà capturés')}${f('dead', '🪦 Morts (run)')}${f('seen', '👁 Croisés')}${f('unknown', '❔ Jamais vus')}
       <input id="dexSearch" class="grow" placeholder="Rechercher un champion…" value="${esc(dexSearch)}"></div>
-    <div class="dex">${shown.map((c) => { const st = state(c.key); const d = dex[c.key]; return `<div class="dexcell ${st}" ${run?.champions?.[c.key] ? `data-action="detail" data-key="${esc(c.key)}"` : ''} title="${esc(c.name)}${d ? ` · capturé dans ${d.runs.length} run(s) · ${d.deaths} mort(s) · croisé ${d.seen} fois${d.maxLevel ? ` · niv. max ${d.maxLevel}` : ''}` : ''}">
+    <div class="dex">${shown.map((c) => { const st = state(c.key); const d = dex[c.key]; return `<div class="dexcell ${st}" ${run?.champions?.[c.key] ? `data-action="detail" data-key="${esc(c.key)}"` : `data-action="dexInfo" data-key="${esc(c.key)}"`} title="${esc(c.name)}${d ? ` · capturé dans ${d.runs.length} run(s) · ${d.deaths} mort(s) · croisé ${d.seen} fois${d.maxLevel ? ` · niv. max ${d.maxLevel}` : ''}` : ''}">
       <img src="${img(c.key)}" alt="" loading="lazy">${d?.shiny ? '<i class="sh">✨</i>' : ''}${(S.legendaries || []).includes(c.key) ? '<i class="lg" title="Légendaire">🌟</i>' : ''}<span>${esc(c.name)}</span></div>`; }).join('') || '<div class="muted">Aucun champion.</div>'}</div></div>`;
 }
 document.addEventListener('input', (e) => { if (e.target.id === 'dexSearch') { dexSearch = e.target.value; const pos = e.target.selectionStart; render(); const i = $('#dexSearch'); i?.focus(); i?.setSelectionRange(pos, pos); } });
@@ -452,14 +471,15 @@ function rivalCard(run, mine) {
 }
 async function mountVoxel() {
   const slot = $('#voxSlot'); if (!slot) return;
-  if (!voxel) { const m = await import('/voxel.js'); voxel = m.createVoxelMountain(); }
-  slot.append(voxel.canvas);
+  voxel ||= import('/voxel.js').then((m) => m.createVoxelMountain());
+  const vx = await voxel; if (!$('#voxSlot')) return;
+  $('#voxSlot').append(vx.canvas);
   const run = S.run; const colors = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'];
   const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
   const markers = [{ t: ladderT(ladder(run.lastRank) ?? 0), color: colors[0], me: true },
     ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p, i) => ({ t: ladderT(ladder(p.view.lastRank) ?? 0), color: colors[(i + 1) % 6] })),
     ...(run.rival ? [{ t: ladderT(run.rival.ladder), color: '#cbd5e1' }] : [])];
-  voxel.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best })), markers });
+  vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best })), markers });
 }
 
 function multiView() {
@@ -624,7 +644,8 @@ function renderDetail() {
   const nextTxt = next ? [next.title, next.ribbon && `Ruban ${next.ribbon}`, next.item && S.items[next.item].name].filter(Boolean).join(' · ') : '';
   const stat = (ic, val, label, col) => `<div style="--sc:${col}"><i>${ico(ic)}</i><b>${val}</b><span>${label}</span></div>`;
   m.innerHTML = `<div class="box detail ${c.shiny ? 'shiny plat' : ''} stage${c.stage}" style="--acc:${acc}">
-    <div class="dhead" style="background-image:linear-gradient(180deg,rgba(11,16,32,0) 25%,rgba(14,20,42,.96) 100%),url('${splash(c.key, c.stage)}')">
+    <div class="dhead" style="background-image:linear-gradient(180deg,rgba(11,16,32,0) 25%,rgba(14,20,42,.96) 100%),url('${cardSplash(c)}')">
+      <button class="skinbtn" data-action="skinMenu" data-key="${esc(c.key)}" title="Choisir le skin">${ico('palette')}${c.skinTickets ? `<i>${c.skinTickets}</i>` : ''}</button>
       <button class="close" data-action="closeDetail" aria-label="Fermer">✕</button>
       <div class="lvring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" pathLength="100" style="stroke-dasharray:${pct} 100"/></svg><div class="lvin"><small>Niv.</small><b>${c.level}</b></div></div>
       <div class="dtitle grow"><div class="dname">${c.shiny ? PLAT : ''}<span>${esc(c.nickname || cname(c.key))}</span><button class="pen" data-action="nick" data-key="${esc(c.key)}" title="Changer le surnom">${ico('pencil')}</button></div>
@@ -638,15 +659,15 @@ function renderDetail() {
       ${next ? `<div class="dnext"><span class="ico">${ico('gift')}</span><div>Prochaine récompense au <b>niveau ${nextLv}</b><div>${esc(nextTxt)}</div></div></div>` : ''}
       <div class="dstats">${stat('games', c.games, 'Parties', '#60a5fa')}${stat('win', c.wins, 'Victoires', '#34d399')}${stat('rate', winrate + ' %', 'Winrate', winrate >= 50 ? '#34d399' : '#fb923c')}${stat('kills', c.kills, 'Kills', '#ef4444')}${stat('streak', c.inARow, "D'affilée", c.inARow >= run.rules.obedience.maxInARow - 1 ? '#fb923c' : '#a78bfa')}${stat('idle', c.sinceLastPlayed, 'Sans jouer', c.sinceLastPlayed >= run.rules.neglect.warnAfter ? '#ef4444' : '#94a3b8')}</div>
       ${detailExtras(c)}
-      ${(c.ribbons || []).length ? `<div class="dsec" style="--sc:#f5c542"><h3><em>${ico('ribbon')}</em>Rubans</h3><div class="row">${c.ribbons.map((r) => `<span class="ribbon">🎗 ${esc(r)}</span>`).join('')}</div></div>` : ''}
       <div class="dsec" style="--sc:#a78bfa"><h3><em>${ico('shield')}</em>Build hérité</h3>
       ${b && (b.items?.length || b.runes) ? `<div class="muted small">${b.from ? `Récupéré sur ${esc(b.from)}. ` : ''}${!c.buildFirstGameDone && forced ? `1re partie : construis les ${forced} premiers objets légendaires (+${run.rules.build.bonusXp} XP).` : ''}</div>
         ${b.runes?.keystone ? `<div class="runes"><span class="ks">✦ ${esc(b.runes.keystone)}</span><span>${esc(b.runes.primary || '')}</span><span>${esc(b.runes.secondary || '')}</span></div>` : ''}
         <div class="items">${(b.items || []).map((i, n) => `<div class="it ${n < forced && !c.buildFirstGameDone && i.legendary !== false ? 'forced' : ''}" title="${esc(i.name || i.id)}"><img src="${itemImg(i.id)}" alt=""><span>${esc(i.name || i.id)}</span></div>`).join('')}</div>`
         : '<div class="muted">Aucun build hérité (starter, œuf ou partie sans données).</div>'}</div>
+      ${(c.ribbons || []).length ? `<div class="dsec" style="--sc:#f5c542"><h3><em>${ico('ribbon')}</em>Rubans</h3><div class="row">${c.ribbons.map((r) => `<span class="ribbon">🎗 ${esc(r)}</span>`).join('')}</div></div>` : ''}
       <div class="dsec" style="--sc:#60a5fa"><h3><em>${ico('star')}</em>Récompenses de niveau</h3><div class="rewards">${rewardTrack(c, nextLv)}</div></div>
       ${c.status === 'dead' ? `<div class="dsec" style="--sc:#ef4444"><h3><em>${ico('grave')}</em>Épitaphe</h3><div>${c.epitaph ? `« ${esc(c.epitaph)} »` : '<span class="muted">Aucune.</span>'}</div></div>` : ''}
-      <div class="row" style="margin-top:16px">${c.status === 'dead' ? `<button class="small" data-action="epitaph" data-key="${esc(c.key)}">🪦 Épitaphe</button>` : ''}
+      ${moveButtons(c)}<div class="row" style="margin-top:16px">${c.status === 'dead' ? `<button class="small" data-action="epitaph" data-key="${esc(c.key)}">🪦 Épitaphe</button>` : ''}
         ${run.bag.candy > 0 && ['team', 'pc', 'pension'].includes(c.status) && c.level < maxLv ? `<button class="small gold" data-action="candyOn" data-key="${esc(c.key)}">🍬 Super Bonbon (${run.bag.candy})</button>` : ''}</div>
     </div></div>`;
 }
@@ -659,8 +680,8 @@ function detailExtras(c) {
   const weak = Object.entries(S.classBeats || {}).filter(([, v]) => tags.some((t) => v.includes(t))).map(([k]) => k);
   const chip = (t) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(S.classFr?.[t] || t)}</span>`;
   return `<div class="dgrid2">
-    <div class="dsec" style="--sc:#34d399"><h3><em>${ico('bag')}</em>Objet tenu</h3>${held ? `<div class="heldbox"><span class="hico">${itemIco(c.held, held.icon)}</span><div class="grow"><b>${esc(held.name)}</b><div class="muted small">${esc(held.text)}</div></div>${alive && run.status === 'active' ? `<button class="small" data-action="unequip" data-key="${esc(c.key)}">Retirer</button>` : ''}</div>` : '<div class="muted small">Rien.</div>'}
-      ${alive && run.status === 'active' && heldOpts.length ? `<div class="row" style="margin-top:8px">${heldOpts.map(([k, it]) => `<button class="small" data-action="equip" data-item="${k}" data-key="${esc(c.key)}">${itemIco(k, it.icon)} Donner ${esc(it.name)} (${run.bag[k]})</button>`).join('')}</div>` : ''}</div>
+    <div class="dsec" style="--sc:#34d399"><h3><em>${ico('bag')}</em>Objet tenu</h3>${held ? `<div class="heldbox"><span class="hico" data-tip="${esc(c.held)}">${itemIco(c.held, held.icon)}</span><div class="grow"><b>${esc(held.name)}</b><div class="muted small">${esc(held.text)}</div></div>${alive && run.status === 'active' ? `<button class="small" data-action="unequip" data-key="${esc(c.key)}">Retirer</button>` : ''}</div>` : '<div class="muted small">Rien.</div>'}
+      ${alive && run.status === 'active' && heldOpts.length ? `<div class="row" style="margin-top:8px">${heldOpts.map(([k, it]) => `<button class="small" data-tip="${k}" data-action="equip" data-item="${k}" data-key="${esc(c.key)}">${itemIco(k, it.icon)} Donner ${esc(it.name)} (${run.bag[k]})</button>`).join('')}</div>` : ''}</div>
     ${run.rules.classes?.enabled !== false && tags.length ? `<div class="dsec" style="--sc:#fb923c"><h3><em>${ico('swords')}</em>Faiblesses de classe</h3>
       <div class="small"><span class="muted">Super efficace contre</span> ${beats.map(chip).join(' ') || '—'}</div>
       <div class="small" style="margin-top:6px"><span class="muted">Craint</span> ${weak.map(chip).join(' ') || '—'}</div>
@@ -957,6 +978,83 @@ function casuPanel(run) {
 }
 document.addEventListener('change', (e) => { if (e.target.id === 'casuOn') api('/api/run/casu', { on: e.target.checked }).catch(() => {}); });
 
+// ---------- skins : palette + ticket ----------
+async function skinMenu(key) {
+  const c = S.run.champions[key]; if (!c) return;
+  const sk = (await loadSkins(key)) || [];
+  const owned = [0, ...(c.skins || [])];
+  let m = $('#skinModal'); if (!m) { m = document.createElement('div'); m.id = 'skinModal'; m.className = 'modal'; document.body.append(m); }
+  const evo = skinFor(key, c.stage);
+  const cur = c.skin ?? null;
+  const tile = (num, name, on, extra = '') => `<button class="sktile ${on ? 'on' : ''}" data-action="setSkin" data-key="${esc(key)}" data-num="${num}" ${extra}><img src="${DD}/img/champion/loading/${encodeURIComponent(key)}_${num}.jpg" alt="" loading="lazy"><span>${esc(name)}</span></button>`;
+  m.innerHTML = `<div class="box skinbox"><button class="close" data-action="skinClose">${ico('close')}</button><h2>${ico('palette')} Skins de ${esc(c.nickname || cname(key))}</h2>
+    <div class="sktiles">${tile('', evo ? `Évolution : ${evo.name}` : 'Par défaut', cur == null)}${owned.filter((n) => n).map((n) => tile(n, sk.find((x) => x.num === n)?.name || `Skin ${n}`, cur === n)).join('')}${!owned.includes(0) ? '' : tile(0, 'Classique', cur === 0)}</div>
+    <div class="skfoot"><span class="muted">${sk.length ? `${(c.skins || []).length} / ${Math.max(0, sk.length - 1)} skins obtenus` : ''}</span><span class="grow"></span>
+    <button class="primary" data-action="skinRoll" data-key="${esc(key)}" ${c.skinTickets > 0 && S.run.status === 'active' ? '' : 'disabled'}>Ticket skin (${c.skinTickets || 0}) : lancer la roue</button></div>
+    <div class="muted small">Un ticket aux niveaux 3, 6 et 9 de chaque champion.</div></div>`;
+}
+function skinRoulette(key, cands, result) {
+  // bande façon ouverture de caisse : les skins défilent et ralentissent sous le repère
+  return new Promise((done) => {
+    const m = document.createElement('div'); m.className = 'modal skinroll';
+    const TW = 132; const n = 46; const win = n - 6;
+    const pickR = () => cands[Math.floor(Math.random() * cands.length)];
+    const list = Array.from({ length: n }, (_, i) => (i === win ? result : pickR()));
+    m.innerHTML = `<div class="box"><h2>${ico('palette')} Ticket skin · ${esc(cname(key))}</h2><div class="strip"><div class="marker"></div><div class="track">${list.map((x) => `<div class="st"><img src="${DD}/img/champion/loading/${encodeURIComponent(key)}_${x.num}.jpg" alt=""><span>${esc(x.name)}</span></div>`).join('')}</div></div><div class="result"></div></div>`;
+    document.body.append(m);
+    const track = m.querySelector('.track'); const W = m.querySelector('.strip').clientWidth;
+    const target = win * TW + TW / 2 - W / 2 + (Math.random() * 60 - 30);
+    const t0 = performance.now(); const dur = 5200; let lastI = -1;
+    (function f(t) {
+      const k = Math.min(1, (t - t0) / dur); const e = 1 - Math.pow(1 - k, 4);
+      const x = target * e; track.style.transform = `translateX(${-x}px)`;
+      const i = Math.floor((x + W / 2) / TW); if (i !== lastI) { lastI = i; sfx.slot(); }
+      if (k < 1) requestAnimationFrame(f);
+      else {
+        m.querySelectorAll('.st')[win].classList.add('won'); sfx.win(); burst({ n: 110, star: true });
+        m.querySelector('.result').innerHTML = `<b class="gold">${esc(result.name)}</b> équipé sur ${esc(cname(key))} !`;
+        setTimeout(() => { m.remove(); done(); }, 2400);
+      }
+    })(t0);
+  });
+}
+
+// ---------- bulle d'info des objets (après 1 s de survol) ----------
+let tipTimer = null; let tipEl = null;
+document.addEventListener('pointerover', (e) => {
+  const t = e.target.closest?.('[data-tip]'); if (!t || t === tipEl) return;
+  clearTimeout(tipTimer); $('#itemTip')?.remove(); tipEl = t;
+  tipTimer = setTimeout(() => {
+    const it = S?.items?.[t.dataset.tip]; if (!it || !t.isConnected) return;
+    const r = t.getBoundingClientRect();
+    const d = document.createElement('div'); d.id = 'itemTip';
+    d.innerHTML = `<div class="tiph">${itemIco(t.dataset.tip, it.icon)}<b>${esc(it.name)}</b>${it.rarity ? `<span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(it.rarity)}</span>` : ''}</div><div>${esc(it.text)}</div>`;
+    document.body.append(d);
+    const w = d.offsetWidth; d.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; d.style.top = `${r.top - d.offsetHeight - 10}px`;
+    if (r.top - d.offsetHeight - 10 < 8) d.style.top = `${r.bottom + 10}px`;
+    sfx.vwip();
+  }, 1000);
+});
+document.addEventListener('pointerout', (e) => {
+  if (!tipEl || tipEl.contains(e.relatedTarget)) return;
+  clearTimeout(tipTimer); tipEl = null; const d = $('#itemTip'); if (d) { d.classList.add('out'); setTimeout(() => d.remove(), 150); }
+});
+
+// ---------- Pokédex : fiche courte pour les champions hors de la run ----------
+function dexInfo(key) {
+  const ch = champs[key]; if (!ch) return;
+  const d = S.dex?.[key];
+  let m = $('#dexModal'); if (!m) { m = document.createElement('div'); m.id = 'dexModal'; m.className = 'modal'; document.body.append(m); }
+  const leg = (S.legendaries || []).includes(key);
+  const beats = [...new Set((ch.tags || []).flatMap((t) => S.classBeats?.[t] || []))];
+  m.innerHTML = `<div class="box dexbox" style="--splash:url('${splash(key)}')"><button class="close" data-action="dexClose">${ico('close')}</button>
+    <div class="dxh"><img src="${img(key)}" alt=""><div><h2>${leg ? '🌟 ' : ''}${esc(ch.name)}</h2><div class="dsub">${esc(ch.title || '')}</div>
+    <div class="row" style="gap:6px;margin-top:6px">${(ch.tags || []).map((t) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(ROLE_FR[t] || t)}</span>`).join('')}</div></div></div>
+    <div class="dxstats"><div><b>${d?.seen || 0}</b><span>fois croisé</span></div><div><b>${d?.runs?.length || 0}</b><span>runs capturé</span></div><div><b>${d?.deaths || 0}</b><span>morts</span></div><div><b>${d?.maxLevel || '–'}</b><span>niveau max</span></div></div>
+    ${beats.length ? `<div class="small" style="margin-top:10px"><span class="muted">Super efficace contre</span> ${beats.map((t) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(ROLE_FR[t] || t)}</span>`).join(' ')}</div>` : ''}
+    ${leg ? '<div class="muted small" style="margin-top:8px">Légendaire : capturable seulement avec assez de badges.</div>' : ''}</div>`;
+}
+
 // ---------- surnom obligatoire ----------
 let nickOpen = null;
 function checkNick() {
@@ -1002,6 +1100,7 @@ const THEMES = { rouge: 'Rouge', bleu: 'Bleu', or: 'Or' };
 function applyDisplay() {
   document.body.dataset.theme = localStorage.getItem('nuzlol-theme') || 'rouge';
   document.body.classList.toggle('streamer', localStorage.getItem('nuzlol-streamer') === '1');
+  document.body.dataset.tabs = localStorage.getItem('nuzlol-tabs') || 'line';
 }
 applyDisplay();
 function displayPop() {
@@ -1010,6 +1109,7 @@ function displayPop() {
   const th = document.body.dataset.theme;
   p.innerHTML = `<div class="pophead"><b>🎨 Affichage</b><button class="small" data-action="displayClose">✕</button></div>
     <div class="muted small">Thème</div><div class="row themes">${Object.entries(THEMES).map(([k, n]) => `<button class="small th-${k} ${th === k ? 'on' : ''}" data-action="theme" data-t="${k}"><i></i>${n}</button>`).join('')}</div>
+    <div class="muted small">Onglets</div><div class="row themes"><button class="small ${document.body.dataset.tabs === 'line' ? 'on' : ''}" data-action="tabsMode" data-m="line">Une ligne</button><button class="small ${document.body.dataset.tabs === 'side' ? 'on' : ''}" data-action="tabsMode" data-m="side">Barre latérale</button></div>
     <label class="sw"><input type="checkbox" id="streamerOn" ${document.body.classList.contains('streamer') ? 'checked' : ''}> Mode streamer <span class="muted small">(tout en grand, infos perso masquées)</span></label>
     <button class="small" data-action="tuto">❔ Revoir le tutoriel</button>`;
   return p;
@@ -1146,6 +1246,7 @@ document.addEventListener('click', async (ev) => {
   const tb = ev.target.closest('#tabs button');
   if (tb) { sfx.click(); tab = tb.dataset.tab; location.hash = tab; render(); return; }
   if (ev.target.id === 'detail') { sfx.close(); detailKey = null; renderDetail(); return; }
+  if (['skinModal', 'dexModal'].includes(ev.target.id)) { sfx.close(); ev.target.remove(); return; }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action; const key = el.dataset.key;
@@ -1163,6 +1264,13 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'move') await api('/api/run/move', { key, to: el.dataset.to });
     else if (a === 'closePc') await api('/api/run/close-pc');
     else if (a === 'useItem') await api('/api/run/item', { item: el.dataset.item });
+    else if (a === 'skinMenu') { sfx.open(); await skinMenu(key); }
+    else if (a === 'skinClose') { sfx.close(); $('#skinModal')?.remove(); }
+    else if (a === 'setSkin') { await api('/api/run/skin', { key, num: el.dataset.num === '' ? null : Number(el.dataset.num) }); await skinMenu(key); }
+    else if (a === 'skinRoll') { const sk = await loadSkins(key); if (!sk?.length) { toast('Impossible de charger les skins', null, 'death'); return; } $('#skinModal')?.remove(); await api('/api/run/item', { item: 'skinTicket', key, skins: sk }); }
+    else if (a === 'dexInfo') { sfx.open(); dexInfo(key); }
+    else if (a === 'dexClose') { sfx.close(); $('#dexModal')?.remove(); }
+    else if (a === 'tabsMode') { localStorage.setItem('nuzlol-tabs', el.dataset.m); applyDisplay(); displayPop(); placeTabGlass(null, true); }
     else if (a === 'equip') await api('/api/run/item', { item: el.dataset.item, key });
     else if (a === 'equipSel') await api('/api/run/item', { item: el.dataset.item, key: devVal(`held-${el.dataset.item}`) });
     else if (a === 'unequip') await api('/api/run/item', { item: 'unequip', key });
@@ -1215,6 +1323,7 @@ document.addEventListener('click', async (ev) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F2' || (e.key === '²' && !e.target.matches('input,textarea'))) { e.preventDefault(); devOpen = !devOpen; localStorage.setItem('nuzlol-dev', devOpen ? '1' : '0'); render(); }
+  if (e.key === 'Escape' && ($('#skinModal') || $('#dexModal'))) { sfx.close(); $('#skinModal')?.remove(); $('#dexModal')?.remove(); return; }
   if (e.key === 'Escape' && detailKey) { sfx.close(); detailKey = null; renderDetail(); }
 });
 

@@ -121,6 +121,12 @@ function levelUp(s, c, now, ctx, effects) {
   if (reward?.item && ITEMS[reward.item]) { s.bag[reward.item] = (s.bag[reward.item] || 0) + 1; got.push(ITEMS[reward.item].name); }
   log(s, now, 'level', `${nameOf(ctx, c.key)} passe niveau ${c.level} !${got.length ? ` Récompense : ${got.join(', ')}.` : ''}`, { key: c.key });
   effects.push({ type: 'levelUp', key: c.key, level: c.level, reward: reward ? { ...reward, itemName: reward.item ? ITEMS[reward.item]?.name : null } : null });
+  // Ticket skin : niveaux 3, 6 et 9, donc 3 par champion
+  if ([3, 6, 9].includes(c.level) && (c.ticketsEarned || 0) < 3) {
+    c.ticketsEarned = (c.ticketsEarned || 0) + 1; c.skinTickets = (c.skinTickets || 0) + 1;
+    log(s, now, 'item', `${nameOf(ctx, c.key)} gagne un Ticket skin !`, { key: c.key });
+    effects.push({ type: 'skinTicket', key: c.key });
+  }
   if (stageFor(s, c)) {
     log(s, now, 'evolution', `${nameOf(ctx, c.key)} évolue (stade ${c.stage}) au niveau ${c.level} !`, { key: c.key });
     effects.push({ type: 'evolution', key: c.key, stage: c.stage });
@@ -631,6 +637,16 @@ export function trainerProgress(s, now = Date.now()) {
   return effects;
 }
 
+export function setSkin(state, key, num) {
+  const s = clone(state);
+  const c = s.champions[key];
+  if (!c) throw new RuleError('Champion inconnu.');
+  const n = num == null ? null : Number(num);
+  if (n != null && n !== 0 && !(c.skins || []).includes(n)) throw new RuleError('Skin non obtenu.');
+  c.skin = n;
+  return { state: s, effects: [] };
+}
+
 // ---------- mode Casu ----------
 export function casuGoal(s, goal) {
   const cs = Object.values(s.champions);
@@ -703,9 +719,22 @@ export function publicView(s) {
 }
 
 // ---------- sac ----------
-export function useItem(state, item, { key = null, now = Date.now(), ctx = {} } = {}) {
+export function useItem(state, item, { key = null, skins = null, now = Date.now(), ctx = {} } = {}) {
   const s = clone(state);
   const effects = [];
+  if (item === 'skinTicket') {
+    const c = s.champions[key];
+    if (!c) throw new RuleError('Champion inconnu.');
+    if (!(c.skinTickets > 0)) throw new RuleError('Ce champion n\'a pas de Ticket skin.');
+    c.skins ||= [];
+    const all = (Array.isArray(skins) ? skins : []).filter((x) => Number.isInteger(x?.num) && x.num > 0).map((x) => ({ num: x.num, name: String(x.name || '').slice(0, 80) }));
+    const cands = all.filter((x) => !c.skins.includes(x.num));
+    if (!cands.length) throw new RuleError('Ce champion a déjà tous ses skins.');
+    const won = cands[Math.floor(rand(s) * cands.length)];
+    c.skins.push(won.num); c.skin = won.num; c.skinTickets--;
+    log(s, now, 'item', `Ticket skin : ${nameOf(ctx, key)} obtient le skin « ${won.name} » !`, { key });
+    return { state: s, effects: [{ type: 'skinWon', key, candidates: cands.slice(0, 40), result: won }] };
+  }
   if (item === 'unequip') {
     const c = s.champions[key];
     if (!c?.held) throw new RuleError('Ce champion ne tient rien.');
@@ -802,7 +831,7 @@ export function normalize(state) {
   s.boost ||= {};
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
-  for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.nickPending ??= false; c.legendary ??= LEGENDARIES.includes(c.key); }
+  for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.skins ||= []; c.skin ??= null; c.skinTickets ??= 0; c.ticketsEarned ??= 0; c.nickPending ??= false; c.legendary ??= LEGENDARIES.includes(c.key); }
   s.trainerClaimed ||= [];
   s.casuDone ||= [];
   s.arena ??= null;

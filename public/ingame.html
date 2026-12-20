@@ -48,6 +48,7 @@
   @keyframes alin { from { opacity: 0; transform: translateX(-40px) scale(.9); } }
   @keyframes alout { to { opacity: 0; transform: translateX(-30px); } }
   #pick { padding: 10px; width: 250px; display: none; }
+  #pixbox { display: flex; justify-content: center; margin: -4px 0 4px; } #pixbox canvas { width: 144px; height: 180px; image-rendering: pixelated; }
   #pick .ph { display: flex; gap: 10px; align-items: center; }
   #pick .ph img { width: 46px; height: 46px; border-radius: 10px; border: 2px solid #000; }
   #pick .nm { font-size: 15px; font-weight: 800; } #pick .nm small { display: block; font-size: 11px; color: #94a3b8; font-weight: 600; }
@@ -89,10 +90,12 @@
 <div class="panel" id="capture"><span class="ball spin" style="width:22px;height:22px"></span><span id="captureTxt"></span></div>
 <div class="panel" id="event"></div>
 <div id="warn"></div>
-<div id="side"><div class="panel" id="pick"></div><div class="panel hidden" id="kills"></div><div id="alert"></div></div>
+<div id="side"><div class="panel" id="pick"><div id="pixbox"></div><div id="pickinfo"></div></div><div class="panel hidden" id="kills"></div><div id="alert"></div></div>
 <div id="cine"></div>
 <script type="module">
 import { sfx, burst } from '/fx.js';
+import { createPixelChamp } from '/pixelchamp.js';
+const pix = createPixelChamp();
 const params = new URLSearchParams(location.search);
 const SOUND = params.get('sound') === '1';
 const ALWAYS = params.get('always') === '1'; // afficher même hors partie (tests)
@@ -207,7 +210,9 @@ function render() {
     const b = me.build || {}; const forced = run.rules.build.forcedFirstGame;
     const it = (i, n) => `<img class="${n < forced && !me.buildFirstGameDone ? 'f' : ''}" src="https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/item/${i.id}.png" title="${esc(i.name || '')}">`;
     const held = me.held ? S.items[me.held] : null;
-    $('pick').innerHTML = `<div class="ph"><img src="${img(me.key)}"><div class="nm">${me.shiny ? '★ ' : ''}${esc(me.nickname || names[me.key])}<small>${me.nickname ? esc(names[me.key]) + ' · ' : ''}${me.stage ? '★'.repeat(me.stage) + ' · ' : ''}${me.games} parties</small></div><div class="lvl"><small>NIV.</small>${me.level}</div></div>
+    if (!pix.canvas.parentNode) $('pixbox').append(pix.canvas);
+    pix.set(me.key, me.skin || 0, me.shiny);
+    $('pickinfo').innerHTML = `<div class="ph"><img src="${img(me.key)}"><div class="nm">${me.shiny ? '★ ' : ''}${esc(me.nickname || names[me.key])}<small>${me.nickname ? esc(names[me.key]) + ' · ' : ''}${me.stage ? '★'.repeat(me.stage) + ' · ' : ''}${me.games} parties</small></div><div class="lvl"><small>NIV.</small>${me.level}</div></div>
       <div class="bar"><i style="width:${pctXp}%"></i></div>
       ${b.runes?.keystone ? `<div class="ru">Runes : <b>${esc(b.runes.keystone)}</b> · ${esc(b.runes.primary || '')} / ${esc(b.runes.secondary || '')}</div>` : '<div class="ru">Runes libres</div>'}
       ${(b.items || []).length ? `<div class="its">${b.items.slice(0, 6).map(it).join('')}</div>` : ''}

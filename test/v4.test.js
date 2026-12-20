@@ -107,3 +107,17 @@ test('v4.1 : surnom obligatoire et mode Casu', () => {
   assert.equal(fx.length, 1); assert.equal(fx[0].lv, 5);
   assert.equal(E.casuProgress(s, 2).length, 0);
 });
+
+test('v4.2 : tickets skin aux niveaux 3, 6, 9 et roue de skins', () => {
+  let s = started();
+  const k = me(s);
+  s = E.dev(s, 'levelUp', { key: k, n: 9 }, { ctx }).state;
+  assert.equal(s.champions[k].skinTickets, 3);
+  const skins = [{ num: 0, name: 'Classique' }, { num: 1, name: 'A' }, { num: 2, name: 'B' }];
+  const r = E.useItem(s, 'skinTicket', { key: k, skins, ctx });
+  const c = r.state.champions[k];
+  assert.equal(c.skinTickets, 2); assert.equal(c.skins.length, 1); assert.equal(c.skin, c.skins[0]);
+  assert.ok(c.skin > 0);
+  s = E.setSkin(r.state, k, null).state; assert.equal(s.champions[k].skin, null);
+  assert.throws(() => E.setSkin(s, k, 99));
+});

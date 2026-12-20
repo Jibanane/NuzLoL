@@ -78,6 +78,18 @@ export const sfx = {
   // fermeture : souffle qui redescend + petite note grave
   close: play(() => { whoosh(0, { dur: 0.22, from: 4000, to: 400, vol: 0.04, q: 0.8 }); pluck(64, 0.04, { dur: 0.2, vol: 0.06, bright: 1600 }); bell(71, 0.06, { dur: 0.4, vol: 0.03, index: 1 }); }),
   tick: play(() => bell(96, 0, { dur: 0.08, vol: 0.03, ratio: 2, index: 0.6 })),
+  // « vwip » : glissando doux et rond vers le haut, puis petite bulle (bulle d'info)
+  vwip: play(() => {
+    const c = ac(); const t = now();
+    const o = c.createOscillator(); const g = c.createGain(); const f = c.createBiquadFilter();
+    o.type = 'sine'; o.frequency.setValueAtTime(N(67), t); o.frequency.exponentialRampToValueAtTime(N(86), t + 0.09);
+    f.type = 'lowpass'; f.frequency.value = 3200;
+    env(g, t, 0.01, 0.06, 0.16); o.connect(f).connect(g).connect(bus('sfx')); o.start(t); o.stop(t + 0.22);
+    whoosh(0, { dur: 0.12, from: 1200, to: 6000, vol: 0.018, q: 0.7 });
+    bell(91, 0.07, { dur: 0.25, vol: 0.025, ratio: 2, index: 0.5 });
+  }),
+  // roulette de skins : petit clic sec
+  slot: play(() => pluck(88, 0, { dur: 0.05, vol: 0.035, bright: 5000 })),
   shake: play(() => {
     whoosh(0, { dur: 0.35, from: 600, to: 3000, vol: 0.06 });
     [0.45, 0.95, 1.45].forEach((t, i) => { thump(t, { vol: 0.18 }); pluck(55 + i, t, { dur: 0.1, vol: 0.05, bright: 1200 }); });
