@@ -17,6 +17,20 @@ Sans LoL, **`Lancer_Demo.bat`** ouvre un mode démo qui simule des parties.
 
 Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://localhost:3456/overlay.
 
+## Nouveautés v2
+
+- **Mises à jour automatiques** : à chaque lancement (puis toutes les 30 min), l'app vérifie le dépôt GitHub [Jibanane/NuzLoL](https://github.com/Jibanane/NuzLoL), télécharge la nouvelle version et redémarre toute seule. Tes runs (dossier `data/`) ne sont jamais touchées. Si le dépôt passe en privé, colle un jeton GitHub (accès « Contents : Read ») dans l'onglet Règles.
+- **Niveaux gratifiants** : chaque niveau donne un ruban et un objet (Super Ball, Super Bonbon, Repousse, Honor Ball), avec une animation dédiée ; évolutions aux niveaux 5 et 10, Médaille de Maître au 10.
+- **Sac** : les objets gagnés s'utilisent depuis l'onglet Sac (Super Bonbon = +1 niveau, Super Ball = drops ×2 la partie suivante ; Honor Ball = tu choisis ta capture sur la roue ; Repousse bloque le prochain event négatif).
+- **Montagne des rangs** : ton ascension de Fer à Challenger, avec les autres joueurs du salon dessus.
+- **Événements aléatoires** : Team Rocket, Centre Pokémon, Rôle imposé, Éblouissement, Super Ball, Super Bonbon, Cadeau du Prof, Hautes herbes, Rival (XP ×2).
+- **Tout est automatique** : morts, XP, level up et roue de capture (qui tourne seule après 4 s).
+- **Fiches champion** : clique sur un champion pour voir son niveau, ses stats, ses rubans, son build hérité et ses récompenses à venir.
+- **Console dev** : touche **F2** (ou ²) pour tuer, ressusciter, level up, rank up, simuler une victoire ou une défaite, déclencher un event, donner des objets…
+- **Overlay en jeu** : **`Lancer_Overlay.bat`** affiche ton équipe, les kills qui peuvent donner une capture et les alertes par-dessus LoL (mets le jeu en *Fenêtre sans bordure*). Ctrl+Maj+O pour le masquer. La première fois, il installe Electron (une minute).
+- **Tester l'overlay sans lancer LoL** : ouvre http://localhost:3456/overlay-test et clique sur les boutons (partie simulée, kills, level up, Team Rocket, victoire…).
+- **Sons et animations** : bouton 🔊 en haut pour couper le son.
+
 ## Les règles (d'après les lives de Splinter, toutes réglables dans l'onglet Règles)
 
 | Règle | Par défaut |
