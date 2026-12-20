@@ -7,17 +7,23 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+  <div class="bgfx" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
   <header>
-    <div class="logo"><span class="ball"></span>NuzLoL</div>
+    <div class="logo"><span class="ball"></span>Nuz<b>LoL</b></div>
     <span class="pill" id="lolStatus"><span class="dot"></span>LoL</span>
     <span class="pill hidden" id="roomStatus"><span class="dot"></span>Salon</span>
+    <span id="updStatus"></span>
     <div class="stats" id="stats"></div>
+    <button class="icon" id="muteBtn" data-action="mute" title="Son">🔊</button>
+    <button class="icon" data-action="devToggle" title="Console dev (F2)">🛠</button>
   </header>
   <main>
     <div id="banners"></div>
     <nav class="tabs" id="tabs">
       <button data-tab="team" class="active">Équipe</button>
+      <button data-tab="mountain">Montagne</button>
       <button data-tab="pc">PC &amp; Pension</button>
+      <button data-tab="bag">Sac <span class="badge-count hidden" id="bagCount"></span></button>
       <button data-tab="dead">Cimetière</button>
       <button data-tab="log">Journal</button>
       <button data-tab="multi">Multijoueur</button>

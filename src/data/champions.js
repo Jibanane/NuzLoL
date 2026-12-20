@@ -21,12 +21,13 @@ export async function loadData(dataDir) {
   try { cache = JSON.parse(await readFile(cacheFile, 'utf8')); } catch { /* pas de cache */ }
   try {
     const [version] = await getJson(`${DD}/api/versions.json`);
-    if (!cache || cache.version !== version) {
+    if (!cache || cache.version !== version || cache.schema !== 2) {
       const ch = await getJson(`${DD}/cdn/${version}/data/fr_FR/champion.json`);
       const it = await getJson(`${DD}/cdn/${version}/data/fr_FR/item.json`);
       cache = {
+        schema: 2,
         version,
-        champions: Object.values(ch.data).map((c) => ({ key: c.id, id: Number(c.key), name: c.name, tags: c.tags })),
+        champions: Object.values(ch.data).map((c) => ({ key: c.id, id: Number(c.key), name: c.name, title: c.title, tags: c.tags })),
         items: Object.fromEntries(Object.entries(it.data).map(([id, x]) => [id, {
           name: x.name, gold: x.gold?.total || 0,
           legendary: !(x.into || []).length && (x.gold?.total || 0) >= 2000 && !(x.tags || []).includes('Consumable'),
@@ -51,6 +52,7 @@ export function makeCatalog(cache) {
     items: cache.items,
     names: Object.fromEntries(cache.champions.map((c) => [c.key, c.name])),
     idToKey: (id) => byId.get(Number(id)) || null,
+    splash: (key) => `${DD}/cdn/img/champion/splash/${key}_0.jpg`,
     img: (key) => `${DD}/cdn/${cache.version}/img/champion/${key}.png`,
   };
 }

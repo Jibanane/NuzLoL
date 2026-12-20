@@ -7,7 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import * as E from '../engine/engine.js';
-import { DEFAULT_RULES, EVENTS, TIER_FR } from '../engine/rules.js';
+import { DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS } from '../engine/rules.js';
+import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './updater.js';
 import { loadData } from '../data/champions.js';
 import { Watcher } from '../lol/watcher.js';
 import { RoomClient } from '../sync/client.js';
@@ -35,12 +36,14 @@ function saveStore() {
 }
 
 await loadStore();
+store.run = E.normalize(store.run);
 const catalog = await loadData(dataDir);
 const ctx = () => ({ champions: catalog.champions, names: catalog.names, excluded: room.othersChampions() });
 const name = (k) => catalog.names[k] || k;
 
 // ---------- état en direct ----------
-const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, demo: DEMO };
+const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, liveEnemies: null, demo: DEMO, fake: false };
+const update = { status: 'unknown', version: await currentVersion(root), latest: null, error: null, hasToken: false, repo: null };
 let pendingGame = null; // partie dont les kills sont à saisir
 const room = new RoomClient();
 const uiClients = new Set();
@@ -56,6 +59,9 @@ function snapshot() {
     catalog: { version: catalog.version },
     defaults: DEFAULT_RULES,
     events: Object.fromEntries(Object.entries(EVENTS).map(([k, v]) => [k, v.name])),
+    items: ITEMS,
+    rewards: LEVEL_REWARDS,
+    update,
     tiers: TIER_FR,
     xpTable: Array.from({ length: 10 }, (_, i) => E.xpToNext(i + 1)),
   };
@@ -87,7 +93,18 @@ async function apply(fn) {
   push();
   shareEffects(effects);
   publishView();
+  scheduleAutoSpin();
   return effects;
+}
+
+let spinTimer = null;
+function scheduleAutoSpin() {
+  const s = store.run;
+  if (spinTimer || !s || s.status !== 'active' || !s.pending.wheels.length || !s.rules.auto.spinWheel || s.bag.honorBall > 0) return;
+  spinTimer = setTimeout(async () => {
+    spinTimer = null;
+    try { await apply((st) => E.spinWheel(st, { ctx: ctx() })); } catch (e) { if (!(e instanceof E.RuleError)) console.error(e); }
+  }, Math.max(0, s.rules.auto.spinDelay) * 1000);
 }
 
 // ---------- multijoueur ----------
@@ -153,8 +170,8 @@ if (!DEMO) {
     lol.pickWarning = champion && store.run ? E.checkPick(store.run, champion, ctx()) : null;
     push();
   });
-  watcher.on('liveKills', (k) => { lol.liveKills = k; push(); });
-  watcher.on('game', (g) => { lol.liveKills = null; lol.pick = lol.pickWarning = null; onGame(g).catch((e) => console.error(e)); });
+  watcher.on('live', ({ kills, enemies }) => { if (!lol.fake) { lol.liveKills = kills; lol.liveEnemies = enemies; push(); } });
+  watcher.on('game', (g) => { lol.liveKills = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).catch((e) => console.error(e)); });
   watcher.start();
 }
 
@@ -173,15 +190,19 @@ const json = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'a
 
 function randomGame(body) {
   const s = store.run;
+  if (lol.fake && lol.liveEnemies && body.kills == null) body = { ...body, liveKills: lol.liveKills, enemies: lol.liveEnemies };
   const team = E.team(s).filter((c) => !c.resting);
   const champion = body.champion || (team.length ? team[Math.floor(Math.random() * team.length)].key : catalog.champions[0].key);
-  const enemies = [...catalog.champions].sort(() => Math.random() - 0.5).slice(0, 5).map((c) => c.key).filter((k) => k !== champion);
-  const kills = {};
-  const n = body.kills ?? Math.floor(Math.random() * 9);
-  for (let i = 0; i < n; i++) { const k = enemies[Math.floor(Math.random() * enemies.length)]; kills[k] = (kills[k] || 0) + 1; }
+  const enemies = body.enemies || [...catalog.champions].sort(() => Math.random() - 0.5).slice(0, 5).map((c) => c.key).filter((k) => k !== champion);
+  let kills = body.liveKills ? { ...body.liveKills } : {};
+  if (!body.liveKills) {
+    const n = body.kills ?? Math.floor(Math.random() * 9);
+    for (let i = 0; i < n; i++) { const k = enemies[Math.floor(Math.random() * enemies.length)]; kills[k] = (kills[k] || 0) + 1; }
+  }
+  if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveEnemies: null, phase: null });
   const itemIds = Object.entries(catalog.items).filter(([, i]) => i.legendary).map(([id]) => Number(id));
   const builds = Object.fromEntries(enemies.map((k) => [k, { items: [...itemIds].sort(() => Math.random() - 0.5).slice(0, 4).map((id) => ({ id })), runes: null, from: 'Adversaire' }]));
-  return { gameId: 'demo-' + Date.now(), queueId: 420, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, enemies, builds, items: [], spells: [4, 14] };
+  return { gameId: 'test-' + Date.now(), queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, enemies, builds, items: [], spells: [4, 14] };
 }
 
 async function route(req, res, url) {
@@ -212,7 +233,46 @@ async function route(req, res, url) {
     }
     case '/api/run/starter': await apply((s) => E.chooseStarter(s, b.key, { ctx: c })); break;
     case '/api/run/reroll': await apply((s) => E.rerollStarters(s, { champions: catalog.champions, excluded: c.excluded })); break;
-    case '/api/run/wheel': await apply((s) => E.spinWheel(s, { ctx: c })); break;
+    case '/api/run/wheel': clearTimeout(spinTimer); spinTimer = null; await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
+    case '/api/run/item': await apply((s) => E.useItem(s, b.item, { key: b.key, ctx: c })); break;
+    case '/api/dev': {
+      if (!store.run) throw new E.RuleError('Lance d\'abord une run.');
+      await apply((s) => E.dev(s, String(b.action), b, { ctx: c }));
+      break;
+    }
+    case '/api/dev/game': {
+      if (!store.run || store.run.status !== 'active') throw new E.RuleError('Pas de run active.');
+      await onGame(randomGame(b));
+      break;
+    }
+    case '/api/dev/live': {
+      // Simule une partie en cours pour tester l'overlay sans lancer LoL.
+      if (b.on === false) { Object.assign(lol, { fake: false, liveKills: null, liveEnemies: null, pick: null, pickWarning: null }); if (DEMO || !lol.connected) lol.phase = null; push(); break; }
+      lol.fake = true;
+      lol.phase = 'InProgress';
+      if (!lol.liveEnemies) lol.liveEnemies = [...catalog.champions].sort(() => Math.random() - 0.5).slice(0, 5).map((x) => x.key);
+      lol.liveKills ||= {};
+      if (b.kill) { const k = lol.liveEnemies[Math.floor(Math.random() * lol.liveEnemies.length)]; lol.liveKills[k] = (lol.liveKills[k] || 0) + 1; }
+      push();
+      break;
+    }
+    case '/api/dev/pick': {
+      lol.pick = b.champion || null;
+      lol.pickWarning = lol.pick && store.run ? E.checkPick(store.run, lol.pick, c) : null;
+      push();
+      break;
+    }
+    case '/api/update/check': await runUpdate(false); break;
+    case '/api/update/install': await runUpdate(true); break;
+    case '/api/update/token': {
+      const f = path.join(dataDir, 'update.json');
+      let conf = {}; try { conf = JSON.parse(await readFile(f, 'utf8')); } catch { /* nouveau */ }
+      conf.token = String(b.token || '').trim() || undefined;
+      await mkdir(dataDir, { recursive: true });
+      await writeFile(f, JSON.stringify(conf, null, 2));
+      await runUpdate(false);
+      break;
+    }
     case '/api/run/move': await apply((s) => E.move(s, b.key, b.to, { ctx: c })); break;
     case '/api/run/close-pc': await apply((s) => E.closePc(s)); break;
     case '/api/run/text': await apply((s) => E.setText(s, b.key, b.field, b.value)); break;
@@ -278,6 +338,29 @@ async function route(req, res, url) {
   return json(res, 200, { ok: true });
 }
 
+async function runUpdate(installNow) {
+  try {
+    const conf = await updateConfig(root, dataDir);
+    update.hasToken = !!conf.token; update.repo = conf.repo;
+    const r = await checkAndInstall(root, dataDir, { installNow });
+    Object.assign(update, { status: r.status, latest: r.latest || null, error: null });
+    if (r.status === 'installed') {
+      update.version = r.version;
+      console.log(`Mise à jour installée (${r.files} fichiers) : ${r.latest?.message || r.version}`);
+      push();
+      await saving;
+      if (process.env.NUZLOL_LAUNCHER) setTimeout(() => process.exit(RESTART_CODE), 800);
+      else update.status = 'restart';
+    }
+  } catch (e) {
+    Object.assign(update, { status: 'error', error: e.message });
+  }
+  push();
+}
+// Au lancement : installe la mise à jour s'il y en a une (hors mode démo et hors partie).
+if (!DEMO) runUpdate(true);
+setInterval(() => runUpdate(false), 30 * 60 * 1000).unref();
+
 const server = http.createServer(async (req, res) => {
   // Protection : l'API locale n'accepte que les pages servies par l'app elle-même.
   const host = req.headers.host || '';
@@ -287,7 +370,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   try {
     if (url.pathname.startsWith('/api/')) return await route(req, res, url);
-    const file = url.pathname === '/' ? 'index.html' : url.pathname === '/overlay' ? 'overlay.html' : url.pathname.slice(1);
+    const pages = { '/': 'index.html', '/overlay': 'overlay.html', '/ingame': 'ingame.html', '/overlay-test': 'overlay-test.html' };
+    const file = pages[url.pathname] || url.pathname.slice(1);
     const full = path.join(root, 'public', path.normalize(file));
     if (!full.startsWith(path.join(root, 'public'))) { res.writeHead(403); return res.end(); }
     const data = await readFile(full);
@@ -306,6 +390,7 @@ server.listen(PORT, '127.0.0.1', () => {
   const url = `http://localhost:${PORT}`;
   console.log(`NuzLoL ${DEMO ? '(mode démo) ' : ''}prêt : ${url}`);
   console.log(`Overlay pour OBS : ${url}/overlay`);
+  console.log(`Overlay en jeu : Lancer_Overlay.bat · Outil de test : ${url}/overlay-test`);
   if (!args.includes('--no-open') && !process.env.NUZLOL_NO_OPEN) {
     const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open ${url}` : `xdg-open ${url}`;
     exec(cmd, () => {});

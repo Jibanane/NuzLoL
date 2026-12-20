@@ -1,0 +1,9 @@
+{
+  "name": "nuzlol-overlay",
+  "private": true,
+  "version": "2.0.0",
+  "description": "Fenêtre transparente qui affiche l'overlay NuzLoL par-dessus League of Legends",
+  "main": "main.cjs",
+  "scripts": { "start": "electron ." },
+  "devDependencies": { "electron": "^33.0.0" }
+}

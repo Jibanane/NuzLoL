@@ -134,3 +134,68 @@ test('échelle classée', () => {
   assert.equal(ladder({ tier: 'GOLD', division: 'I', leaguePoints: 50 }), 3 * 400 + 300 + 50);
   assert.equal(ladder({ tier: 'MASTER', division: 'I', leaguePoints: 120 }), 2920);
 });
+
+import { useItem, dev, normalize } from '../src/engine/engine.js';
+
+test('niveau : récompense (ruban + objet dans le sac)', () => {
+  const s = started();
+  const key = Object.keys(s.champions)[0];
+  const r = dev(s, 'levelUp', { key }, { ctx });
+  assert.deepEqual(r.state.champions[key].ribbons, ['Ruban Bronze']);
+  assert.equal(r.state.bag.superBall, 1);
+  assert.equal(r.effects[0].reward.itemName, 'Super Ball');
+});
+
+test('Super Bonbon et Super Ball', () => {
+  let s = started();
+  const key = Object.keys(s.champions)[0];
+  s = dev(s, 'give', { item: 'candy' }, { ctx }).state;
+  s = useItem(s, 'candy', { key, ctx }).state;
+  assert.equal(s.champions[key].level, 2);
+  assert.equal(s.bag.candy, 0);
+  s = useItem(s, 'superBall', { ctx }).state; // gagnée au niveau 2
+  assert.equal(s.boost.superBall, true);
+  s.rules.capture.placementGames = 0;
+  const r = processGame(s, game(s, { kills: { Garen: 1 } }), { ctx });
+  const roll = r.effects.find((e) => e.type === 'dropRoll');
+  if (roll) assert.ok(Math.abs(roll.chance - 0.04) < 1e-9);
+  assert.deepEqual(r.state.boost, {});
+});
+
+test('Balle Honneur : on choisit le champion de la roue', () => {
+  let s = started();
+  s = dev(s, 'wheel', {}, { ctx }).state;
+  const pick = s.pending.wheels[0].candidates.at(-1).key;
+  assert.throws(() => spinWheel(s, { ctx, choose: pick }), /Balle Honneur/);
+  s = dev(s, 'give', { item: 'honorBall' }, { ctx }).state;
+  const r = spinWheel(s, { ctx, choose: pick });
+  assert.ok(r.state.champions[pick]);
+  assert.equal(r.state.bag.honorBall, 0);
+});
+
+test('Repousse bloque la Team Rocket', () => {
+  let s = started();
+  s = dev(s, 'give', { item: 'repel' }, { ctx }).state;
+  const r = dev(s, 'event', { type: 'teamRocket' }, { ctx });
+  assert.equal(r.state.bag.repel, 0);
+  assert.equal(r.state.event, null);
+});
+
+test('console : rank up donne un badge, kill termine la run', () => {
+  let s = started();
+  s = dev(s, 'rank', { lp: 0 }, { ctx }).state; // Or IV
+  const r = dev(s, 'rank', { lp: 400 }, { ctx });
+  assert.equal(r.state.lastRank.tier, 'PLATINUM');
+  assert.ok(r.effects.some((e) => e.type === 'badge'));
+  const k = dev(r.state, 'kill', { key: Object.keys(s.champions)[0] }, { ctx });
+  assert.equal(k.state.status, 'over');
+});
+
+test('migration d’une ancienne sauvegarde', () => {
+  const s = started();
+  delete s.bag; s.pending.wheel = null; delete s.pending.wheels;
+  const n = normalize(s);
+  assert.deepEqual(n.pending.wheels, []);
+  assert.equal(n.bag.superBall, 0);
+  assert.equal(n.rules.auto.spinWheel, true);
+});

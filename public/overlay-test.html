@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>NuzLoL · Test de l'overlay en jeu</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #050a10; font: 14px system-ui, "Segoe UI", sans-serif; color: #e8eef6; }
+  #scene { position: fixed; inset: 0; background: #0b1a12 center/cover no-repeat; filter: saturate(.9) brightness(.55); transition: background-image .6s; }
+  #scene::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,.65)); }
+  /* Faux HUD de LoL pour juger la lisibilité de l'overlay */
+  .hud { position: fixed; pointer-events: none; background: rgba(8,14,20,.88); border: 1px solid #3c3220; border-radius: 6px; }
+  .hud.bar { bottom: 0; left: 50%; transform: translateX(-50%); width: 560px; height: 110px; border-bottom: 0; border-radius: 10px 10px 0 0; display: flex; gap: 8px; align-items: center; justify-content: center; }
+  .hud.bar i { width: 52px; height: 52px; border: 2px solid #8a6d3b; border-radius: 6px; background: #13202b; }
+  .hud.map { right: 0; bottom: 0; width: 230px; height: 230px; background: linear-gradient(135deg, #1d3324, #0d1c14); border-color: #8a6d3b; }
+  .hud.score { top: 0; right: 0; width: 280px; height: 26px; border-radius: 0 0 0 8px; font: 600 12px system-ui; display: flex; align-items: center; justify-content: space-around; color: #cbb78a; }
+  .hud.chat { left: 10px; bottom: 120px; width: 330px; height: 90px; background: rgba(0,0,0,.35); border: 0; font-size: 12px; padding: 6px; color: #9fb4c7; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; pointer-events: none; }
+  #panel { position: fixed; top: 40px; right: 10px; width: 290px; max-height: calc(100vh - 290px); overflow: auto; background: rgba(10,16,26,.94); border: 1px solid #2a3b52; border-radius: 12px; padding: 12px; z-index: 5; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  #panel.min > :not(header) { display: none; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  header b { color: #f0c060; }
+  h4 { margin: 12px 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #7f93ab; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  button, select { font: inherit; font-size: 13px; color: inherit; background: #17243a; border: 1px solid #2c4364; border-radius: 8px; padding: 7px 8px; cursor: pointer; text-align: left; }
+  button:hover { background: #20365a; }
+  button.g { border-color: #2f7a4b; } button.r { border-color: #8a3a3a; } button.y { border-color: #8a6d3b; }
+  select { width: 100%; }
+  #msg { margin-top: 10px; min-height: 18px; font-size: 12px; color: #9fb4c7; }
+  #msg.err { color: #ff8a8a; }
+  .tip { font-size: 12px; color: #7f93ab; line-height: 1.4; }
+  a { color: #7fb8ff; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div class="hud score"><span>⚔ 12 / 9</span><span>💰 8.4k</span><span>⏱ 18:42</span></div>
+<div class="hud chat">[Tous] Faker: gg<br>[Équipe] Toi: je capture ce Yasuo</div>
+<div class="hud bar"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div class="hud map"></div>
+<iframe id="ov" src="/ingame?always=1&sound=1" title="Overlay en jeu"></iframe>
+
+<div id="panel">
+  <header><b>🧪 Test de l'overlay</b><button id="min" title="Réduire">–</button></header>
+  <div class="tip">Simule une partie sans lancer LoL. Ce que tu vois au-dessus du faux jeu, c'est exactement l'overlay qui s'affichera en partie.</div>
+
+  <h4>Partie</h4>
+  <div class="grid">
+    <button class="g" data-do="liveOn">▶ Simuler une partie</button>
+    <button data-do="liveOff">■ Arrêter</button>
+    <button data-do="kill">🗡 Kill sur un ennemi</button>
+    <button data-do="kill3">🗡×3 Triple kill</button>
+    <button class="g" data-do="win">🏆 Fin : victoire</button>
+    <button class="r" data-do="loss">💀 Fin : défaite</button>
+  </div>
+
+  <h4>Champion de l'équipe</h4>
+  <select id="champ"></select>
+  <div class="grid" style="margin-top:6px">
+    <button class="y" data-do="levelUp">⬆ Level up</button>
+    <button class="y" data-do="xp">✨ +50 XP</button>
+    <button class="r" data-do="die">☠ Tuer</button>
+    <button data-do="pick">🎯 Le picker</button>
+    <button data-do="pickBad">⚠ Pick interdit</button>
+    <button data-do="capture">⚪ Capture</button>
+  </div>
+
+  <h4>Événements</h4>
+  <div class="grid">
+    <button class="r" data-do="ev:teamRocket">🚀 Team Rocket</button>
+    <button data-do="ev:superBall">🔵 Super Ball</button>
+    <button data-do="ev:tallGrass">🌿 Hautes herbes</button>
+    <button data-do="ev:rival">⚔ Rival</button>
+    <button data-do="rankUp">⛰ Rank up (+100 LP)</button>
+    <button data-do="clear">🧹 Effacer l'event</button>
+  </div>
+
+  <h4>Fond</h4>
+  <div class="grid">
+    <button data-do="bg">🖼 Changer de fond</button>
+    <button data-do="newRun">🔄 Nouvelle run</button>
+  </div>
+  <div id="msg"></div>
+  <p class="tip">Overlay réel par-dessus LoL : <b>Lancer_Overlay.bat</b> (jeu en mode <i>Fenêtre sans bordure</i>). Pour OBS : <a href="/overlay" target="_blank">/overlay</a>.</p>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const cat = await (await fetch('/api/catalog')).json();
+const names = Object.fromEntries(cat.champions.map((c) => [c.key, c.name]));
+let S = null;
+
+const api = async (url, body = {}) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+};
+const say = (t, err) => { $('msg').textContent = t; $('msg').className = err ? 'err' : ''; };
+
+function teamKeys() {
+  const run = S?.run; if (!run) return [];
+  return Object.values(run.champions).filter((c) => c.status === 'team').sort((a, b) => a.link - b.link).map((c) => c.key);
+}
+function fillSelect() {
+  const keep = $('champ').value;
+  const keys = teamKeys();
+  $('champ').innerHTML = keys.length ? keys.map((k) => `<option value="${k}">${names[k] || k} (niv. ${S.run.champions[k].level})</option>`).join('') : '<option value="">Équipe vide</option>';
+  if (keys.includes(keep)) $('champ').value = keep;
+}
+const es = new EventSource('/api/stream');
+es.addEventListener('state', (e) => { S = JSON.parse(e.data); fillSelect(); });
+
+function bg() {
+  const c = cat.champions[Math.floor(Math.random() * cat.champions.length)];
+  $('scene').style.backgroundImage = `url(https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${encodeURIComponent(c.key)}_0.jpg)`;
+}
+bg();
+
+async function ensureRun() {
+  if (S?.run?.status === 'active' && teamKeys().length) return;
+  if (!S?.run || S.run.status !== 'active') await api('/api/run/new', {});
+  const st = await (await fetch('/api/state')).json();
+  if (st.run.status === 'starter' && st.run.pending?.starter) await api('/api/run/starter', { key: st.run.pending.starter.choices[0] });
+}
+
+const actions = {
+  liveOn: () => api('/api/dev/live', { on: true }),
+  liveOff: () => api('/api/dev/live', { on: false }),
+  kill: () => api('/api/dev/live', { on: true, kill: true }),
+  kill3: async () => { for (let i = 0; i < 3; i++) await api('/api/dev/live', { on: true, kill: true }); },
+  win: () => api('/api/dev/game', { win: true }),
+  loss: () => api('/api/dev/game', { win: false }),
+  levelUp: () => api('/api/dev', { action: 'levelUp', key: $('champ').value }),
+  xp: () => api('/api/dev', { action: 'xp', key: $('champ').value, n: 50 }),
+  die: () => api('/api/dev', { action: 'kill', key: $('champ').value }),
+  pick: () => api('/api/dev/pick', { champion: $('champ').value }),
+  pickBad: () => { const own = new Set(Object.keys(S.run.champions)); const k = cat.champions.find((c) => !own.has(c.key)).key; return api('/api/dev/pick', { champion: k }); },
+  capture: () => { const own = new Set(Object.keys(S.run.champions)); const free = cat.champions.filter((c) => !own.has(c.key)); return api('/api/dev', { action: 'add', key: free[Math.floor(Math.random() * free.length)].key }); },
+  rankUp: () => api('/api/dev', { action: 'rank', lp: 100 }),
+  clear: () => api('/api/dev', { action: 'clearEvent' }),
+  bg: async () => bg(),
+  newRun: async () => { await api('/api/run/new', {}); S = null; await new Promise((r) => setTimeout(r, 200)); await ensureRun(); },
+};
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-do]'); if (!b) return;
+  const a = b.dataset.do;
+  try {
+    if (!['bg', 'newRun', 'liveOff'].includes(a)) await ensureRun();
+    if (a.startsWith('ev:')) await api('/api/dev', { action: 'event', type: a.slice(3) });
+    else await actions[a]();
+    say('✔ ' + b.textContent.trim());
+  } catch (err) { say(err.message, true); }
+});
+$('min').onclick = () => $('panel').classList.toggle('min');
+</script>
+</body>
+</html>

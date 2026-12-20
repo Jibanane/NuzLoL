@@ -72,12 +72,37 @@ export const DEFAULT_RULES = {
   events: {
     enabled: true,
     chance: 0.2,           // probabilité qu'un event tombe après une partie comptée
-    pool: ['teamRocket', 'pc', 'role', 'flash', 'superBall', 'candy'],
+    pool: ['teamRocket', 'pc', 'role', 'flash', 'superBall', 'candy', 'gift', 'tallGrass', 'rival'],
   },
   multiplayer: {
     exclusive: true,       // un champion ne peut appartenir qu'à un seul joueur du salon
     soulLink: false,       // lien d'âme : le n-ième champion de chacun est lié ; si l'un meurt, les autres aussi
   },
+  auto: {
+    spinWheel: true,       // la roue tourne toute seule à la fin d'une partie de capture (sauf si tu as une Balle Honneur)
+    spinDelay: 4,          // secondes avant que la roue tourne
+  },
+};
+
+// Objets du sac, gagnés en montant de niveau.
+export const ITEMS = {
+  superBall: { name: 'Super Ball', icon: '🔵', text: 'Prochaine partie : chances de drop doublées.' },
+  honorBall: { name: 'Balle Honneur', icon: '⚪', text: 'Prochaine roue : tu choisis toi-même le champion capturé.' },
+  repel: { name: 'Repousse', icon: '🟣', text: 'Bloque le prochain event négatif (Team Rocket, Éblouissement, Rôle imposé).' },
+  candy: { name: 'Super Bonbon', icon: '🍬', text: '+1 niveau au champion de ton choix.' },
+};
+
+// Récompenses de niveau : chaque niveau rapporte quelque chose.
+export const LEVEL_REWARDS = {
+  2: { ribbon: 'Ruban Bronze', item: 'superBall' },
+  3: { item: 'candy' },
+  4: { ribbon: 'Ruban Argent', item: 'repel' },
+  5: { title: 'Évolution', item: 'honorBall' },
+  6: { item: 'superBall' },
+  7: { ribbon: 'Ruban Or', item: 'candy' },
+  8: { item: 'honorBall' },
+  9: { ribbon: 'Ruban Platine', item: 'repel' },
+  10: { ribbon: 'Médaille de Maître', title: 'Évolution finale', item: 'honorBall' },
 };
 
 export function mergeRules(base, patch) {
@@ -102,7 +127,20 @@ export const EVENTS = {
   flash: { name: 'Éblouissement', text: () => 'Prochaine partie sans Flash. Sinon, la victoire ne rapporte rien.' },
   superBall: { name: 'Super Ball', text: () => 'Prochaine partie : chances de drop doublées.' },
   candy: { name: 'Super Bonbon', text: (c) => `${c} gagne un niveau.` },
+  gift: { name: 'Cadeau du Prof', text: (i) => `Tu reçois : ${i}.` },
+  tallGrass: { name: 'Hautes herbes', text: () => 'Prochaine partie : +3 % de chance de drop par champion tué.' },
+  rival: { name: 'Rival', text: () => 'Ton rival te défie : la prochaine victoire rapporte le double d\'XP.' },
 };
+export const NEGATIVE_EVENTS = ['teamRocket', 'flash', 'role'];
+
+export function fromLadder(l) {
+  l = Math.max(0, Math.round(l));
+  if (l >= 2800) {
+    const lp = l - 2800;
+    return { tier: lp >= 1000 ? 'CHALLENGER' : lp >= 500 ? 'GRANDMASTER' : 'MASTER', division: 'I', leaguePoints: lp };
+  }
+  return { tier: TIERS[Math.floor(l / 400)], division: ['IV', 'III', 'II', 'I'][Math.floor((l % 400) / 100)], leaguePoints: l % 100 };
+}
 
 export const ROLES = ['Top', 'Jungle', 'Mid', 'ADC', 'Support'];
 

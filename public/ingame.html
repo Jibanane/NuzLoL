@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>NuzLoL · Overlay en jeu</title>
+<style>
+  html, body { margin: 0; background: transparent; font: 600 15px system-ui, "Segoe UI", sans-serif; color: #fff; overflow: hidden; width: 100vw; height: 100vh; user-select: none; }
+  .panel { background: linear-gradient(180deg, rgba(14,20,40,.86), rgba(11,16,32,.8)); border: 1px solid #c8aa6e55; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
+  #team { position: fixed; left: 14px; top: 14px; display: flex; gap: 6px; padding: 8px; align-items: center; }
+  #team .ball { width: 22px; height: 22px; margin-right: 4px; }
+  .c { position: relative; transition: transform .3s; }
+  .c img { width: 50px; height: 50px; border-radius: 10px; border: 2px solid #000; display: block; }
+  .c.played img { border-color: #34d399; box-shadow: 0 0 12px #34d399; }
+  .c.shiny img { border-color: #f5c542; box-shadow: 0 0 10px #f5c542; }
+  .c .lv { position: absolute; bottom: -5px; right: -5px; background: #1e40af; border: 2px solid #0b1020; border-radius: 999px; font-size: 11px; min-width: 18px; text-align: center; padding: 0 3px; }
+  .c.st2 .lv { background: #b8860b; }
+  .c .xp { position: absolute; left: 3px; right: 3px; bottom: 2px; height: 4px; background: #0008; border-radius: 3px; overflow: hidden; }
+  .c .xp i { display: block; height: 100%; background: linear-gradient(90deg, #60a5fa, #a78bfa); }
+  .c.angry img { outline: 2px solid #ef4444; }
+  .c.resting img { opacity: .4; }
+  .c.kid img { filter: grayscale(1); opacity: .5; }
+  #info { position: fixed; left: 14px; top: 86px; padding: 6px 10px; font-size: 13px; display: flex; gap: 10px; align-items: center; }
+  #kills { position: fixed; left: 14px; top: 124px; padding: 8px; display: flex; flex-direction: column; gap: 5px; min-width: 210px; }
+  #kills h4 { margin: 0 0 2px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #c8aa6e; }
+  .k { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .k img { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #000; }
+  .k .n { margin-left: auto; color: #f87171; }
+  .k .p { color: #f5c542; min-width: 46px; text-align: right; }
+  .k.owned { opacity: .45; }
+  .k.bump { animation: bump .5s; }
+  @keyframes bump { 30% { transform: scale(1.12); } }
+  #capture { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 18px; font-size: 16px; display: none; align-items: center; gap: 10px; border-color: #ef4444; animation: glow 1.6s ease-in-out infinite; }
+  @keyframes glow { 50% { box-shadow: 0 0 22px rgba(239,68,68,.7); } }
+  #event { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); padding: 6px 14px; font-size: 14px; display: none; border-color: #7c3aed; }
+  #warn { position: fixed; top: 30%; left: 50%; transform: translateX(-50%); background: #9a3412ee; padding: 14px 22px; border-radius: 12px; font-size: 20px; display: none; border: 2px solid #fb923c; }
+  #alert { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+  .al { display: flex; gap: 14px; align-items: center; padding: 14px 22px; font-size: 24px; font-weight: 800; animation: alin .5s cubic-bezier(.2,.9,.3,1.3); text-shadow: 0 2px 8px #000; }
+  .al img { width: 64px; height: 64px; border-radius: 12px; border: 2px solid #000; }
+  .al small { display: block; font-size: 14px; font-weight: 600; color: #cbd5e1; }
+  .al.capture { border-color: #34d399; box-shadow: 0 0 30px rgba(52,211,153,.45); }
+  .al.death { border-color: #ef4444; box-shadow: 0 0 30px rgba(239,68,68,.5); }
+  .al.death img { filter: grayscale(1); }
+  .al.level, .al.evolution, .al.badge { border-color: #f5c542; box-shadow: 0 0 30px rgba(245,197,66,.45); }
+  .al.rocket { border-color: #7c3aed; box-shadow: 0 0 30px rgba(124,58,237,.6); }
+  .al.out { animation: alout .4s forwards; }
+  @keyframes alin { from { opacity: 0; transform: translateY(-30px) scale(.8); } }
+  @keyframes alout { to { opacity: 0; transform: translateY(-20px); } }
+  .ball { display: inline-block; border-radius: 50%; background: linear-gradient(180deg, #ef4444 0 46%, #111 46% 54%, #f4f4f4 54%); border: 2px solid #111; position: relative; }
+  .ball::after { content: ""; position: absolute; inset: 0; margin: auto; width: 30%; height: 30%; border-radius: 50%; background: #f4f4f4; border: 2px solid #111; }
+  .spin { animation: wob 1s ease-in-out infinite; }
+  @keyframes wob { 25% { transform: rotate(-15deg); } 75% { transform: rotate(15deg); } }
+  .r { display: inline-grid; place-items: center; width: 40px; height: 40px; background: #fff; color: #dc2626; border: 3px solid #dc2626; border-radius: 8px; font: 900 32px Georgia, serif; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="panel" id="team"></div>
+<div class="panel" id="info"></div>
+<div class="panel hidden" id="kills"></div>
+<div class="panel" id="capture"><span class="ball spin" style="width:22px;height:22px"></span><span id="captureTxt"></span></div>
+<div class="panel" id="event"></div>
+<div id="warn"></div>
+<div id="alert"></div>
+<script type="module">
+import { sfx, burst } from '/fx.js';
+const params = new URLSearchParams(location.search);
+const SOUND = params.get('sound') === '1';
+const ALWAYS = params.get('always') === '1'; // afficher même hors partie (tests)
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cat = await (await fetch('/api/catalog')).json();
+const names = Object.fromEntries(cat.champions.map((c) => [c.key, c.name]));
+const img = (k) => `https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/champion/${encodeURIComponent(k)}.png`;
+const $ = (id) => document.getElementById(id);
+let S = null; let lastKills = {};
+const play = (n) => { if (SOUND) sfx[n]?.(); };
+
+const es = new EventSource('/api/stream');
+es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); });
+es.addEventListener('fx', (e) => {
+  for (const f of JSON.parse(e.data)) {
+    const n = names[f.key] || f.key;
+    if (f.type === 'capture') { alert('capture', `${f.shiny ? '✨ ' : ''}${n} capturé !`, f.key, { starter: 'Starter', drop: 'Drop sur kill', wheel: 'Roue de capture', egg: 'Œuf de la pension' }[f.source]); play('capture'); if (SOUND) burst({ y: innerHeight * 0.3, n: 70 }); }
+    if (f.type === 'death') { alert('death', `${n} est mort`, f.key, f.reason); play('death'); }
+    if (f.type === 'levelUp') { alert('level', `${n} niveau ${f.level} !`, f.key, f.reward ? [f.reward.ribbon, f.reward.itemName].filter(Boolean).join(' · ') : ''); play('levelUp'); }
+    if (f.type === 'evolution') { alert('evolution', `${n} évolue !`, f.key, f.stage >= 2 ? 'Évolution finale' : 'Nouveau skin débloqué'); play('evolution'); }
+    if (f.type === 'badge') { alert('badge', `Badge ${S?.tiers?.[f.tier] || f.tier} !`, null, 'Un camp de plus sur la montagne'); play('badge'); }
+    if (f.type === 'event') { alert(f.event.type === 'teamRocket' ? 'rocket' : 'level', f.event.name, null, f.event.text, f.event.type === 'teamRocket'); play(f.event.type === 'teamRocket' ? 'rocket' : 'event'); }
+    if (f.type === 'dropRoll' && f.success === false) { /* rien */ }
+  }
+});
+
+function alert(cls, text, key, sub, rocket) {
+  const d = document.createElement('div');
+  d.className = `panel al ${cls}`;
+  d.innerHTML = `${rocket ? '<span class="r">R</span>' : key ? `<img src="${img(key)}">` : '<span class="ball" style="width:40px;height:40px"></span>'}<div>${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  $('alert').append(d);
+  setTimeout(() => d.classList.add('out'), 4200);
+  setTimeout(() => d.remove(), 4600);
+}
+
+function pct(run, key, n) {
+  if (run.champions[key]) return 'possédé';
+  const r = run.rules.drops;
+  let p = r.base + (n - 1) * r.perExtraKill;
+  if (run.event?.type === 'tallGrass') p += 0.03;
+  if (run.event?.type === 'superBall') p *= 2;
+  if (run.boost?.superBall) p *= 2;
+  return `${Math.round(Math.min(r.max, p) * 100)} %`;
+}
+
+function render() {
+  const run = S?.run;
+  const inGame = ALWAYS || ['InProgress', 'GameStart', 'Reconnect'].includes(S?.lol?.phase);
+  document.body.style.display = run && run.status === 'active' ? '' : 'none';
+  if (!run) return;
+  const team = Object.values(run.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => a.link - b.link);
+  const xpTo = (l) => S.xpTable[l - 1] || 1;
+  $('team').innerHTML = '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= run.rules.levels.max ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join('');
+  const dead = Object.values(run.champions).filter((c) => c.status === 'dead').length;
+  $('info').innerHTML = `<span>${run.counters.wins}V ${run.counters.losses}D</span><span>☠ ${dead}</span>${run.lastRank ? `<span>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${run.boost?.superBall ? '<span>🔵 Super Ball</span>' : ''}`;
+  // Kills en direct + chances de drop
+  const kills = S.lol.liveKills || {};
+  const enemies = S.lol.liveEnemies || Object.keys(kills);
+  const showKills = inGame && enemies.length;
+  $('kills').classList.toggle('hidden', !showKills);
+  if (showKills) {
+    $('kills').innerHTML = '<h4>Captures possibles</h4>' + enemies.map((k) => {
+      const n = kills[k] || 0;
+      const bump = n > (lastKills[k] || 0);
+      return `<div class="k ${run.champions[k] ? 'owned' : ''} ${bump ? 'bump' : ''}"><img src="${img(k)}"><span>${esc(names[k] || k)}</span><span class="n">${n ? '⚔ ' + n : ''}</span><span class="p">${n ? pct(run, k, n) : '–'}</span></div>`;
+    }).join('');
+    if (Object.entries(kills).some(([k, n]) => n > (lastKills[k] || 0))) play('click3');
+  }
+  lastKills = { ...kills };
+  // Partie de capture ?
+  const c = run.counters; const r = run.rules;
+  const placement = c.counted < r.capture.placementGames;
+  const winsCap = !placement && !(c.captureMilestone != null && run.lastRank) && r.capture.winsStep - c.winsSinceCapture <= 1;
+  const capTxt = run.pending.wheels.length ? 'Roue de capture en attente !' : placement ? 'Partie de capture : gagne pour lancer la roue' : winsCap ? 'Partie de capture : gagne pour lancer la roue' : '';
+  $('capture').style.display = capTxt && inGame ? 'flex' : 'none';
+  $('captureTxt').textContent = capTxt;
+  $('event').style.display = run.event ? 'block' : 'none';
+  $('event').textContent = run.event ? `${run.event.name} : ${run.event.text}` : '';
+  $('warn').style.display = S.lol.pickWarning ? 'block' : 'none';
+  $('warn').textContent = S.lol.pickWarning ? `⚠ ${S.lol.pickWarning}` : '';
+}
+</script>
+</body>
+</html>

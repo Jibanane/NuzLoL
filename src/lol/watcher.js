@@ -115,9 +115,11 @@ export class Watcher extends EventEmitter {
         for (const e of snap.events?.Events || []) this.game.events.set(e.EventID, e);
         this.game.snap = { ...snap, events: [...this.game.events.values()] };
         const k = killsFromLive(this.game.snap);
-        const prev = JSON.stringify(this.game.liveKills);
+        const enemies = k?.me ? snap.allPlayers.filter((p) => p.team !== k.me.team).map((p) => rawToKey(p.rawChampionName)).filter(Boolean) : null;
+        const prev = JSON.stringify([this.game.liveKills, this.game.enemies]);
         this.game.liveKills = k?.kills || null;
-        if (JSON.stringify(this.game.liveKills) !== prev) this.emit('liveKills', this.game.liveKills);
+        this.game.enemies = enemies;
+        if (JSON.stringify([this.game.liveKills, enemies]) !== prev) this.emit('live', { kills: this.game.liveKills, enemies });
       }
     } else if (phase === 'PreEndOfGame' || phase === 'WaitingForStats' || phase === 'EndOfGame') {
       await this.finish();

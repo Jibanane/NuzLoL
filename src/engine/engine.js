@@ -1,7 +1,7 @@
 // Moteur de règles du NuzLoL. Fonctions pures : chaque action prend l'état, renvoie
 // { state, effects }. L'aléatoire vient d'une graine stockée dans l'état (rejouable).
 
-import { DEFAULT_RULES, EVENTS, ROLES, TIERS, mergeRules, ladder } from './rules.js';
+import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder } from './rules.js';
 
 export class RuleError extends Error {}
 
@@ -43,6 +43,8 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     pending: { starter: null, wheels: [] },
     event: null,
     pcOpen: false,
+    bag: { superBall: 0, honorBall: 0, repel: 0, candy: 0 },
+    boost: {},
     badges: [],
     bestTier: null,
     lastRank: null,
@@ -76,7 +78,7 @@ function addChampion(s, key, { source, shiny = false, build = null, now, level =
     key, status: inTeam ? 'team' : 'pc', source, shiny, level, xp: 0, stage: 0,
     link: s.captureOrder++, caughtAt: now, caughtGame: s.counters.counted,
     games: 0, wins: 0, kills: 0, sinceLastPlayed: 0, inARow: 0, mood: 'ok', resting: false,
-    build, buildFirstGameDone: false, nickname: '', epitaph: '', diedAt: null,
+    build, buildFirstGameDone: false, nickname: '', epitaph: '', diedAt: null, ribbons: [],
   };
   s.champions[key] = c;
   stageFor(s, c);
@@ -106,7 +108,12 @@ export const xpToNext = (level) => 50 * level + 50;
 function levelUp(s, c, now, ctx, effects) {
   if (c.level >= s.rules.levels.max) return;
   c.level++;
-  effects.push({ type: 'levelUp', key: c.key, level: c.level });
+  const reward = s.rules.levels.enabled ? LEVEL_REWARDS[c.level] : null;
+  const got = [];
+  if (reward?.ribbon) { (c.ribbons ||= []).push(reward.ribbon); got.push(reward.ribbon); }
+  if (reward?.item && ITEMS[reward.item]) { s.bag[reward.item] = (s.bag[reward.item] || 0) + 1; got.push(ITEMS[reward.item].name); }
+  log(s, now, 'level', `${nameOf(ctx, c.key)} passe niveau ${c.level} !${got.length ? ` Récompense : ${got.join(', ')}.` : ''}`, { key: c.key });
+  effects.push({ type: 'levelUp', key: c.key, level: c.level, reward: reward ? { ...reward, itemName: reward.item ? ITEMS[reward.item]?.name : null } : null });
   if (stageFor(s, c)) {
     log(s, now, 'evolution', `${nameOf(ctx, c.key)} évolue (stade ${c.stage}) au niveau ${c.level} !`, { key: c.key });
     effects.push({ type: 'evolution', key: c.key, stage: c.stage });
@@ -254,6 +261,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   const ev = s.event;
   s.event = null;
   s.pcOpen = false;
+  const boost = s.boost || {};
+  s.boost = {};
 
   // Éblouissement : victoire annulée si Flash (id 4) était pris.
   let win = !!game.win;
@@ -301,10 +310,11 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
 
   // --- drops ---
   if (r.drops.enabled && (winCounts || r.drops.onDefeat)) {
-    const mult = ev?.type === 'superBall' ? 2 : 1;
+    const mult = (ev?.type === 'superBall' ? 2 : 1) * (boost.superBall ? 2 : 1);
+    const flat = ev?.type === 'tallGrass' ? 0.03 : 0;
     for (const [k, nk] of Object.entries(game.kills || {})) {
       if (!nk || !catchable(k)) continue;
-      const p = Math.min(r.drops.max, (r.drops.base + (nk - 1) * r.drops.perExtraKill + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult);
+      const p = Math.min(r.drops.max, (r.drops.base + (nk - 1) * r.drops.perExtraKill + flat + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult);
       const roll = rand(s);
       effects.push({ type: 'dropRoll', key: k, chance: p, roll, success: roll < p });
       if (roll < p) {
@@ -347,6 +357,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
         log(s, now, 'build', `Build hérité respecté avec ${champName} : +${r.build.bonusXp} XP.`);
       }
     }
+    if (ev?.type === 'rival' && winCounts) xp *= 2;
     if (winCounts) gainXp(s, me, xp, now, ctx, effects);
   }
   if (me.build) me.buildFirstGameDone = true;
@@ -412,8 +423,18 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
 
 function rollEvent(s, now, ctx, effects) {
   const type = pick(s, s.rules.events.pool);
+  triggerEvent(s, type, now, ctx, effects);
+}
+
+function triggerEvent(s, type, now, ctx, effects) {
   const def = EVENTS[type];
   if (!def) return;
+  if (NEGATIVE_EVENTS.includes(type) && s.bag.repel > 0) {
+    s.bag.repel--;
+    log(s, now, 'event', `La Repousse a éloigné l'event ${def.name} !`);
+    effects.push({ type: 'event', event: { type: 'repel', name: 'Repousse', text: `L'event ${def.name} a été évité.` } });
+    return;
+  }
   let text;
   const ev = { type, name: def.name };
   if (type === 'teamRocket') {
@@ -434,6 +455,13 @@ function rollEvent(s, now, ctx, effects) {
     log(s, now, 'event', `${def.name} : ${text}`);
     effects.push({ type: 'event', event: { ...ev, text } });
     return; // effet immédiat, pas d'event en attente
+  } else if (type === 'gift') {
+    const item = pick(s, Object.keys(ITEMS));
+    s.bag[item] = (s.bag[item] || 0) + 1;
+    text = def.text(ITEMS[item].name);
+    log(s, now, 'event', `${def.name} : ${text}`);
+    effects.push({ type: 'event', event: { ...ev, text } });
+    return;
   } else text = def.text();
   ev.text = text;
   s.event = ev;
@@ -441,9 +469,14 @@ function rollEvent(s, now, ctx, effects) {
   effects.push({ type: 'event', event: ev });
 }
 
-export function spinWheel(state, { now = Date.now(), ctx = {} } = {}) {
+export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } = {}) {
   const s = clone(state);
-  const w = s.pending.wheels.shift();
+  const w = s.pending.wheels[0];
+  if (w && choose != null) {
+    if (!(s.bag.honorBall > 0)) throw new RuleError('Il te faut une Balle Honneur pour choisir.');
+    if (!w.candidates.some((c) => c.key === choose)) throw new RuleError('Ce champion n\'est pas sur la roue.');
+  }
+  s.pending.wheels.shift();
   if (!w) throw new RuleError('Aucune roue en attente.');
   const owned = new Set(Object.keys(s.champions));
   const ex = new Set(s.rules.multiplayer.exclusive ? ctx.excluded || [] : []);
@@ -452,11 +485,16 @@ export function spinWheel(state, { now = Date.now(), ctx = {} } = {}) {
     log(s, now, 'capture', 'Tous les champions de la roue ont été pris entre-temps.');
     return { state: s, effects: [{ type: 'wheelEmpty' }] };
   }
-  const won = weighted(s, cands);
+  let won = weighted(s, cands);
+  if (choose != null) {
+    won = cands.find((c) => c.key === choose) || won;
+    s.bag.honorBall--;
+    log(s, now, 'item', `Balle Honneur utilisée sur ${nameOf(ctx, won.key)}.`);
+  }
   const shiny = rand(s) < (w.shinyChance ?? s.rules.shiny.chance);
   const c = addChampion(s, won.key, { source: 'wheel', shiny, build: s.rules.build.inherit ? won.build : null, now });
   log(s, now, 'capture', `La roue désigne ${nameOf(ctx, won.key)} : capturé et envoyé ${c.status === 'team' ? 'dans l\'équipe' : 'au PC'} !${shiny ? ' ✨ Shiny !' : ''}`, { key: won.key });
-  return { state: s, effects: [{ type: 'wheelSpun', candidates: cands, result: won.key }, { type: 'capture', key: won.key, source: 'wheel', shiny, link: c.link }] };
+  return { state: s, effects: [{ type: 'wheelSpun', candidates: cands, result: won.key, chosen: choose != null }, { type: 'capture', key: won.key, source: 'wheel', shiny, link: c.link }] };
 }
 
 // Lien d'âme : un champion d'un autre joueur est mort, le nôtre au même rang meurt aussi.
@@ -504,7 +542,89 @@ export function publicView(s) {
     lastRank: s.lastRank,
     badges: s.badges,
     event: s.event,
-    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph }) =>
-      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph })),
+    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons }) =>
+      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons })),
   };
+}
+
+// ---------- sac ----------
+export function useItem(state, item, { key = null, now = Date.now(), ctx = {} } = {}) {
+  const s = clone(state);
+  const effects = [];
+  if (!ITEMS[item]) throw new RuleError('Objet inconnu.');
+  if (!(s.bag[item] > 0)) throw new RuleError(`Tu n'as plus de ${ITEMS[item].name}.`);
+  if (s.status !== 'active') throw new RuleError('Pas de run en cours.');
+  if (item === 'superBall') {
+    if (s.boost.superBall) throw new RuleError('Une Super Ball est déjà active.');
+    s.boost.superBall = true;
+    log(s, now, 'item', 'Super Ball active : drops doublés à la prochaine partie.');
+  } else if (item === 'candy') {
+    const c = s.champions[key];
+    if (!c || !isAlive(c)) throw new RuleError('Choisis un champion en vie.');
+    if (c.level >= s.rules.levels.max) throw new RuleError('Ce champion est déjà au niveau maximum.');
+    log(s, now, 'item', `Super Bonbon donné à ${nameOf(ctx, key)}.`);
+    levelUp(s, c, now, ctx, effects);
+  } else throw new RuleError(`${ITEMS[item].name} s'utilise automatiquement.`);
+  s.bag[item]--;
+  effects.unshift({ type: 'item', item });
+  return { state: s, effects };
+}
+
+// ---------- console dev ----------
+// Actions de test : contournent les règles, pour essayer l'app et l'overlay.
+export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) {
+  const s = clone(state);
+  const effects = [];
+  const c = p.key ? s.champions[p.key] : null;
+  const need = () => { if (!c) throw new RuleError('Champion introuvable dans la run.'); return c; };
+  switch (action) {
+    case 'kill': if (!isAlive(need())) throw new RuleError('Déjà mort.'); kill(s, c, now, ctx, effects, 'console dev'); checkOver(s, now, effects); break;
+    case 'revive': need().status = team(s).length < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
+    case 'levelUp': for (let i = 0; i < (p.n || 1); i++) levelUp(s, need(), now, ctx, effects); break;
+    case 'xp': gainXp(s, need(), Number(p.n) || 50, now, ctx, effects); break;
+    case 'add': {
+      if (!p.key || s.champions[p.key]) throw new RuleError('Champion invalide ou déjà possédé.');
+      const n = addChampion(s, p.key, { source: p.source || 'drop', shiny: !!p.shiny, now });
+      if (s.status === 'starter') { s.status = 'active'; s.pending.starter = null; }
+      log(s, now, 'capture', `${nameOf(ctx, p.key)} ajouté (console).${n.shiny ? ' ✨' : ''}`, { key: p.key });
+      effects.push({ type: 'capture', key: p.key, source: n.source, shiny: n.shiny, link: n.link });
+      break;
+    }
+    case 'remove': need(); delete s.champions[p.key]; break;
+    case 'shiny': need().shiny = !c.shiny; break;
+    case 'rank': {
+      const cur = ladder(s.lastRank) ?? 1200;
+      const next = fromLadder(cur + (Number(p.lp) || 0));
+      trackRank(s, next, now, effects);
+      log(s, now, 'dev', `Rang : ${next.tier} ${next.division} ${next.leaguePoints} LP (console).`);
+      break;
+    }
+    case 'event': if (!EVENTS[p.type]) throw new RuleError('Event inconnu.'); triggerEvent(s, p.type, now, ctx, effects); break;
+    case 'clearEvent': if (s.event?.type === 'teamRocket' && s.champions[s.event.key]) s.champions[s.event.key].status = 'team'; s.event = null; break;
+    case 'give': if (!ITEMS[p.item]) throw new RuleError('Objet inconnu.'); s.bag[p.item] = (s.bag[p.item] || 0) + (Number(p.n) || 1); break;
+    case 'pc': s.pcOpen = !s.pcOpen; break;
+    case 'neglect': need().sinceLastPlayed = Number(p.n) || s.rules.neglect.warnAfter; c.mood = c.sinceLastPlayed >= s.rules.neglect.warnAfter ? 'angry' : 'ok'; break;
+    case 'rest': need().resting = !c.resting; break;
+    case 'wheel': {
+      const pool = (ctx.champions || []).filter((x) => !s.champions[x.key]).map((x) => x.key);
+      const cands = Array.from({ length: Math.min(4, pool.length) }, () => pool.splice(Math.floor(rand(s) * pool.length), 1)[0]).map((k) => ({ key: k, weight: 1 + Math.floor(rand(s) * 4), build: null }));
+      s.pending.wheels.push({ gameId: 'dev', candidates: cands, shinyChance: s.rules.shiny.chance });
+      effects.push({ type: 'wheelReady', candidates: cands });
+      break;
+    }
+    default: throw new RuleError('Action inconnue.');
+  }
+  return { state: s, effects };
+}
+
+// Met à niveau une run sauvegardée par une version précédente.
+export function normalize(state) {
+  if (!state) return state;
+  const s = state;
+  s.bag ||= { superBall: 0, honorBall: 0, repel: 0, candy: 0 };
+  s.boost ||= {};
+  s.rules = mergeRules(DEFAULT_RULES, s.rules);
+  if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
+  for (const c of Object.values(s.champions || {})) c.ribbons ||= [];
+  return s;
 }
