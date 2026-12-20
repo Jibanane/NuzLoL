@@ -7,7 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import * as E from '../engine/engine.js';
-import { DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS } from '../engine/rules.js';
+import { DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS, PRESETS } from '../engine/rules.js';
+import { checkAchievements, ACH, publicAchievements } from '../engine/achievements.js';
 import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './updater.js';
 import { loadData } from '../data/champions.js';
 import { Watcher } from '../lol/watcher.js';
@@ -21,7 +22,7 @@ const dataDir = process.env.NUZLOL_DATA || path.join(root, 'data');
 const stateFile = path.join(dataDir, DEMO ? 'demo-state.json' : 'nuzlocke-state.json');
 
 // ---------- persistance ----------
-let store = { run: null, room: null, trainer: '', history: [] };
+let store = { run: null, room: null, trainer: '', history: [], dex: {}, trophies: {}, settings: { discord: '' } };
 async function loadStore() {
   try { store = { ...store, ...JSON.parse(await readFile(stateFile, 'utf8')) }; } catch { /* premier lancement */ }
 }
@@ -64,6 +65,11 @@ function snapshot() {
     update,
     tiers: TIER_FR,
     xpTable: Array.from({ length: 10 }, (_, i) => E.xpToNext(i + 1)),
+    achievements: publicAchievements(),
+    trophies: store.trophies,
+    dex: store.dex,
+    presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { name: v.name, text: v.text }])),
+    settings: { discord: store.settings?.discord ? store.settings.discord.replace(/\/[\w-]+$/, '/••••') : '' },
   };
 }
 let pushTimer = null;
@@ -85,6 +91,17 @@ function pushFx(effects) {
 async function apply(fn) {
   const { state, effects } = fn(store.run);
   store.run = state;
+  // succès
+  const now = Date.now();
+  for (const id of checkAchievements(state, now)) {
+    const a = ACH[id];
+    const first = !store.trophies[id];
+    store.trophies[id] ||= now;
+    state.log.push({ t: now, type: 'achievement', msg: `Succès débloqué : ${a.name} (${a.text})` });
+    effects.push({ type: 'achievement', id, name: a.name, icon: a.icon, text: a.text, rarity: a.rarity, first });
+  }
+  updateDex(state, effects);
+  notifyDiscord(effects, state);
   if (state.status === 'over' && !store.history.some((h) => h.createdAt === state.createdAt)) {
     store.history.push({ createdAt: state.createdAt, endedAt: Date.now(), games: state.counters.counted, wins: state.counters.wins, captures: Object.keys(state.champions).length, bestTier: state.bestTier });
   }
@@ -108,7 +125,54 @@ function scheduleAutoSpin() {
 }
 
 // ---------- multijoueur ----------
-function publishView() { if (store.room && store.run) room.publish(E.publicView(store.run)); }
+function publishView() {
+  if (!store.room || !store.run) return;
+  const v = E.publicView(store.run);
+  v.achievements = Object.keys(store.run.achievements || {}).length;
+  v.hardcore = !!store.run.rules.hardcore;
+  room.publish(v);
+}
+
+// ---------- Pokédex (toutes runs confondues) ----------
+function dexEntry(key) { return (store.dex[key] ||= { runs: [], deaths: 0, seen: 0, shiny: false, maxLevel: 0, first: Date.now() }); }
+function updateDex(s, effects) {
+  for (const c of Object.values(s.champions)) {
+    const d = dexEntry(c.key);
+    if (!d.runs.includes(s.createdAt)) d.runs.push(s.createdAt);
+    if (c.shiny) d.shiny = true;
+    if (c.level > d.maxLevel) d.maxLevel = c.level;
+  }
+  for (const e of effects) if (e.type === 'death' && e.key) dexEntry(e.key).deaths++;
+}
+function dexSeen(game) {
+  const keys = new Set([...(game.enemies || []), ...Object.keys(game.builds || {}), ...Object.keys(game.kills || {})]);
+  for (const k of keys) if (catalog.names[k]) dexEntry(k).seen++;
+}
+
+// ---------- Discord (webhook local, jamais partagé au salon) ----------
+const DISCORD_RE = /^https:\/\/(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/;
+async function discordSend(content) {
+  const url = store.settings?.discord;
+  if (!url || !DISCORD_RE.test(url)) return false;
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'NuzLoL', content: content.slice(0, 1900) }) });
+    return r.ok;
+  } catch { return false; }
+}
+function notifyDiscord(effects, s) {
+  if (!store.settings?.discord || DEMO) return;
+  const who = s.trainer || 'Dresseur';
+  const lines = [];
+  for (const e of effects) {
+    if (e.type === 'capture') lines.push(`🔴 **${who}** capture **${name(e.key)}**${e.shiny ? ' ✨ (shiny !)' : ''}`);
+    else if (e.type === 'death') lines.push(`🪦 **${who}** perd **${name(e.key)}** (${e.reason})`);
+    else if (e.type === 'evolution') lines.push(`🌟 **${name(e.key)}** évolue chez **${who}** !`);
+    else if (e.type === 'badge') lines.push(`🏅 **${who}** obtient le badge **${TIER_FR[e.tier] || e.tier}**`);
+    else if (e.type === 'achievement') lines.push(`${e.icon} **${who}** débloque le succès **${e.name}**`);
+    else if (e.type === 'runOver') lines.push(`💀 La run de **${who}** est terminée.`);
+  }
+  if (lines.length) discordSend(lines.join('\n'));
+}
 function shareEffects(effects) {
   if (!store.room) return;
   for (const e of effects) {
@@ -154,6 +218,7 @@ async function onGame(game) {
   await processGame(game);
 }
 async function processGame(game) {
+  dexSeen(game);
   try {
     await apply((s) => E.processGame(s, game, { ctx: ctx() }));
   } catch (e) {
@@ -276,6 +341,25 @@ async function route(req, res, url) {
     case '/api/run/move': await apply((s) => E.move(s, b.key, b.to, { ctx: c })); break;
     case '/api/run/close-pc': await apply((s) => E.closePc(s)); break;
     case '/api/run/text': await apply((s) => E.setText(s, b.key, b.field, b.value)); break;
+    case '/api/run/preset': {
+      const pr = PRESETS[b.preset];
+      if (!pr || !store.run) throw new E.RuleError('Préréglage inconnu.');
+      await apply((s) => E.updateRules({ ...s, rules: structuredClone(DEFAULT_RULES) }, pr.rules));
+      if (store.room && room.room?.host === store.room.playerId) await room.setRules(store.run.rules).catch(() => null);
+      break;
+    }
+    case '/api/settings': {
+      const url = String(b.discord ?? '').trim();
+      if (url && !DISCORD_RE.test(url)) throw new E.RuleError('Adresse de webhook Discord invalide (https://discord.com/api/webhooks/…).');
+      store.settings = { ...store.settings, discord: url };
+      await saveStore(); push();
+      break;
+    }
+    case '/api/discord/test': {
+      const ok = await discordSend('👋 NuzLoL est bien connecté à ce salon Discord.');
+      if (!ok) throw new E.RuleError('Envoi impossible : vérifie l\'adresse du webhook.');
+      break;
+    }
     case '/api/run/rules': {
       await apply((s) => E.updateRules(s, b.rules));
       if (store.room && room.room?.host === store.room.playerId) await room.setRules(store.run.rules).catch(() => null);

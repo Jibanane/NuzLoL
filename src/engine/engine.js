@@ -369,7 +369,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   if (ev?.type === 'teamRocket') {
     const k = s.champions[ev.key];
     if (k && k.status === 'kidnapped') {
-      if (winCounts) { k.status = team(s).length < r.team.size ? 'team' : 'pc'; log(s, now, 'event', `${nameOf(ctx, ev.key)} est libéré de la Team Rocket !`); }
+      if (winCounts) { k.status = team(s).length < r.team.size ? 'team' : 'pc'; s.counters.rescued = (s.counters.rescued || 0) + 1; log(s, now, 'event', `${nameOf(ctx, ev.key)} est libéré de la Team Rocket !`); }
       else { k.status = 'gone'; log(s, now, 'event', `${nameOf(ctx, ev.key)} est perdu pour toujours, emporté par la Team Rocket.`); effects.push({ type: 'gone', key: ev.key }); }
     }
   }
@@ -488,7 +488,7 @@ export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } =
   let won = weighted(s, cands);
   if (choose != null) {
     won = cands.find((c) => c.key === choose) || won;
-    s.bag.honorBall--;
+    s.bag.honorBall--; s.counters.honorUsed = (s.counters.honorUsed || 0) + 1;
     log(s, now, 'item', `Balle Honneur utilisée sur ${nameOf(ctx, won.key)}.`);
   }
   const shiny = rand(s) < (w.shinyChance ?? s.rules.shiny.chance);

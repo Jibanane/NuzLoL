@@ -10,6 +10,7 @@ export const DEFAULT_RULES = {
     // 400 Draft normale, 420 Classée Solo/Duo, 440 Classée Flex, 490 Partie rapide
     allowed: [400, 420, 440, 490],
   },
+  hardcore: false,        // mode Hardcore (préréglage plus dur, succès dédié)
   remakeSeconds: 240,      // une partie plus courte est un remake : ignorée
   team: {
     size: 6,               // équipe : seuls ces champions peuvent être joués
@@ -103,6 +104,16 @@ export const LEVEL_REWARDS = {
   8: { item: 'honorBall' },
   9: { ribbon: 'Ruban Platine', item: 'repel' },
   10: { ribbon: 'Médaille de Maître', title: 'Évolution finale', item: 'honorBall' },
+};
+
+// Préréglages proposés dans l'onglet Règles.
+export const PRESETS = {
+  splinter: { name: 'Splinter (normal)', text: 'Les règles des lives de Splinter.', rules: {} },
+  hardcore: {
+    name: 'Hardcore', text: 'Drops plus rares, events plus fréquents, une partie à vide tue un champion au hasard, PC fermé hors event, XP réduite.',
+    rules: { hardcore: true, drops: { base: 0.01, perExtraKill: 0.005, max: 0.12 }, voidGames: { penaltyKillRandom: true }, events: { chance: 0.3 }, levels: { xpWin: 70 }, team: { pcAccess: 'event' }, starter: { rerolls: 0 } },
+  },
+  chill: { name: 'Détente', text: 'Pour découvrir : 1 relance du starter, PC toujours ouvert, drops plus fréquents.', rules: { starter: { rerolls: 1 }, team: { pcAccess: 'always' }, drops: { base: 0.04, perExtraKill: 0.02, max: 0.35 }, levels: { xpWin: 130 } } },
 };
 
 export function mergeRules(base, patch) {

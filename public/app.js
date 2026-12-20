@@ -1,5 +1,7 @@
 // Interface du NuzLoL (sans framework).
 import { sfx, burst, shakeScreen, isMuted, setMuted } from '/fx.js';
+import { vol, setVolume } from '/audio.js';
+import { musicOn, setMusicOn } from '/music.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -11,6 +13,8 @@ let tab = location.hash.slice(1) || 'team';
 let wheelOpen = false;
 let devOpen = localStorage.getItem('nuzlol-dev') === '1';
 let detailKey = null;
+let dexFilter = 'all';
+let dexSearch = '';
 
 const DD = 'https://ddragon.leagueoflegends.com/cdn';
 const img = (key) => `${DD}/${version}/img/champion/${encodeURIComponent(key)}.png`;
@@ -76,6 +80,7 @@ function onFx(effects) {
     else if (e.type === 'wheelReady') { sfx.event(); toast('Partie de capture !', null, 'capture', S?.run?.rules.auto.spinWheel && !(S.run.bag.honorBall > 0) ? 'La roue va tourner…' : 'Lance la roue quand tu veux.'); }
     else if (e.type === 'runOver') queueCine(async () => { sfx.death(); await wait(400); toast('Run terminée', null, 'death'); });
     else if (e.type === 'void') { sfx.warn(); toast('Partie à vide', null, 'death', e.reason); }
+    else if (e.type === 'achievement') queueCine(() => trophyAnim(e));
   }
 }
 
@@ -110,8 +115,9 @@ function render() {
   $('#bagCount').classList.toggle('hidden', !bagCount);
   const v = $('#view');
   const focused = document.activeElement && v.contains(document.activeElement) && document.activeElement.matches('input,select,textarea');
-  if (!(focused && ['rules', 'multi', 'manual', 'bag'].includes(tab))) {
-    v.innerHTML = !run ? newRunView() : run.status === 'starter' ? starterView() : ({
+  if (!(focused && ['rules', 'multi', 'manual', 'bag', 'dex'].includes(tab))) {
+    const free = { dex: dexView, trophies: trophiesView };
+    v.innerHTML = free[tab] ? free[tab]() : !run ? newRunView() : run.status === 'starter' ? starterView() : ({
       team: teamView, mountain: mountainView, pc: pcView, bag: bagView, dead: deadView, log: logView, multi: multiView, rules: rulesView, manual: manualView,
     }[tab] || teamView)();
   }
@@ -209,7 +215,7 @@ function teamView() {
   const team = byStatus(['team', 'kidnapped']);
   const size = S.run.rules.team.size;
   const slots = Array.from({ length: Math.max(0, size - byStatus('team').length) }, () => '<div class="slot"><span class="ball dim"></span></div>');
-  return `<div class="panel"><h2>Équipe <span class="count">${byStatus('team').length}/${size}</span> <span class="muted sub">Seuls ces champions peuvent être joués. Clique sur un champion pour sa fiche.</span></h2>
+  return `<div class="panel"><h2>Équipe <span class="count">${byStatus('team').length}/${size}</span> <span class="muted sub">Seuls ces champions peuvent être joués. Clique sur un champion pour sa fiche.</span><span class="grow"></span><button class="small" data-action="recap" title="Télécharger une image de ta run">📸 Récap</button></h2>
     <div class="grid">${team.map((c) => card(c)).join('')}${slots.join('')}</div></div>`;
 }
 function pcView() {
@@ -220,6 +226,110 @@ function pcView() {
     <p class="muted">Les champions en pension ne sont pas jouables et jamais négligés. Ils gagnent 1 niveau toutes les ${r.pension.levelEvery} parties et, à deux, pondent un œuf toutes les ${r.pension.eggEvery} parties.</p>
     ${pen.length ? `<div class="grid">${pen.map((c) => card(c)).join('')}</div>` : '<div class="empty">Personne à la pension.</div>'}</div>` : ''}`;
 }
+// ---------- Pokédex ----------
+const RARITY = { common: { n: 'Commun', c: '#94a3b8' }, rare: { n: 'Rare', c: '#60a5fa' }, epic: { n: 'Épique', c: '#a78bfa' }, legendary: { n: 'Légendaire', c: '#f5c542' } };
+function dexView() {
+  const dex = S.dex || {}; const run = S.run;
+  const list = Object.values(champs).sort((a, b) => a.name.localeCompare(b.name));
+  const state = (k) => {
+    const c = run?.champions?.[k];
+    if (c) return c.status === 'dead' || c.status === 'gone' ? 'dead' : 'run';
+    const d = dex[k];
+    return d?.runs?.length ? 'caught' : d?.seen ? 'seen' : 'unknown';
+  };
+  const counts = { all: list.length, run: 0, caught: 0, dead: 0, seen: 0, unknown: 0 };
+  for (const c of list) counts[state(c.key)]++;
+  const ever = list.filter((c) => dex[c.key]?.runs?.length).length;
+  const q = dexSearch.toLowerCase();
+  const shown = list.filter((c) => (dexFilter === 'all' || state(c.key) === dexFilter) && (!q || c.name.toLowerCase().includes(q)));
+  const f = (id, label) => `<button class="small ${dexFilter === id ? 'on' : ''}" data-action="dexFilter" data-f="${id}">${label} <span class="count">${counts[id]}</span></button>`;
+  return `<div class="panel"><h2>Pokédex <span class="count">${ever}/${list.length}</span> <span class="muted sub">Tous les champions, toutes runs confondues.</span></h2>
+    <div class="dexbar"><div style="width:${(100 * ever / list.length).toFixed(1)}%"></div></div>
+    <div class="row" style="margin:12px 0">${f('all', 'Tous')}${f('run', '🟢 Dans la run')}${f('caught', '🔴 Déjà capturés')}${f('dead', '🪦 Morts (run)')}${f('seen', '👁 Croisés')}${f('unknown', '❔ Jamais vus')}
+      <input id="dexSearch" class="grow" placeholder="Rechercher un champion…" value="${esc(dexSearch)}"></div>
+    <div class="dex">${shown.map((c) => { const st = state(c.key); const d = dex[c.key]; return `<div class="dexcell ${st}" ${run?.champions?.[c.key] ? `data-action="detail" data-key="${esc(c.key)}"` : ''} title="${esc(c.name)}${d ? ` · capturé dans ${d.runs.length} run(s) · ${d.deaths} mort(s) · croisé ${d.seen} fois${d.maxLevel ? ` · niv. max ${d.maxLevel}` : ''}` : ''}">
+      <img src="${img(c.key)}" alt="" loading="lazy">${d?.shiny ? '<i class="sh">✨</i>' : ''}<span>${esc(c.name)}</span></div>`; }).join('') || '<div class="muted">Aucun champion.</div>'}</div></div>`;
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'dexSearch') { dexSearch = e.target.value; const pos = e.target.selectionStart; render(); const i = $('#dexSearch'); i?.focus(); i?.setSelectionRange(pos, pos); } });
+
+// ---------- Succès ----------
+function trophiesView() {
+  const run = S.run; const got = run?.achievements || {}; const ever = S.trophies || {};
+  const list = S.achievements || [];
+  const n = Object.keys(got).length;
+  return `<div class="panel"><h2>Succès <span class="count">${n}/${list.length}</span> <span class="muted sub">Ceux de la run en cours brillent ; ceux déjà obtenus dans une autre run sont marqués d'une étoile.</span></h2>
+    <div class="trophies">${list.map((a) => `<div class="trophy ${got[a.id] ? 'got' : ''}" style="--rc:${RARITY[a.rarity].c}">
+      <div class="ti">${a.icon}</div><div class="grow"><b>${esc(a.name)}</b>${!got[a.id] && ever[a.id] ? ' <span title="Déjà obtenu dans une autre run">⭐</span>' : ''}<div class="muted small">${esc(a.text)}</div>
+      <div class="rar">${RARITY[a.rarity].n}${got[a.id] ? ` · ${new Date(got[a.id]).toLocaleDateString('fr-FR')}` : ''}</div></div></div>`).join('')}</div></div>`;
+}
+async function trophyAnim(e) {
+  sfx.achievement();
+  const r = RARITY[e.rarity] || RARITY.common;
+  const d = document.createElement('div');
+  d.className = 'trophypop'; d.style.setProperty('--rc', r.c);
+  d.innerHTML = `<div class="ti">${e.icon}</div><div><small>Succès débloqué · ${r.n}</small><b>${esc(e.name)}</b><div class="muted">${esc(e.text)}</div></div>`;
+  document.body.append(d);
+  if (e.rarity === 'epic' || e.rarity === 'legendary') burst({ y: 90, n: 90, colors: [r.c, '#fff'], star: true });
+  await wait(3200); d.classList.add('out'); await wait(450); d.remove();
+}
+
+// ---------- classement du salon ----------
+function leaderboard(R) {
+  const rows = (R.players || []).filter((p) => p.view).map((p) => {
+    const v = p.view; const ch = v.champions || [];
+    const alive = ch.filter((c) => ['team', 'pc', 'pension', 'kidnapped'].includes(c.status)).length;
+    const caught = ch.filter((c) => c.source !== 'starter').length;
+    const dead = ch.filter((c) => c.status === 'dead' || c.status === 'gone').length;
+    const lv = ch.reduce((a, c) => a + (c.level || 0), 0);
+    const score = (v.badges?.length || 0) * 100 + caught * 20 + lv * 5 + (v.achievements || 0) * 15 + (v.counters?.wins || 0) * 3 - dead * 10;
+    return { p, v, alive, caught, dead, lv, score };
+  }).sort((a, b) => b.score - a.score);
+  if (rows.length < 1) return '';
+  const medal = ['🥇', '🥈', '🥉'];
+  return `<div class="panel"><h2>Classement du salon</h2>
+    <div class="lb"><div class="lb-head"><span>#</span><span>Dresseur</span><span>Badges</span><span>Captures</span><span>Morts</span><span>Niveaux</span><span>Succès</span><span>Score</span></div>
+    ${rows.map((r, i) => `<div class="lb-row ${r.p.id === R.me ? 'me' : ''}"><span class="pos">${medal[i] || i + 1}</span><span><b>${esc(r.p.name)}</b>${r.v.hardcore ? ' <span class="tag angry">Hardcore</span>' : ''}${r.v.status === 'over' ? ' <span class="muted small">(run finie)</span>' : ''}</span>
+      <span>🏅 ${r.v.badges?.length || 0}</span><span>🔴 ${r.caught}</span><span>🪦 ${r.dead}</span><span>⬆ ${r.lv}</span><span>🏆 ${r.v.achievements || 0}</span><span class="sc">${r.score}</span></div>`).join('')}</div>
+    <p class="muted small">Score : 100 par badge, 20 par capture, 5 par niveau, 15 par succès, 3 par victoire, −10 par mort.</p></div>`;
+}
+
+// ---------- récap de run en image ----------
+function loadImg(src) { return new Promise((res) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; }); }
+async function makeRecap() {
+  const run = S.run; if (!run) return;
+  const W = 1200, H = 675; const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d');
+  const champsAll = Object.values(run.champions).sort((a, b) => b.level - a.level || a.link - b.link);
+  const top = champsAll[0];
+  const bg = top ? await loadImg(splash(top.key)) : null;
+  if (bg) { g.drawImage(bg, 0, 0, W, H); } else { g.fillStyle = '#1d2a5c'; g.fillRect(0, 0, W, H); }
+  const gr = g.createLinearGradient(0, 0, W, 0); gr.addColorStop(0, 'rgba(11,16,32,.96)'); gr.addColorStop(0.6, 'rgba(11,16,32,.82)'); gr.addColorStop(1, 'rgba(11,16,32,.45)');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#ef4444'; g.fillRect(0, 0, W, 8);
+  g.fillStyle = '#fff'; g.font = '900 54px system-ui, Segoe UI, sans-serif'; g.fillText('NuzLoL', 60, 100);
+  g.fillStyle = '#f5c542'; g.font = '700 26px system-ui, Segoe UI, sans-serif'; g.fillText(`Run de ${run.trainer}${run.rules.hardcore ? ' · Hardcore' : ''}${run.status === 'over' ? ' · terminée' : ''}`, 60, 145);
+  const dead = champsAll.filter((c) => c.status === 'dead' || c.status === 'gone').length;
+  const stats = [['Parties', run.counters.counted], ['Victoires', run.counters.wins], ['Captures', champsAll.filter((c) => c.source !== 'starter').length], ['Morts', dead], ['Badges', run.badges.length], ['Succès', Object.keys(run.achievements || {}).length]];
+  stats.forEach(([l, v], i) => { const x = 60 + (i % 3) * 190, y = 215 + Math.floor(i / 3) * 110; g.fillStyle = 'rgba(255,255,255,.08)'; roundRect(g, x, y, 170, 92, 16); g.fill(); g.fillStyle = '#fff'; g.font = '900 40px system-ui, sans-serif'; g.fillText(String(v), x + 18, y + 50); g.fillStyle = '#9fb0e0'; g.font = '600 17px system-ui, sans-serif'; g.fillText(l.toUpperCase(), x + 18, y + 78); });
+  if (run.bestTier) { g.fillStyle = '#cfd6f5'; g.font = '700 22px system-ui, sans-serif'; g.fillText(`Meilleur rang : ${S.tiers[run.bestTier] || run.bestTier}`, 60, 470); }
+  g.fillStyle = '#cfd6f5'; g.font = '700 20px system-ui, sans-serif'; g.fillText('ÉQUIPE', 60, 525);
+  const team = champsAll.filter((c) => c.status === 'team').slice(0, 6);
+  const imgs = await Promise.all(team.map((c) => loadImg(img(c.key))));
+  team.forEach((c, i) => {
+    const x = 60 + i * 100, y = 545;
+    g.save(); roundRect(g, x, y, 84, 84, 14); g.clip();
+    if (imgs[i]) g.drawImage(imgs[i], x, y, 84, 84); else { g.fillStyle = '#2a3560'; g.fillRect(x, y, 84, 84); g.fillStyle = '#fff'; g.font = '700 14px system-ui'; g.fillText(cname(c.key).slice(0, 8), x + 6, y + 48); }
+    g.restore();
+    g.fillStyle = c.stage >= 2 ? '#f5c542' : '#1e40af'; g.beginPath(); g.arc(x + 76, y + 76, 16, 0, 7); g.fill();
+    g.fillStyle = c.stage >= 2 ? '#1a1200' : '#fff'; g.font = '800 15px system-ui'; g.textAlign = 'center'; g.fillText(String(c.level), x + 76, y + 81); g.textAlign = 'left';
+  });
+  g.fillStyle = 'rgba(255,255,255,.5)'; g.font = '500 14px system-ui'; g.fillText(new Date().toLocaleDateString('fr-FR'), W - 140, H - 24);
+  let url;
+  try { url = cv.toDataURL('image/png'); } catch { toast('Image impossible (images bloquées)', null, 'death'); return; }
+  const a = document.createElement('a'); a.href = url; a.download = `NuzLoL-${run.trainer}-${new Date().toISOString().slice(0, 10)}.png`; a.click();
+  toast('Récap téléchargé', null, 'gold', 'Partage-le où tu veux !'); sfx.item();
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
 function deadView() {
   const d = byStatus(['dead', 'gone']);
   return `<div class="panel grave"><h2>Cimetière <span class="count">${d.length}</span></h2>${d.length ? `<div class="grid">${d.map((c) => card(c)).join('')}</div>` : '<div class="empty">Personne n\'est tombé. Pour l\'instant.</div>'}</div>`;
@@ -322,6 +432,7 @@ function multiView() {
   return `<div class="panel"><div class="row"><h2 style="margin:0">${esc(R.name || 'Salon')}</h2><span class="code">${esc(R.code)}</span><span class="muted">Donne ce code et l'adresse du serveur (${esc(R.server)}) à tes amis.</span><span class="grow"></span>
     ${host ? '<button class="small" data-action="roomPushRules">Appliquer mes règles au salon</button>' : '<span class="muted">Règles fixées par l\'hôte</span>'}
     <button class="small" data-action="roomLeave">Quitter</button></div></div>
+    ${leaderboard(R)}
     <div class="players">${players}</div>
     <div class="panel"><h2>Fil du salon</h2><div class="log">${feed || '<div class="muted">Rien pour l\'instant.</div>'}</div></div>`;
 }
@@ -387,12 +498,16 @@ function rulesView() {
   return `<div class="panel rules"><h2>Règles de la run</h2>
     <p class="muted">Valeurs par défaut tirées des lives de Splinter. ${locked ? 'Tu es dans un salon : c\'est l\'hôte qui fixe les règles.' : 'Modifiables à tout moment ; en salon, l\'hôte les partage avec tout le monde.'}</p>
     <form id="rulesForm">${rulesForm(S.run.rules)}${locked ? '' : '<div class="row"><button class="primary" type="submit">Enregistrer</button><button type="button" data-action="rulesReset">Valeurs par défaut</button></div>'}</form></div>
+    ${locked ? '' : `<div class="panel"><h2>Préréglages</h2><div class="presets">${Object.entries(S.presets || {}).map(([k, p]) => `<button class="preset ${k === 'hardcore' && S.run.rules.hardcore ? 'on' : ''}" data-action="preset" data-p="${k}"><b>${k === 'hardcore' ? '💀 ' : k === 'chill' ? '🌿 ' : '🎮 '}${esc(p.name)}</b><span class="muted small">${esc(p.text)}</span></button>`).join('')}</div></div>`}
+    <div class="panel"><h2>Discord</h2>
+      <p class="muted">Envoie automatiquement tes captures, morts, évolutions, badges et succès dans un salon Discord. Sur Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook › Copier l'URL. L'adresse reste sur ton PC, elle n'est jamais partagée au salon NuzLoL.</p>
+      <form id="discordForm" class="row"><input name="discord" class="grow" placeholder="${S.settings?.discord ? esc(S.settings.discord) : 'https://discord.com/api/webhooks/…'}" autocomplete="off"><button type="submit">Enregistrer</button>${S.settings?.discord ? '<button type="button" data-action="discordTest">Tester</button><button type="button" data-action="discordOff">Déconnecter</button>' : ''}</form></div>
     <div class="panel"><h2>Mises à jour automatiques</h2>
       <p class="muted">L'app se met à jour toute seule à chaque lancement depuis le dépôt GitHub ${esc(u.repo || '')}. Ta run n'est jamais touchée.
       Version installée : <code>${esc((u.version || 'inconnue').slice(0, 7))}</code>. État : ${esc({ uptodate: 'à jour', available: 'mise à jour disponible', installed: 'mise à jour installée', restart: 'redémarre l\'app', error: 'erreur : ' + (u.error || ''), disabled: 'désactivées', unknown: 'vérification…' }[u.status] || u.status)}</p>
       <form id="tokenForm" class="row"><input type="password" name="token" class="grow" placeholder="${u.hasToken ? 'Jeton enregistré (colle-en un nouveau pour le remplacer)' : 'Jeton GitHub (dépôt privé)'}" autocomplete="off"><button type="submit">Enregistrer le jeton</button><button type="button" data-action="updCheck">Vérifier maintenant</button></form>
       <p class="muted small">Jeton : sur github.com, Settings › Developer settings › Fine-grained tokens › Generate new token, accès au dépôt NuzLoL en lecture seule (Contents: Read).</p></div>
-    <div class="panel"><h2>Run</h2><div class="row"><button data-action="abandon">Abandonner la run</button><span class="muted">Une run abandonnée reste dans l'historique.</span></div></div>`;
+    <div class="panel"><h2>Run</h2><div class="row"><button data-action="recap">📸 Récap en image</button><button data-action="abandon">Abandonner la run</button><span class="muted">Une run abandonnée reste dans l'historique.</span></div></div>`;
 }
 
 function manualView() {
@@ -614,25 +729,61 @@ function toast(title, key, kind = '', sub = '') {
 
 // ---------- interactions ----------
 const devVal = (id) => $(`#${id}`)?.value;
-// ---------- Liquid Glass : le reflet suit la souris, les starters s'inclinent ----------
-const GLASS = '.panel, .modal .box, .toast, .banner, .card, .starter, .itemcard';
-let glassEl = null;
+// ---------- Liquid Glass : une bulle de verre glisse d'un élément à l'autre ----------
+const GLIDE = 'nav.tabs button, .grid .card, .itemcard, .dexcell, .trophy, .reward, .players .player, .lb-row';
+const glider = document.createElement('div');
+glider.className = 'glider'; glider.setAttribute('aria-hidden', 'true');
+document.body.append(glider);
+let glideEl = null; let glideHide = null;
+function placeGlider(el, instant) {
+  const r = el.getBoundingClientRect(); const cs = getComputedStyle(el);
+  if (instant) glider.style.transition = 'none';
+  Object.assign(glider.style, { left: `${r.left + scrollX - 4}px`, top: `${r.top + scrollY - 4}px`, width: `${r.width + 8}px`, height: `${r.height + 8}px`, borderRadius: `calc(${cs.borderTopLeftRadius} + 4px)` });
+  if (instant) { void glider.offsetWidth; glider.style.transition = ''; }
+}
+document.addEventListener('pointerover', (e) => {
+  const el = e.target.closest?.(GLIDE);
+  if (!el || matchMedia('(pointer: coarse)').matches) return;
+  clearTimeout(glideHide);
+  const wasHidden = !glider.classList.contains('on');
+  glideEl = el; placeGlider(el, wasHidden); glider.classList.add('on');
+});
+document.addEventListener('pointerout', (e) => {
+  if (!glideEl) return;
+  const to = e.relatedTarget?.closest?.(GLIDE);
+  if (to) return;
+  glideHide = setTimeout(() => { glider.classList.remove('on'); glideEl = null; }, 140);
+});
+addEventListener('scroll', () => { if (glideEl?.isConnected) placeGlider(glideEl, true); }, { passive: true });
+// les starters s'inclinent doucement vers la souris
 document.addEventListener('pointermove', (e) => {
-  const el = e.target.closest?.(GLASS);
-  if (glassEl && glassEl !== el) { glassEl.style.removeProperty('--rx'); glassEl.style.removeProperty('--ry'); glassEl.classList.remove('moving'); }
-  glassEl = el;
-  if (!el) return;
+  const el = e.target.closest?.('.starter');
+  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const r = el.getBoundingClientRect();
-  const x = (e.clientX - r.left) / r.width; const y = (e.clientY - r.top) / r.height;
-  el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
-  el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
-  if (el.classList.contains('starter') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    el.style.setProperty('--rx', `${((0.5 - y) * 14).toFixed(2)}deg`);
-    el.style.setProperty('--ry', `${((x - 0.5) * 16).toFixed(2)}deg`);
-    el.classList.add('moving');
-  }
+  el.style.setProperty('--rx', `${((0.5 - (e.clientY - r.top) / r.height) * 12).toFixed(2)}deg`);
+  el.style.setProperty('--ry', `${(((e.clientX - r.left) / r.width - 0.5) * 14).toFixed(2)}deg`);
 }, { passive: true });
-document.addEventListener('pointerleave', () => { glassEl?.classList.remove('moving'); glassEl?.style.removeProperty('--rx'); glassEl?.style.removeProperty('--ry'); glassEl = null; });
+document.addEventListener('pointerout', (e) => { const el = e.target.closest?.('.starter'); if (el && !el.contains(e.relatedTarget)) { el.style.removeProperty('--rx'); el.style.removeProperty('--ry'); } });
+
+// ---------- son : menu volume ----------
+function soundPop() {
+  let p = $('#soundPop');
+  if (!p) { p = document.createElement('div'); p.id = 'soundPop'; p.className = 'pop hidden'; document.body.append(p); }
+  p.innerHTML = `<div class="pophead"><b>🎵 Son</b><button class="small" data-action="soundClose">✕</button></div>
+    <label class="sw"><input type="checkbox" id="musicOn" ${musicOn() ? 'checked' : ''}> Musique lofi</label>
+    <label class="vol">🎶 Musique <input type="range" id="volMusic" min="0" max="100" value="${Math.round(vol.music * 100)}"><span>${Math.round(vol.music * 100)}</span></label>
+    <label class="vol">🔔 Effets <input type="range" id="volSfx" min="0" max="100" value="${Math.round(vol.sfx * 100)}"><span>${Math.round(vol.sfx * 100)}</span></label>
+    <button class="small" data-action="mute">${isMuted() ? '🔊 Réactiver tout le son' : '🔇 Couper tout le son'}</button>`;
+  return p;
+}
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'volMusic' || e.target.id === 'volSfx') {
+    const v = Number(e.target.value) / 100; setVolume(e.target.id === 'volMusic' ? 'music' : 'sfx', v);
+    e.target.nextElementSibling.textContent = e.target.value;
+    if (e.target.id === 'volSfx') sfx.tick();
+  }
+  if (e.target.id === 'musicOn') setMusicOn(e.target.checked);
+});
 
 document.addEventListener('click', async (ev) => {
   const tb = ev.target.closest('#tabs button');
@@ -667,7 +818,14 @@ document.addEventListener('click', async (ev) => {
       if (a === 'roomCreate') await api('/api/room/create', { server }); else await api('/api/room/join', { server, code: $('#roomCode').value });
     } else if (a === 'roomLeave') { if (confirm('Quitter le salon ?')) await api('/api/room/leave'); }
     else if (a === 'roomPushRules') { await api('/api/run/rules', { rules: S.run.rules }); toast('Règles partagées avec le salon'); }
-    else if (a === 'mute') { setMuted(!isMuted()); render(); }
+    else if (a === 'mute') { setMuted(!isMuted()); render(); if ($('#soundPop') && !$('#soundPop').classList.contains('hidden')) soundPop(); }
+    else if (a === 'soundMenu') { const p = soundPop(); p.classList.toggle('hidden'); }
+    else if (a === 'soundClose') $('#soundPop')?.classList.add('hidden');
+    else if (a === 'preset') { if (confirm(`Appliquer le préréglage « ${S.presets[el.dataset.p].name} » ? Les autres règles reviennent à leur valeur par défaut.`)) { await api('/api/run/preset', { preset: el.dataset.p }); toast(`Préréglage ${S.presets[el.dataset.p].name} appliqué`); } }
+    else if (a === 'discordTest') { await api('/api/discord/test'); toast('Message de test envoyé sur Discord'); }
+    else if (a === 'discordOff') { await api('/api/settings', { discord: '' }); toast('Discord déconnecté'); }
+    else if (a === 'recap') await makeRecap();
+    else if (a === 'dexFilter') { dexFilter = el.dataset.f; render(); }
     else if (a === 'devToggle') { devOpen = !devOpen; localStorage.setItem('nuzlol-dev', devOpen ? '1' : '0'); render(); }
     else if (a === 'updInstall') await api('/api/update/install');
     else if (a === 'updCheck') { await api('/api/update/check'); toast('Vérification faite'); }
@@ -699,6 +857,7 @@ document.addEventListener('submit', async (ev) => {
       const kills = {}; new FormData(f).forEach((v, k) => { if (Number(v) > 0) kills[k] = Number(v); });
       await api('/api/game/kills', { kills });
     } else if (f.id === 'rulesForm') { await api('/api/run/rules', { rules: readRules(f) }); toast('Règles enregistrées'); }
+    else if (f.id === 'discordForm') { await api('/api/settings', { discord: new FormData(f).get('discord') }); f.reset(); toast('Discord connecté', null, 'gold', 'Clique sur Tester pour vérifier.'); }
     else if (f.id === 'tokenForm') { await api('/api/update/token', { token: new FormData(f).get('token') }); f.reset(); toast('Jeton enregistré'); }
     else if (f.id === 'manualForm') {
       const fd = new FormData(f); const kills = {};
