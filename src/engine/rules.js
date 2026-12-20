@@ -33,7 +33,7 @@ export const DEFAULT_RULES = {
     onDefeat: false,       // drops possibles même en défaite
   },
   shiny: {
-    chance: 0.02,          // purement visuel, comme dans Pokémon
+    chance: 0.01,          // 1 chance sur 100 à chaque capture (purement visuel)
   },
   death: {
     onDefeat: true,        // défaite = le champion joué meurt
@@ -94,6 +94,7 @@ export const DEFAULT_RULES = {
   rival: { enabled: true },    // un rival fantôme grimpe la montagne en même temps que toi
   seasons: { enabled: true },  // un bonus spécial différent chaque semaine
   trainer: { enabled: true },  // progression de dresseur : niveau total de tes champions
+  casu: { enabled: false },    // mode Casu : objectifs pendant la montée au niveau 30 d'un nouveau compte
   auto: {
     spinWheel: true,       // la roue tourne toute seule à la fin d'une partie de capture (sauf si tu as une Balle Honneur)
     spinDelay: 4,          // secondes avant que la roue tourne
@@ -113,6 +114,16 @@ export const ITEMS = {
 };
 
 // Progression de dresseur : niveau total de tous les champions de la run.
+// Mode Casu : étapes de la montée au niveau 30 (compte LoL), chacune avec un objectif.
+export const CASU_STEPS = [
+  { lv: 5, name: 'Premiers pas', goal: { type: 'wins', n: 2, text: 'Gagne 2 parties' }, item: 'candy' },
+  { lv: 10, name: 'Apprenti', goal: { type: 'captures', n: 2, text: 'Capture 2 champions' }, item: 'superBall' },
+  { lv: 15, name: 'Aventurier', goal: { type: 'kills', n: 40, text: 'Fais 40 kills au total' }, item: 'honorBall' },
+  { lv: 20, name: 'Explorateur', goal: { type: 'evolved', n: 1, text: 'Fais évoluer un champion' }, item: 'luckyEgg' },
+  { lv: 25, name: 'Vétéran', goal: { type: 'winners', n: 3, text: 'Gagne avec 3 champions différents' }, item: 'scopeLens' },
+  { lv: 30, name: 'Prêt pour la classée', goal: { type: 'wins', n: 15, text: 'Gagne 15 parties' }, item: 'focusSash' },
+];
+
 export const TRAINER_REWARDS = [
   { at: 10, title: 'Dresseur en herbe', item: 'superBall' },
   { at: 20, title: 'Randonneur', item: 'luckyEgg' },

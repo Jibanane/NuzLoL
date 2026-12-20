@@ -1,7 +1,7 @@
 // Moteur de règles du NuzLoL. Fonctions pures : chaque action prend l'état, renvoie
 // { state, effects }. L'aléatoire vient d'une graine stockée dans l'état (rejouable).
 
-import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder, TRAINER_REWARDS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from './rules.js';
+import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from './rules.js';
 
 export class RuleError extends Error {}
 
@@ -82,7 +82,7 @@ function addChampion(s, key, { source, shiny = false, build = null, now, level =
     key, status: inTeam ? 'team' : 'pc', source, shiny, level, xp: 0, stage: 0,
     link: s.captureOrder++, caughtAt: now, caughtGame: s.counters.counted,
     games: 0, wins: 0, kills: 0, sinceLastPlayed: 0, inARow: 0, mood: 'ok', resting: false,
-    build, buildFirstGameDone: false, nickname: '', epitaph: '', diedAt: null, ribbons: [], held: null, legendary: LEGENDARIES.includes(key),
+    build, buildFirstGameDone: false, nickname: '', epitaph: '', diedAt: null, ribbons: [], held: null, legendary: LEGENDARIES.includes(key), nickPending: true,
   };
   s.champions[key] = c;
   stageFor(s, c);
@@ -219,7 +219,8 @@ export function setText(state, key, field, value) {
   const s = clone(state);
   const c = s.champions[key];
   if (!c || !['nickname', 'epitaph'].includes(field)) throw new RuleError('Champ inconnu.');
-  c[field] = String(value).slice(0, 80);
+  c[field] = String(value).trim().slice(0, 80);
+  if (field === 'nickname') { if (c.nickPending && !c[field]) throw new RuleError('Donne-lui un surnom.'); c.nickPending = false; }
   return { state: s, effects: [] };
 }
 
@@ -301,6 +302,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   if (win) { me.wins++; s.counters.wins++; } else s.counters.losses++;
   const totalKills = Object.values(game.kills || {}).reduce((a, b) => a + b, 0);
   me.kills += totalKills;
+  effects.push({ type: 'result', win, key: me.key, kills: totalKills });
   for (const c of team(s)) {
     if (c.key === me.key) { c.sinceLastPlayed = 0; c.mood = 'ok'; c.inARow++; }
     else { c.sinceLastPlayed++; c.inARow = 0; c.resting = false; }
@@ -629,6 +631,33 @@ export function trainerProgress(s, now = Date.now()) {
   return effects;
 }
 
+// ---------- mode Casu ----------
+export function casuGoal(s, goal) {
+  const cs = Object.values(s.champions);
+  const v = { wins: s.counters.wins, captures: Math.max(0, cs.length - 1), kills: cs.reduce((n, c) => n + (c.kills || 0), 0), evolved: cs.filter((c) => c.stage > 0).length, winners: cs.filter((c) => c.wins > 0).length }[goal.type] ?? 0;
+  return Math.min(v, goal.n);
+}
+export function casuProgress(s, now = Date.now()) {
+  const effects = [];
+  if (!s.rules.casu?.enabled || s.status !== 'active') return effects;
+  s.casuDone ||= [];
+  const lv = s.account?.level || 0;
+  for (const st of CASU_STEPS) {
+    if (s.casuDone.includes(st.lv)) continue;
+    if (lv < st.lv || casuGoal(s, st.goal) < st.goal.n) break; // les étapes se valident dans l'ordre
+    s.casuDone.push(st.lv);
+    s.bag[st.item] = (s.bag[st.item] || 0) + 1;
+    log(s, now, 'badge', `Étape Casu « ${st.name} » validée ! Tu reçois : ${ITEMS[st.item].name}.`);
+    effects.push({ type: 'casuStep', lv: st.lv, name: st.name, item: st.item, itemName: ITEMS[st.item].name });
+  }
+  return effects;
+}
+export function setAccountLevel(state, level) {
+  const s = clone(state);
+  s.account = { level: Number(level) || 0 };
+  return { state: s, effects: [] };
+}
+
 // ---------- échanges entre joueurs ----------
 export function canTrade(s, key) {
   const c = s.champions[key];
@@ -721,6 +750,7 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
   const c = p.key ? s.champions[p.key] : null;
   const need = () => { if (!c) throw new RuleError('Champion introuvable dans la run.'); return c; };
   switch (action) {
+    case 'account': s.account = { level: Math.max(1, Math.min(500, Number(p.n) || 1)) }; break;
     case 'arenaWin': if (!s.arena) throw new RuleError('Aucune arène en cours.'); s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier, arena: true }); log(s, now, 'badge', `Arène ${s.arena.tier} validée (console).`); s.arena = null; break;
     case 'rival': if (s.rival) s.rival.ladder = Math.max(0, s.rival.ladder + (Number(p.lp) || 100)); break;
     case 'kill': if (!isAlive(need())) throw new RuleError('Déjà mort.'); kill(s, c, now, ctx, effects, 'console dev'); checkOver(s, now, effects); break;
@@ -772,8 +802,9 @@ export function normalize(state) {
   s.boost ||= {};
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
-  for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.legendary ??= LEGENDARIES.includes(c.key); }
+  for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.nickPending ??= false; c.legendary ??= LEGENDARIES.includes(c.key); }
   s.trainerClaimed ||= [];
+  s.casuDone ||= [];
   s.arena ??= null;
   if (s.rival === undefined) s.rival = s.rules.rival.enabled ? { name: 'Kaï', ladder: Math.max(900, (ladder(s.lastRank) ?? 900) - 150) } : null;
   return s;

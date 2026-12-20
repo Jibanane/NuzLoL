@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import * as E from '../engine/engine.js';
-import { DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS, PRESETS, TRAINER_REWARDS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from '../engine/rules.js';
+import { DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS, PRESETS, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from '../engine/rules.js';
 import { checkAchievements, ACH, publicAchievements } from '../engine/achievements.js';
 import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './updater.js';
 import { loadData } from '../data/champions.js';
@@ -70,6 +70,7 @@ function snapshot() {
     trades,
     season: seasonAt(Date.now()),
     trainerRewards: TRAINER_REWARDS,
+    casuSteps: CASU_STEPS.map((st) => ({ ...st, progress: store.run ? E.casuGoal(store.run, st.goal) : 0 })),
     classBeats: CLASS_BEATS,
     classFr: CLASS_FR,
     legendaries: LEGENDARIES,
@@ -102,6 +103,7 @@ async function apply(fn) {
   const now = Date.now();
   // progression de dresseur
   for (const e of E.trainerProgress(state, now)) effects.push(e);
+  for (const e of E.casuProgress(state, now)) effects.push(e);
   // succès
   for (const id of checkAchievements(state, now)) {
     const a = ACH[id];
@@ -249,7 +251,13 @@ async function processGame(game) {
 
 if (!DEMO) {
   const watcher = new Watcher({ idToKey: catalog.idToKey });
-  watcher.on('status', (st) => { Object.assign(lol, { connected: st.connected, phase: st.phase, summoner: st.summoner }); if (!st.connected) lol.pick = lol.pickWarning = null; push(); });
+  watcher.on('status', (st) => {
+    Object.assign(lol, { connected: st.connected, phase: st.phase, summoner: st.summoner });
+    if (!st.connected) lol.pick = lol.pickWarning = null;
+    const lv = st.summoner?.level;
+    if (lv && store.run && store.run.account?.level !== lv) apply((s) => E.setAccountLevel(s, lv)).catch(() => null);
+    push();
+  });
   watcher.on('pick', ({ champion }) => {
     lol.pick = champion;
     lol.pickWarning = champion && store.run ? E.checkPick(store.run, champion, ctx()) : null;
@@ -360,6 +368,11 @@ async function route(req, res, url) {
     }
     case '/api/run/move': await apply((s) => E.move(s, b.key, b.to, { ctx: c })); break;
     case '/api/run/close-pc': await apply((s) => E.closePc(s)); break;
+    case '/api/run/casu': {
+      if (!store.run) throw new E.RuleError('Lance d\'abord une run.');
+      await apply((s) => { const r = E.updateRules(s, { casu: { enabled: !!b.on } }); if (b.on && lol.summoner?.level) r.state.account = { level: lol.summoner.level }; return r; });
+      break;
+    }
     case '/api/run/text': await apply((s) => E.setText(s, b.key, b.field, b.value)); break;
     case '/api/run/preset': {
       const pr = PRESETS[b.preset];

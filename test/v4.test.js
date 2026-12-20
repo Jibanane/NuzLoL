@@ -92,3 +92,18 @@ test('échange : un champion part, l\'autre arrive avec son niveau', () => {
   const solo = started();
   assert.ok(E.canTrade(solo, me(solo)), 'impossible d\'échanger son dernier champion');
 });
+
+test('v4.1 : surnom obligatoire et mode Casu', () => {
+  let s = started();
+  const k = Object.keys(s.champions)[0];
+  assert.equal(s.champions[k].nickPending, true);
+  assert.throws(() => E.setText(s, k, 'nickname', '  '));
+  s = E.setText(s, k, 'nickname', 'Bibi').state;
+  assert.equal(s.champions[k].nickPending, false);
+  s = E.updateRules(s, { casu: { enabled: true } }).state;
+  s = E.setAccountLevel(s, 6).state;
+  s.counters.wins = 2;
+  const fx = E.casuProgress(s, 1);
+  assert.equal(fx.length, 1); assert.equal(fx[0].lv, 5);
+  assert.equal(E.casuProgress(s, 2).length, 0);
+});

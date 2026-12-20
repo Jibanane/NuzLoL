@@ -67,6 +67,9 @@ export class Watcher extends EventEmitter {
     this.stopped = false;
   }
 
+  async refreshSummoner() {
+    try { const s = await this.lcu.summoner(); this.summoner = s && { name: s.gameName ? `${s.gameName}#${s.tagLine}` : s.displayName, puuid: s.puuid, level: s.summonerLevel ?? null }; } catch { /* client en démarrage */ }
+  }
   status() {
     return { connected: !!this.lcu, phase: this.phase, summoner: this.summoner || null, liveKills: this.game?.liveKills || null };
   }
@@ -86,12 +89,16 @@ export class Watcher extends EventEmitter {
       const creds = await findClient();
       if (!creds) return;
       this.lcu = new Lcu(creds);
-      try { const s = await this.lcu.summoner(); this.summoner = s && { name: s.gameName ? `${s.gameName}#${s.tagLine}` : s.displayName, puuid: s.puuid }; } catch { /* client en démarrage */ }
+      await this.refreshSummoner();
       this.emit('connected', this.lcu);
       this.emit('status', this.status());
     }
     const phase = await this.lcu.phase();
-    if (phase !== this.phase) { this.phase = phase; this.emit('status', this.status()); }
+    if (phase !== this.phase) {
+      const was = this.phase; this.phase = phase;
+      if (phase === 'EndOfGame' || (was === 'EndOfGame' && phase !== 'EndOfGame')) await this.refreshSummoner(); // le niveau du compte a pu monter
+      this.emit('status', this.status());
+    }
 
     if (phase === 'ChampSelect') {
       if (!this.game || this.game.stage !== 'select') this.game = { stage: 'select', rankBefore: null, events: new Map() };

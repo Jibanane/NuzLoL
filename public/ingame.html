@@ -20,7 +20,8 @@
   .c.resting img { opacity: .4; }
   .c.kid img { filter: grayscale(1); opacity: .5; }
   #info { position: fixed; left: 14px; top: 86px; padding: 6px 10px; font-size: 13px; display: flex; gap: 10px; align-items: center; }
-  #kills { position: fixed; left: 14px; top: 124px; padding: 8px; display: flex; flex-direction: column; gap: 5px; min-width: 210px; }
+  #side { position: fixed; left: 14px; top: 124px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  #kills { padding: 8px; display: flex; flex-direction: column; gap: 5px; min-width: 210px; }
   #kills h4 { margin: 0 0 2px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #c8aa6e; }
   .k { display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .k img { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #000; }
@@ -33,34 +34,63 @@
   @keyframes glow { 50% { box-shadow: 0 0 22px rgba(239,68,68,.7); } }
   #event { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); padding: 6px 14px; font-size: 14px; display: none; border-color: #7c3aed; }
   #warn { position: fixed; top: 30%; left: 50%; transform: translateX(-50%); background: #9a3412ee; padding: 14px 22px; border-radius: 12px; font-size: 20px; display: none; border: 2px solid #fb923c; }
-  #alert { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
-  .al { display: flex; gap: 14px; align-items: center; padding: 14px 22px; font-size: 24px; font-weight: 800; animation: alin .5s cubic-bezier(.2,.9,.3,1.3); text-shadow: 0 2px 8px #000; }
-  .al img { width: 64px; height: 64px; border-radius: 12px; border: 2px solid #000; }
-  .al small { display: block; font-size: 14px; font-weight: 600; color: #cbd5e1; }
+  #alert { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+  .al { display: flex; gap: 10px; align-items: center; padding: 8px 14px 8px 8px; min-width: 210px; font-size: 16px; font-weight: 800; animation: alin .45s cubic-bezier(.2,.9,.3,1.3); text-shadow: 0 2px 6px #000; }
+  .al img { width: 42px; height: 42px; border-radius: 9px; border: 2px solid #000; }
+  .al small { display: block; font-size: 12px; font-weight: 600; color: #cbd5e1; }
+  .al .r { width: 32px; height: 32px; font-size: 24px; }
   .al.capture { border-color: #34d399; box-shadow: 0 0 30px rgba(52,211,153,.45); }
   .al.death { border-color: #ef4444; box-shadow: 0 0 30px rgba(239,68,68,.5); }
   .al.death img { filter: grayscale(1); }
   .al.level, .al.evolution, .al.badge { border-color: #f5c542; box-shadow: 0 0 30px rgba(245,197,66,.45); }
   .al.rocket { border-color: #7c3aed; box-shadow: 0 0 30px rgba(124,58,237,.6); }
   .al.out { animation: alout .4s forwards; }
-  @keyframes alin { from { opacity: 0; transform: translateY(-30px) scale(.8); } }
-  @keyframes alout { to { opacity: 0; transform: translateY(-20px); } }
+  @keyframes alin { from { opacity: 0; transform: translateX(-40px) scale(.9); } }
+  @keyframes alout { to { opacity: 0; transform: translateX(-30px); } }
+  #pick { padding: 10px; width: 250px; display: none; }
+  #pick .ph { display: flex; gap: 10px; align-items: center; }
+  #pick .ph img { width: 46px; height: 46px; border-radius: 10px; border: 2px solid #000; }
+  #pick .nm { font-size: 15px; font-weight: 800; } #pick .nm small { display: block; font-size: 11px; color: #94a3b8; font-weight: 600; }
+  #pick .lvl { margin-left: auto; text-align: center; font-size: 22px; font-weight: 900; line-height: 1; color: #f5c542; } #pick .lvl small { display: block; font-size: 9px; color: #94a3b8; letter-spacing: .1em; }
+  #pick .bar { height: 5px; background: #0008; border-radius: 3px; overflow: hidden; margin: 8px 0 6px; } #pick .bar i { display: block; height: 100%; background: linear-gradient(90deg, #60a5fa, #a78bfa); }
+  #pick .ru { font-size: 12px; color: #c8aa6e; } #pick .ru b { color: #fff; }
+  #pick .its { display: flex; gap: 3px; margin-top: 6px; } #pick .its img { width: 26px; height: 26px; border-radius: 5px; border: 1px solid #000; }
+  #pick .its img.f { outline: 2px solid #f5c542; }
+  #pick .meta { font-size: 11.5px; color: #cbd5e1; margin-top: 5px; }
   .ball { display: inline-block; border-radius: 50%; background: linear-gradient(180deg, #ef4444 0 46%, #111 46% 54%, #f4f4f4 54%); border: 2px solid #111; position: relative; }
   .ball::after { content: ""; position: absolute; inset: 0; margin: auto; width: 30%; height: 30%; border-radius: 50%; background: #f4f4f4; border: 2px solid #111; }
   .spin { animation: wob 1s ease-in-out infinite; }
   @keyframes wob { 25% { transform: rotate(-15deg); } 75% { transform: rotate(15deg); } }
   .r { display: inline-grid; place-items: center; width: 40px; height: 40px; background: #fff; color: #dc2626; border: 3px solid #dc2626; border-radius: 8px; font: 900 32px Georgia, serif; }
   .hidden { display: none !important; }
+  #cine { position: fixed; inset: 0; display: none; place-items: center; pointer-events: none; z-index: 50; }
+  #cine.on { display: grid; animation: cfade .35s ease-out; }
+  #cine.out { animation: cfadeout .4s ease-in forwards; }
+  #cine .cbox { text-align: center; transform-origin: 50% 50%; animation: cpop .55s cubic-bezier(.2,1.4,.4,1) both; }
+  #cine .cbig { font: 900 88px/1 system-ui, sans-serif; letter-spacing: 6px; text-shadow: 0 6px 30px #000; }
+  #cine img { width: 180px; height: 180px; border-radius: 28px; border: 5px solid #000; margin: 22px auto 14px; display: block; box-shadow: 0 0 60px rgba(0,0,0,.6); }
+  #cine .cname { font: 800 34px system-ui, sans-serif; color: #fff; text-shadow: 0 3px 14px #000; }
+  #cine .csub { font: 600 18px system-ui, sans-serif; color: #cbd5e1; margin-top: 6px; text-shadow: 0 2px 8px #000; }
+  #cine.win { background: radial-gradient(circle, rgba(60,45,5,.75), rgba(0,0,0,.85) 70%); }
+  #cine.win .cbig { color: #f5c542; }
+  #cine.win img { border-color: #f5c542; box-shadow: 0 0 70px rgba(245,197,66,.6); }
+  #cine.loss { background: radial-gradient(circle, rgba(30,30,60,.7), rgba(0,0,0,.85) 70%); }
+  #cine.loss .cbig { color: #94a3b8; }
+  #cine.death { background: radial-gradient(circle, rgba(70,0,0,.8), rgba(0,0,0,.9) 70%); }
+  #cine.death .cbig { color: #ef4444; }
+  #cine.death img { filter: grayscale(1) brightness(.75); border-color: #7f1d1d; }
+  @keyframes cfade { from { opacity: 0; } } @keyframes cfadeout { to { opacity: 0; } }
+  @keyframes cpop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 </style>
 </head>
 <body>
 <div class="panel" id="team"></div>
 <div class="panel" id="info"></div>
-<div class="panel hidden" id="kills"></div>
 <div class="panel" id="capture"><span class="ball spin" style="width:22px;height:22px"></span><span id="captureTxt"></span></div>
 <div class="panel" id="event"></div>
 <div id="warn"></div>
-<div id="alert"></div>
+<div id="side"><div class="panel" id="pick"></div><div class="panel hidden" id="kills"></div><div id="alert"></div></div>
+<div id="cine"></div>
 <script type="module">
 import { sfx, burst } from '/fx.js';
 const params = new URLSearchParams(location.search);
@@ -75,19 +105,55 @@ let S = null; let lastKills = {};
 const play = (n) => { if (SOUND) sfx[n]?.(); };
 
 const es = new EventSource('/api/stream');
-es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); });
+es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); phaseTick(); });
+// Les résultats de partie sont joués en grand quand on revient au salon :
+// 3 s après la fermeture du jeu (pas du client).
+const IN_GAME = ['GameStart', 'InProgress', 'Reconnect'];
+let wasInGame = false; let closedAt = 0; let held = [];
+function phaseTick() {
+  const now = IN_GAME.includes(S?.lol?.phase);
+  if (wasInGame && !now) { closedAt = Date.now(); }
+  wasInGame = now;
+  if (!now && held.length) { const list = held; held = []; setTimeout(() => handleFx(list), Math.max(0, closedAt + 3000 - Date.now())); }
+}
 es.addEventListener('fx', (e) => {
-  for (const f of JSON.parse(e.data)) {
+  const list = JSON.parse(e.data);
+  if (IN_GAME.includes(S?.lol?.phase)) { held.push(...list); return; }
+  setTimeout(() => handleFx(list), Math.max(0, closedAt + 3000 - Date.now()));
+});
+const cineQ = []; let cineBusy = false;
+function bigCine(cls, big, key, sub) { cineQ.push({ cls, big, key, sub }); if (!cineBusy) nextBig(); }
+function nextBig() {
+  const c = cineQ.shift(); const el = $('cine');
+  if (!c) { cineBusy = false; return; }
+  cineBusy = true;
+  el.className = `on ${c.cls}`;
+  el.innerHTML = `<div class="cbox"><div class="cbig">${esc(c.big)}</div>${c.key ? `<img src="${img(c.key)}">` : ''}<div class="cname">${esc(names[c.key] || '')}</div>${c.sub ? `<div class="csub">${esc(c.sub)}</div>` : ''}</div>`;
+  if (c.cls === 'win') { play('win'); if (SOUND) burst({ n: 140, star: true }); } else if (c.cls === 'death') play('death');
+  setTimeout(() => el.classList.add('out'), 3200);
+  setTimeout(() => { el.className = ''; el.innerHTML = ''; nextBig(); }, 3600);
+}
+function handleFx(list) {
+  const res = list.find((f) => f.type === 'result');
+  if (res) bigCine(res.win ? 'win' : 'loss', res.win ? 'VICTOIRE' : 'DÉFAITE', res.key, `${res.kills} kill${res.kills > 1 ? 's' : ''}`);
+  const rest = [];
+  for (const f of list) {
+    if (f.type === 'death') bigCine('death', 'MORT', f.key, f.reason ? `Cause : ${f.reason}` : 'Il ne reviendra pas.');
+    else rest.push(f);
+  }
+  // les petites alertes passent après les grands écrans
+  setTimeout(() => rest.forEach(handleOne), cineQ.length * 3600 + (cineBusy ? 3600 : 0));
+}
+function handleOne(f) {
+  {
     const n = names[f.key] || f.key;
     if (f.type === 'capture') { alert('capture', `${f.shiny ? '✨ ' : ''}${n} capturé !`, f.key, { starter: 'Starter', drop: 'Drop sur kill', wheel: 'Roue de capture', egg: 'Œuf de la pension' }[f.source]); play('capture'); if (SOUND) burst({ y: innerHeight * 0.3, n: 70 }); }
-    if (f.type === 'death') { alert('death', `${n} est mort`, f.key, f.reason); play('death'); }
     if (f.type === 'levelUp') { alert('level', `${n} niveau ${f.level} !`, f.key, f.reward ? [f.reward.ribbon, f.reward.itemName].filter(Boolean).join(' · ') : ''); play('levelUp'); }
     if (f.type === 'evolution') { alert('evolution', `${n} évolue !`, f.key, f.stage >= 2 ? 'Évolution finale' : 'Nouveau skin débloqué'); play('evolution'); }
     if (f.type === 'badge') { alert('badge', `Badge ${S?.tiers?.[f.tier] || f.tier} !`, null, 'Un camp de plus sur la montagne'); play('badge'); }
     if (f.type === 'event') { alert(f.event.type === 'teamRocket' ? 'rocket' : 'level', f.event.name, null, f.event.text, f.event.type === 'teamRocket'); play(f.event.type === 'teamRocket' ? 'rocket' : 'event'); }
-    if (f.type === 'dropRoll' && f.success === false) { /* rien */ }
   }
-});
+}
 
 function alert(cls, text, key, sub, rocket) {
   const d = document.createElement('div');
@@ -132,6 +198,21 @@ function render() {
     if (Object.entries(kills).some(([k, n]) => n > (lastKills[k] || 0))) play('click3');
   }
   lastKills = { ...kills };
+  // Dans le client (salon, sélection) : rappel compact du champion choisi
+  const me = run.champions[S.lol.pick];
+  const showPick = !inGame && me;
+  $('pick').style.display = showPick ? 'block' : 'none';
+  if (showPick) {
+    const max = run.rules.levels.max; const pctXp = me.level >= max ? 100 : Math.round(100 * me.xp / xpTo(me.level));
+    const b = me.build || {}; const forced = run.rules.build.forcedFirstGame;
+    const it = (i, n) => `<img class="${n < forced && !me.buildFirstGameDone ? 'f' : ''}" src="https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/item/${i.id}.png" title="${esc(i.name || '')}">`;
+    const held = me.held ? S.items[me.held] : null;
+    $('pick').innerHTML = `<div class="ph"><img src="${img(me.key)}"><div class="nm">${me.shiny ? '★ ' : ''}${esc(me.nickname || names[me.key])}<small>${me.nickname ? esc(names[me.key]) + ' · ' : ''}${me.stage ? '★'.repeat(me.stage) + ' · ' : ''}${me.games} parties</small></div><div class="lvl"><small>NIV.</small>${me.level}</div></div>
+      <div class="bar"><i style="width:${pctXp}%"></i></div>
+      ${b.runes?.keystone ? `<div class="ru">Runes : <b>${esc(b.runes.keystone)}</b> · ${esc(b.runes.primary || '')} / ${esc(b.runes.secondary || '')}</div>` : '<div class="ru">Runes libres</div>'}
+      ${(b.items || []).length ? `<div class="its">${b.items.slice(0, 6).map(it).join('')}</div>` : ''}
+      <div class="meta">${held ? `Tient : ${esc(held.name)} · ` : ''}${me.mood === 'angry' ? 'Mécontent · ' : ''}${me.inARow ? `${me.inARow} d'affilée` : 'Reposé'}</div>`;
+  }
   // Partie de capture ?
   const c = run.counters; const r = run.rules;
   const placement = c.counted < r.capture.placementGames;
