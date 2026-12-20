@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NuzLoL · Nuzlocke League of Legends</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <div class="logo"><span class="ball"></span>NuzLoL</div>
+    <span class="pill" id="lolStatus"><span class="dot"></span>LoL</span>
+    <span class="pill hidden" id="roomStatus"><span class="dot"></span>Salon</span>
+    <div class="stats" id="stats"></div>
+  </header>
+  <main>
+    <div id="banners"></div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="team" class="active">Équipe</button>
+      <button data-tab="pc">PC &amp; Pension</button>
+      <button data-tab="dead">Cimetière</button>
+      <button data-tab="log">Journal</button>
+      <button data-tab="multi">Multijoueur</button>
+      <button data-tab="rules">Règles</button>
+      <button data-tab="manual">Saisie manuelle</button>
+    </nav>
+    <section id="view"></section>
+  </main>
+  <footer>
+    NuzLoL n'est ni approuvé ni sponsorisé par Riot Games. Concept original : Splinter. Images : Data Dragon (Riot Games).
+  </footer>
+  <div class="toast-wrap" id="toasts"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

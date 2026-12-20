@@ -1,0 +1,15 @@
+{
+  "name": "nuzlol",
+  "version": "1.0.0",
+  "description": "Nuzlocke League of Legends, branché sur le client LoL, en solo ou à plusieurs",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/app/main.js",
+    "demo": "node src/app/main.js --demo",
+    "serveur": "node src/sync/relay.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT"
+}

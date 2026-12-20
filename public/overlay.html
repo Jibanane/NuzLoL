@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>NuzLoL · Overlay</title>
+<style>
+  html, body { margin: 0; background: transparent; font: 600 15px system-ui, "Segoe UI", sans-serif; color: #fff; overflow: hidden; }
+  .team { position: fixed; left: 12px; top: 12px; display: flex; gap: 6px; padding: 8px; background: rgba(11,16,32,.75); border-radius: 12px; border: 1px solid #2a3560; }
+  .team .c { position: relative; }
+  .team img { width: 52px; height: 52px; border-radius: 10px; border: 2px solid #000; display: block; }
+  .team .shiny img { border-color: #f5c542; box-shadow: 0 0 10px #f5c542; }
+  .team .lv { position: absolute; bottom: -2px; right: -2px; background: #111; border-radius: 6px; font-size: 11px; padding: 0 4px; }
+  .team .angry img { outline: 2px solid #ef4444; }
+  .team .resting img { opacity: .45; }
+  .info { position: fixed; left: 12px; top: 92px; background: rgba(11,16,32,.75); border-radius: 10px; padding: 6px 10px; border: 1px solid #2a3560; font-size: 13px; }
+  .warn { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); background: #9a3412; padding: 10px 16px; border-radius: 10px; }
+  .alert { position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%); display: flex; gap: 12px; align-items: center; background: rgba(11,16,32,.9); border: 2px solid #34d399; border-radius: 14px; padding: 12px 18px; font-size: 20px; animation: pop .4s ease-out; }
+  .alert.death { border-color: #ef4444; }
+  .alert img { width: 56px; height: 56px; border-radius: 10px; }
+  @keyframes pop { from { transform: translate(-50%, 30px); opacity: 0; } to { transform: translate(-50%, 0); opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="team" id="team"></div>
+<div class="info" id="info"></div>
+<div id="warn"></div>
+<div id="alert"></div>
+<script type="module">
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cat = await (await fetch('/api/catalog')).json();
+const names = Object.fromEntries(cat.champions.map((c) => [c.key, c.name]));
+const img = (k) => `https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/champion/${encodeURIComponent(k)}.png`;
+let S = null; let timer = null;
+const es = new EventSource('/api/stream');
+es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); });
+es.addEventListener('fx', (e) => {
+  for (const f of JSON.parse(e.data)) {
+    if (f.type === 'capture') alert(`${f.shiny ? '✨ ' : ''}${names[f.key] || f.key} capturé !`, f.key, '');
+    if (f.type === 'death') alert(`${names[f.key] || f.key} est mort`, f.key, 'death');
+    if (f.type === 'event') alert(f.event.name, null, '');
+  }
+});
+function alert(text, key, cls) {
+  const el = document.getElementById('alert');
+  el.innerHTML = `<div class="alert ${cls}">${key ? `<img src="${img(key)}">` : ''}<span>${esc(text)}</span></div>`;
+  clearTimeout(timer); timer = setTimeout(() => (el.innerHTML = ''), 6000);
+}
+function render() {
+  const run = S?.run;
+  const team = run ? Object.values(run.champions).filter((c) => c.status === 'team').sort((a, b) => a.link - b.link) : [];
+  document.getElementById('team').innerHTML = team.map((c) => `<div class="c ${c.shiny ? 'shiny' : ''} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><span class="lv">${c.level}</span></div>`).join('');
+  document.getElementById('team').style.display = team.length ? '' : 'none';
+  const dead = run ? Object.values(run.champions).filter((c) => c.status === 'dead').length : 0;
+  document.getElementById('info').innerHTML = run ? `${run.counters.wins}V ${run.counters.losses}D · ☠ ${dead}${run.event ? ` · ${esc(run.event.name)}` : ''}` : '';
+  document.getElementById('warn').innerHTML = S?.lol?.pickWarning ? `<div class="warn">⚠ ${esc(S.lol.pickWarning)}</div>` : '';
+}
+</script>
+</body>
+</html>

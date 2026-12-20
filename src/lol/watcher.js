@@ -1,0 +1,187 @@
+// Surveille le client LoL et produit des événements :
+//  'status' {connected, phase, summoner}  'pick' {champion}  'game' {...partie terminée}
+// Le suivi des kills se fait en direct via Live Client Data (événements ChampionKill),
+// le résultat, les objets et la file via l'écran de fin de partie du client (LCU).
+
+import { EventEmitter } from 'node:events';
+import { findClient, Lcu, live } from './lcu.js';
+
+const QUEUE_TYPES = { RANKED_SOLO_5x5: 420, RANKED_FLEX_SR: 440 };
+const RANK_QUEUE = { 420: 'RANKED_SOLO_5x5', 440: 'RANKED_FLEX_SR' };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export function rawToKey(raw) {
+  // "game_character_displayname_MonkeyKing" -> "MonkeyKing"
+  const m = /displayname_(.+)$/.exec(raw || '');
+  return m ? m[1] : null;
+}
+
+function rankOf(ranked, queueId) {
+  const q = ranked?.queueMap?.[RANK_QUEUE[queueId]] || ranked?.queues?.find((x) => x.queueType === RANK_QUEUE[queueId]);
+  if (!q) return null;
+  return { tier: q.tier, division: q.division, leaguePoints: q.leaguePoints, provisional: !!q.isProvisional, wins: q.wins, losses: q.losses };
+}
+const sameRank = (a, b) => a && b && a.tier === b.tier && a.division === b.division && a.leaguePoints === b.leaguePoints && a.wins === b.wins && a.losses === b.losses;
+
+// Kills par champion adverse, à partir des données live.
+export function killsFromLive(snap) {
+  if (!snap?.allPlayers || !snap.activePlayer) return null;
+  const ap = snap.activePlayer;
+  const meIds = new Set([ap.riotIdGameName, ap.summonerName, ap.riotId, ap.riotId?.split('#')[0]].filter(Boolean));
+  const me = snap.allPlayers.find((p) => meIds.has(p.riotIdGameName) || meIds.has(p.summonerName) || meIds.has(p.riotId));
+  const byName = new Map();
+  for (const p of snap.allPlayers) for (const n of [p.riotIdGameName, p.summonerName, p.riotId]) if (n) byName.set(n, p);
+  const kills = {};
+  for (const e of snap.events || []) {
+    if (e.EventName !== 'ChampionKill' || !meIds.has(e.KillerName)) continue;
+    const v = byName.get(e.VictimName);
+    if (!v || (me && v.team === me.team)) continue;
+    const key = rawToKey(v.rawChampionName);
+    if (key) kills[key] = (kills[key] || 0) + 1;
+  }
+  return { kills, position: me?.position || null, me };
+}
+
+export function runesFromLive(snap) {
+  const out = {};
+  for (const p of snap?.allPlayers || []) {
+    const key = rawToKey(p.rawChampionName);
+    if (key && p.runes) out[key] = {
+      keystone: p.runes.keystone?.displayName, keystoneId: p.runes.keystone?.id,
+      primary: p.runes.primaryRuneTree?.displayName, secondary: p.runes.secondaryRuneTree?.displayName,
+    };
+  }
+  return out;
+}
+
+export class Watcher extends EventEmitter {
+  constructor({ idToKey = () => null, interval = 2000 } = {}) {
+    super();
+    this.idToKey = idToKey; // championId (nombre) -> clé ("MonkeyKing")
+    this.interval = interval;
+    this.lcu = null;
+    this.phase = null;
+    this.game = null; // partie en cours
+    this.lastDone = null;
+    this.lastPick = null;
+    this.stopped = false;
+  }
+
+  status() {
+    return { connected: !!this.lcu, phase: this.phase, summoner: this.summoner || null, liveKills: this.game?.liveKills || null };
+  }
+
+  async start() {
+    while (!this.stopped) {
+      try { await this.tick(); } catch (e) {
+        if (this.lcu && (e.code === 'ECONNREFUSED' || e.message === 'timeout')) { this.lcu = null; this.phase = null; this.emit('status', this.status()); }
+      }
+      await sleep(this.lcu ? this.interval : 5000);
+    }
+  }
+  stop() { this.stopped = true; }
+
+  async tick() {
+    if (!this.lcu) {
+      const creds = await findClient();
+      if (!creds) return;
+      this.lcu = new Lcu(creds);
+      try { const s = await this.lcu.summoner(); this.summoner = s && { name: s.gameName ? `${s.gameName}#${s.tagLine}` : s.displayName, puuid: s.puuid }; } catch { /* client en démarrage */ }
+      this.emit('connected', this.lcu);
+      this.emit('status', this.status());
+    }
+    const phase = await this.lcu.phase();
+    if (phase !== this.phase) { this.phase = phase; this.emit('status', this.status()); }
+
+    if (phase === 'ChampSelect') {
+      if (!this.game || this.game.stage !== 'select') this.game = { stage: 'select', rankBefore: null, events: new Map() };
+      const cs = await this.lcu.champSelect().catch(() => null);
+      const me = cs?.myTeam?.find((p) => p.cellId === cs.localPlayerCellId);
+      const id = me?.championId || me?.championPickIntent;
+      const key = id ? this.idToKey(id) : null;
+      if (key !== this.lastPick) { this.lastPick = key; this.emit('pick', { champion: key, locked: !!me?.championId }); }
+      if (!this.game.ranked) this.game.ranked = await this.lcu.ranked().catch(() => null);
+    } else if (phase === 'InProgress' || phase === 'GameStart' || phase === 'Reconnect') {
+      if (!this.game || this.game.stage === 'done') this.game = { events: new Map() };
+      this.game.stage = 'live';
+      if (!this.game.queueId) {
+        const sess = await this.lcu.session().catch(() => null);
+        this.game.queueId = sess?.gameData?.queue?.id ?? null;
+        this.game.gameId = sess?.gameData?.gameId ?? null;
+      }
+      if (!this.game.ranked) this.game.ranked = await this.lcu.ranked().catch(() => null);
+      const snap = await live.all().catch(() => null);
+      if (snap) {
+        for (const e of snap.events?.Events || []) this.game.events.set(e.EventID, e);
+        this.game.snap = { ...snap, events: [...this.game.events.values()] };
+        const k = killsFromLive(this.game.snap);
+        const prev = JSON.stringify(this.game.liveKills);
+        this.game.liveKills = k?.kills || null;
+        if (JSON.stringify(this.game.liveKills) !== prev) this.emit('liveKills', this.game.liveKills);
+      }
+    } else if (phase === 'PreEndOfGame' || phase === 'WaitingForStats' || phase === 'EndOfGame') {
+      await this.finish();
+    } else if (this.game && this.game.stage === 'select') {
+      // sélection annulée (esquive)
+      this.game = null;
+      this.lastPick = null;
+    }
+  }
+
+  async finish() {
+    const eog = await this.lcu.eog().catch(() => null);
+    if (!eog || !eog.gameId || String(eog.gameId) === this.lastDone) return;
+    this.lastDone = String(eog.gameId);
+    const g = this.game || { events: new Map() };
+    this.game = { stage: 'done', events: new Map() };
+    this.lastPick = null;
+    this.emit('game', await this.buildGame(eog, g));
+  }
+
+  async buildGame(eog, g) {
+    const teams = eog.teams || [];
+    const all = teams.flatMap((t) => t.players || []);
+    const meIn = (p) => (eog.localPlayer?.puuid && p.puuid === eog.localPlayer.puuid) || (eog.summonerId && p.summonerId === eog.summonerId) || (this.summoner?.puuid && p.puuid === this.summoner.puuid);
+    // Selon la version du client, le joueur local est dans localPlayer ou seulement dans teams[].players.
+    const lp = { ...(all.find(meIn) || {}), ...(eog.localPlayer || {}) };
+    if (lp.championId == null) lp.championId = eog.championId;
+    const myTeam = teams.find((t) => t.isPlayerTeam) || teams.find((t) => t.players?.some(meIn));
+    const win = myTeam ? !!myTeam.isWinningTeam : lp.stats?.WIN === 1;
+    const queueId = g.queueId ?? QUEUE_TYPES[eog.queueType] ?? eog.queueId ?? null;
+    const champion = this.idToKey(lp.championId) || rawToKey(g.snap?.activePlayer && killsFromLive(g.snap)?.me?.rawChampionName);
+    const itemsOf = (p) => (p.items?.length ? p.items : [0, 1, 2, 3, 4, 5].map((i) => p.stats?.[`ITEM${i}`])).filter((x) => x > 0);
+    const enemies = teams.filter((t) => t !== myTeam).flatMap((t) => t.players || []);
+    const runes = runesFromLive(g.snap);
+    const builds = {};
+    for (const p of enemies) {
+      const key = this.idToKey(p.championId);
+      if (key) builds[key] = { items: itemsOf(p).map((id) => ({ id })), runes: runes[key] || null, from: p.riotIdGameName || p.summonerName || null };
+    }
+    const live = g.snap ? killsFromLive(g.snap) : null;
+    let rankAfter = null;
+    if (RANK_QUEUE[queueId]) {
+      const before = rankOf(g.ranked, queueId);
+      for (let i = 0; i < 12; i++) { // le classement se met à jour quelques secondes après la partie
+        rankAfter = rankOf(await this.lcu.ranked().catch(() => null), queueId);
+        if (rankAfter && !sameRank(before, rankAfter)) break;
+        await sleep(2500);
+      }
+    }
+    return {
+      gameId: eog.gameId,
+      queueId,
+      champion,
+      win,
+      duration: eog.gameLength ?? null,
+      kills: live ? live.kills : null, // null = inconnu, à saisir dans l'interface
+      totalKills: lp.stats?.CHAMPIONS_KILLED ?? null,
+      enemies: enemies.map((p) => this.idToKey(p.championId)).filter(Boolean),
+      builds,
+      items: itemsOf(lp),
+      spells: [lp.spell1Id, lp.spell2Id].filter(Boolean),
+      position: live?.position || lp.detectedTeamPosition || null,
+      rankBefore: rankOf(g.ranked, queueId),
+      rankAfter: rankAfter?.provisional ? null : rankAfter,
+    };
+  }
+}

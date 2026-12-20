@@ -1,0 +1,81 @@
+# NuzLoL : Nuzlocke League of Legends, solo ou à plusieurs
+
+Recréation du mode NuzLoL de Splinter (playlist « NUZLOL (Nuzlocke Lol) »), branchée directement sur le client League of Legends et jouable à plusieurs dans un salon.
+
+- **Branché sur LoL** : l'app lit le client via ses API locales officielles (LCU et Live Client Data). Pas de clé API Riot, rien n'est injecté dans le jeu, compatible Vanguard.
+- **Automatique** : sélection du champion vérifiée en direct, kills suivis pendant la partie, résultat, objets et LP lus à la fin de la partie.
+- **Multijoueur** : un salon partage équipes, captures, morts et règles en temps réel, avec captures exclusives et lien d'âme en option.
+- **Zéro dépendance** : Node.js 20 ou plus suffit.
+
+## Lancer (Windows)
+
+1. Installe [Node.js](https://nodejs.org) (version LTS).
+2. Dézippe le dossier, puis double-clique sur **`Lancer_NuzLoL.bat`**.
+3. L'interface s'ouvre sur http://localhost:3456 et se connecte dès que le client LoL est ouvert.
+
+Sans LoL, **`Lancer_Demo.bat`** ouvre un mode démo qui simule des parties.
+
+Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://localhost:3456/overlay.
+
+## Les règles (d'après les lives de Splinter, toutes réglables dans l'onglet Règles)
+
+| Règle | Par défaut |
+|---|---|
+| Starter | 3 champions au hasard, tu en gardes un, sans relance |
+| Une vie | Défaite = le champion joué meurt (cimetière, épitaphe possible). Plus aucun champion en vie = run terminée |
+| Équipe et PC | 6 champions dans l'équipe, seuls jouables. Les captures en trop vont au PC, accessible seulement pendant l'event « Centre Pokémon » (ou toujours, au choix) |
+| Parties de capture | Pendant les 5 premières parties, chaque victoire. Ensuite, en classée, chaque nouveau palier de 100 LP ; hors classée, toutes les 3 victoires |
+| Roue de capture | Seulement les champions tués pendant la partie, pondérés par tes kills sur eux. Partie de capture perdue = pas de capture |
+| Drops | 2 % de chance de capturer un champion dès le premier kill sur lui, +1 % par kill supplémentaire |
+| Partie à vide | Jouer un champion hors équipe (ban, mort, PC…) : la partie ne compte pas |
+| Négligence | Pas joué depuis 6 parties : mécontent. Depuis 10 : il s'en va |
+| Obéissance | Joué 5 parties d'affilée : il refuse la partie suivante |
+| Niveaux et évolutions | XP à chaque victoire, évolution aux niveaux 5 et 10. Au niveau 10, +1 % de drop et shiny deux fois plus fréquents |
+| Shiny | 2 % par capture, purement visuel |
+| Build hérité | Un champion capturé arrive avec les objets et runes de l'adversaire. Construire ses 3 premiers objets à la 1re partie rapporte de l'XP |
+| Pension | 2 places : +1 niveau toutes les 3 parties, un œuf toutes les 6 parties à deux |
+| Events | 20 % après chaque partie : Team Rocket (kidnapping, gagne la suivante pour le récupérer), Centre Pokémon (PC ouvert), Rôle imposé, Éblouissement (sans Flash), Super Ball (drops ×2), Super Bonbon (+1 niveau) |
+| Badges | Un badge par nouvelle division de classement atteinte |
+| Files comptées | Draft normale, Classée Solo/Duo, Classée Flex, Partie rapide. Remakes (moins de 4 min) ignorés |
+
+## Jouer à plusieurs
+
+Chaque joueur lance l'app sur son PC : elle suit son propre client LoL. Il faut aussi **un serveur de salon** :
+
+- **Le plus simple** : l'un de vous double-clique sur `Lancer_Serveur.bat` (port 8787) et donne son adresse aux autres, par exemple `http://192.168.1.20:8787` sur le même réseau. À distance, utilise un VPN comme Tailscale ou ZeroTier, ou ouvre le port 8787 sur ta box.
+- **En ligne** : `src/sync/relay.js` tourne sur n'importe quel hébergeur Node (Render, Railway, Fly.io, un VPS…) avec la commande `npm run serveur`. Il écoute sur la variable `PORT`.
+
+Ensuite, onglet **Multijoueur** : l'un crée le salon et partage le code, les autres le rejoignent. L'hôte fixe les règles pour tout le monde. On voit en direct l'équipe, le rang, les morts et les events de chacun, et un fil commun raconte la session.
+
+Règles multijoueur (onglet Règles) :
+- **Captures exclusives** (par défaut) : un champion déjà possédé par un autre joueur du salon ne peut pas être capturé.
+- **Lien d'âme** : le n-ième champion de chaque joueur est lié aux autres. Si l'un meurt, ceux des autres au même rang meurent aussi.
+
+## Si une partie n'est pas détectée
+
+- Lance l'app **avant** la partie : les kills par champion se suivent en direct. Si l'app a été lancée en cours de partie, elle te demande à la fin combien de fois tu as tué chaque adversaire.
+- Onglet **Saisie manuelle** : ajoute une partie jouée sans l'app.
+- Si le client n'est pas détecté et que LoL est installé ailleurs que `C:\Riot Games\League of Legends`, définis la variable d'environnement `LOL_PATH` vers ce dossier.
+
+## Données
+
+- La run est sauvegardée dans `data/nuzlocke-state.json`.
+- Les noms et images des champions viennent de Data Dragon (Riot), en français, mis en cache dans `data/`.
+
+## Développement
+
+```bash
+npm test          # moteur de règles et lecture des parties
+npm run demo      # app en mode démo
+npm run serveur   # serveur de salon
+```
+
+```
+src/engine/   règles du jeu (fonctions pures, testées)
+src/lol/      connexion au client LoL (LCU, Live Client Data)
+src/sync/     serveur de salon et client multijoueur
+src/app/      app locale (serveur HTTP + API)
+public/       interface et overlay
+```
+
+NuzLoL n'est ni approuvé ni sponsorisé par Riot Games. Concept original : Splinter.
