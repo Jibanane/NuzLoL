@@ -233,10 +233,10 @@ function bagView() {
       ${k === 'honorBall' || k === 'repel' ? '<span class="muted small">Automatique</span>' : ''}</div>`).join('')}</div></div>
     <div class="panel"><h2>Récompenses de niveau</h2><div class="rewards">${rewardTrack()}</div></div>`;
 }
-function rewardTrack(c) {
+function rewardTrack(c, nextLv) {
   return Object.entries(S.rewards).map(([lv, r]) => {
     const got = c && c.level >= Number(lv);
-    return `<div class="reward ${got ? 'got' : ''}"><div class="rlv">Niv. ${lv}</div>${r.title ? `<div class="gold">${esc(r.title)}</div>` : ''}${r.ribbon ? `<div>🎗 ${esc(r.ribbon)}</div>` : ''}${r.item ? `<div>${S.items[r.item].icon} ${esc(S.items[r.item].name)}</div>` : ''}</div>`;
+    return `<div class="reward ${got ? 'got' : ''} ${Number(lv) === nextLv ? 'next' : ''}"><div class="rlv">Niv. ${lv}</div>${r.title ? `<div class="gold">${esc(r.title)}</div>` : ''}${r.ribbon ? `<div>🎗 ${esc(r.ribbon)}</div>` : ''}${r.item ? `<div>${S.items[r.item].icon} ${esc(S.items[r.item].name)}</div>` : ''}</div>`;
   }).join('');
 }
 function logView() {
@@ -435,28 +435,39 @@ function renderDetail() {
   const b = c.build; const ch = champs[c.key] || {};
   const forced = run.rules.build.forcedFirstGame;
   const winrate = c.games ? Math.round(100 * c.wins / c.games) : 0;
-  m.innerHTML = `<div class="box detail ${c.shiny ? 'shiny' : ''} stage${c.stage}">
-    <div class="dhead" style="background-image:linear-gradient(180deg,transparent 30%,var(--panel) 100%),url('${splash(c.key)}')">
+  const acc = c.stage >= 2 ? '#f5c542' : c.stage ? '#60a5fa' : '#34d399';
+  const nextLv = Object.keys(S.rewards).map(Number).find((lv) => lv > c.level);
+  const next = nextLv ? S.rewards[nextLv] : null;
+  const nextTxt = next ? [next.title, next.ribbon && `🎗 ${next.ribbon}`, next.item && `${S.items[next.item].icon} ${S.items[next.item].name}`].filter(Boolean).join(' · ') : '';
+  const stat = (ico, val, label, col) => `<div style="--sc:${col}"><i>${ico}</i><b>${val}</b><span>${label}</span></div>`;
+  m.innerHTML = `<div class="box detail ${c.shiny ? 'shiny' : ''} stage${c.stage}" style="--acc:${acc}">
+    <div class="dhead" style="background-image:linear-gradient(180deg,rgba(11,16,32,0) 25%,rgba(14,20,42,.96) 100%),url('${splash(c.key)}')">
       <button class="close" data-action="closeDetail" aria-label="Fermer">✕</button>
-      <div class="dtitle"><div class="dname">${c.shiny ? '✨ ' : ''}${esc(c.nickname || cname(c.key))}</div><div class="muted">${c.nickname ? esc(cname(c.key)) + ', ' : ''}${esc(ch.title || '')}</div>
-      <div class="row tags"><span class="tag">${esc(STATUS_FR[c.status])}</span><span class="tag">${esc(SOURCES[c.source] || c.source)} · partie ${c.caughtGame}</span>${(ch.tags || []).map((t) => `<span class="tag">${esc(t)}</span>`).join('')}${run.rules.multiplayer.soulLink ? `<span class="tag">Lien d'âme n°${c.link + 1}</span>` : ''}</div></div>
+      <div class="lvbig" style="--p:${pct}"><div><small>Niveau</small><b>${c.level}</b>${c.stage ? `<small class="gold">${'★'.repeat(c.stage)}</small>` : ''}</div></div>
+      <div class="dtitle grow"><div class="dname">${c.shiny ? '✨ ' : ''}${esc(c.nickname || cname(c.key))}</div>
+        <div class="dsub">${c.nickname ? esc(cname(c.key)) + ', ' : ''}${esc(ch.title || '')}</div>
+        <div class="row" style="margin-top:10px;gap:6px"><span class="stpill st-${esc(c.status)}">${esc(STATUS_FR[c.status])}</span>${(ch.tags || []).map((t) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(ROLE_FR[t] || t)}</span>`).join('')}
+        <span class="tag">${esc(SOURCES[c.source] || c.source)} · partie ${c.caughtGame}</span>${c.shiny ? '<span class="tag shiny">Shiny</span>' : ''}${run.rules.multiplayer.soulLink ? `<span class="tag">Lien d'âme n°${c.link + 1}</span>` : ''}</div></div>
     </div>
     <div class="dbody">
-      <div class="dlevel"><div class="lvcircle">${c.level}</div><div class="grow"><b>Niveau ${c.level}${c.level >= maxLv ? ' (max)' : ''}</b>${c.stage ? ` · <span class="gold">${'★'.repeat(c.stage)} Évolution ${c.stage}</span>` : ''}
-        <div class="xp big"><div style="width:${pct}%"></div></div><div class="muted small">${c.level >= maxLv ? 'Niveau maximum : +1 % de drop et shiny ×2 avec ce champion.' : `${c.xp} / ${S.xpTable[c.level - 1]} XP`}</div></div></div>
-      <div class="dstats"><div><b>${c.games}</b><span>Parties</span></div><div><b>${c.wins}</b><span>Victoires</span></div><div><b>${winrate} %</b><span>Winrate</span></div><div><b>${c.kills}</b><span>Kills</span></div><div><b>${c.inARow}</b><span>D'affilée</span></div><div><b>${c.sinceLastPlayed}</b><span>Sans jouer</span></div></div>
-      ${(c.ribbons || []).length ? `<h3>Rubans</h3><div class="row">${c.ribbons.map((r) => `<span class="ribbon">🎗 ${esc(r)}</span>`).join('')}</div>` : ''}
-      <h3>Build hérité</h3>
+      <div class="dxp"><b>${c.level >= maxLv ? 'Niveau max' : `${c.xp} / ${S.xpTable[c.level - 1]} XP`}</b><div class="xp"><div style="width:${pct}%"></div></div><b>${c.level >= maxLv ? '🏆' : `Niv. ${c.level + 1}`}</b></div>
+      ${c.level >= maxLv ? '<div class="muted small">Maître : +1 % de drop et shiny ×2 avec ce champion.</div>' : ''}
+      ${next ? `<div class="dnext"><span class="ico">🎁</span><div>Prochaine récompense au <b>niveau ${nextLv}</b><div>${esc(nextTxt)}</div></div></div>` : ''}
+      <div class="dstats">${stat('🎮', c.games, 'Parties', '#60a5fa')}${stat('🏆', c.wins, 'Victoires', '#34d399')}${stat('📈', winrate + ' %', 'Winrate', winrate >= 50 ? '#34d399' : '#fb923c')}${stat('⚔', c.kills, 'Kills', '#ef4444')}${stat('🔁', c.inARow, "D'affilée", c.inARow >= run.rules.obedience.maxInARow - 1 ? '#fb923c' : '#a78bfa')}${stat('💤', c.sinceLastPlayed, 'Sans jouer', c.sinceLastPlayed >= run.rules.neglect.warnAfter ? '#ef4444' : '#94a3b8')}</div>
+      ${(c.ribbons || []).length ? `<div class="dsec" style="--sc:#f5c542"><h3><em>🎗</em>Rubans</h3><div class="row">${c.ribbons.map((r) => `<span class="ribbon">🎗 ${esc(r)}</span>`).join('')}</div></div>` : ''}
+      <div class="dsec" style="--sc:#a78bfa"><h3><em>🛡</em>Build hérité</h3>
       ${b && (b.items?.length || b.runes) ? `<div class="muted small">${b.from ? `Récupéré sur ${esc(b.from)}. ` : ''}${!c.buildFirstGameDone && forced ? `1re partie : construis les ${forced} premiers objets légendaires (+${run.rules.build.bonusXp} XP).` : ''}</div>
-        ${b.runes?.keystone ? `<div class="runes"><span class="ks">${esc(b.runes.keystone)}</span><span>${esc(b.runes.primary || '')}</span><span>${esc(b.runes.secondary || '')}</span></div>` : ''}
+        ${b.runes?.keystone ? `<div class="runes"><span class="ks">✦ ${esc(b.runes.keystone)}</span><span>${esc(b.runes.primary || '')}</span><span>${esc(b.runes.secondary || '')}</span></div>` : ''}
         <div class="items">${(b.items || []).map((i, n) => `<div class="it ${n < forced && !c.buildFirstGameDone && i.legendary !== false ? 'forced' : ''}" title="${esc(i.name || i.id)}"><img src="${itemImg(i.id)}" alt=""><span>${esc(i.name || i.id)}</span></div>`).join('')}</div>`
-        : '<div class="muted">Aucun build hérité (starter, œuf ou partie sans données).</div>'}
-      <h3>Récompenses de niveau</h3><div class="rewards">${rewardTrack(c)}</div>
-      ${c.status === 'dead' ? `<h3>Épitaphe</h3><div class="muted">${c.epitaph ? `🪦 « ${esc(c.epitaph)} »` : 'Aucune.'}</div>` : ''}
-      <div class="row" style="margin-top:14px"><button class="small" data-action="nick" data-key="${esc(c.key)}">Surnom</button>${c.status === 'dead' ? `<button class="small" data-action="epitaph" data-key="${esc(c.key)}">Épitaphe</button>` : ''}
-        ${run.bag.candy > 0 && ['team', 'pc', 'pension'].includes(c.status) && c.level < maxLv ? `<button class="small" data-action="candyOn" data-key="${esc(c.key)}">🍬 Super Bonbon (${run.bag.candy})</button>` : ''}</div>
+        : '<div class="muted">Aucun build hérité (starter, œuf ou partie sans données).</div>'}</div>
+      <div class="dsec" style="--sc:#60a5fa"><h3><em>⭐</em>Récompenses de niveau</h3><div class="rewards">${rewardTrack(c, nextLv)}</div></div>
+      ${c.status === 'dead' ? `<div class="dsec" style="--sc:#ef4444"><h3><em>🪦</em>Épitaphe</h3><div>${c.epitaph ? `« ${esc(c.epitaph)} »` : '<span class="muted">Aucune.</span>'}</div></div>` : ''}
+      <div class="row" style="margin-top:16px"><button class="small" data-action="nick" data-key="${esc(c.key)}">✏ Surnom</button>${c.status === 'dead' ? `<button class="small" data-action="epitaph" data-key="${esc(c.key)}">🪦 Épitaphe</button>` : ''}
+        ${run.bag.candy > 0 && ['team', 'pc', 'pension'].includes(c.status) && c.level < maxLv ? `<button class="small gold" data-action="candyOn" data-key="${esc(c.key)}">🍬 Super Bonbon (${run.bag.candy})</button>` : ''}</div>
     </div></div>`;
 }
+const ROLE_FR = { Fighter: 'Combattant', Tank: 'Tank', Mage: 'Mage', Assassin: 'Assassin', Marksman: 'Tireur', Support: 'Support' };
+const ROLE_COL = { Fighter: '#c2410c', Tank: '#15803d', Mage: '#2563eb', Assassin: '#7c3aed', Marksman: '#b45309', Support: '#0e7490' };
 
 // ---------- console dev ----------
 function renderDev() {
@@ -603,6 +614,26 @@ function toast(title, key, kind = '', sub = '') {
 
 // ---------- interactions ----------
 const devVal = (id) => $(`#${id}`)?.value;
+// ---------- Liquid Glass : le reflet suit la souris, les starters s'inclinent ----------
+const GLASS = '.panel, .modal .box, .toast, .banner, .card, .starter, .itemcard';
+let glassEl = null;
+document.addEventListener('pointermove', (e) => {
+  const el = e.target.closest?.(GLASS);
+  if (glassEl && glassEl !== el) { glassEl.style.removeProperty('--rx'); glassEl.style.removeProperty('--ry'); glassEl.classList.remove('moving'); }
+  glassEl = el;
+  if (!el) return;
+  const r = el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width; const y = (e.clientY - r.top) / r.height;
+  el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
+  el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
+  if (el.classList.contains('starter') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    el.style.setProperty('--rx', `${((0.5 - y) * 14).toFixed(2)}deg`);
+    el.style.setProperty('--ry', `${((x - 0.5) * 16).toFixed(2)}deg`);
+    el.classList.add('moving');
+  }
+}, { passive: true });
+document.addEventListener('pointerleave', () => { glassEl?.classList.remove('moving'); glassEl?.style.removeProperty('--rx'); glassEl?.style.removeProperty('--ry'); glassEl = null; });
+
 document.addEventListener('click', async (ev) => {
   const tb = ev.target.closest('#tabs button');
   if (tb) { sfx.click(); tab = tb.dataset.tab; location.hash = tab; render(); return; }

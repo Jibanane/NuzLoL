@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <div class="bgfx" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+  <div class="vignette" aria-hidden="true"></div>
   <header>
     <div class="logo"><span class="ball"></span>Nuz<b>LoL</b></div>
     <span class="pill" id="lolStatus"><span class="dot"></span>LoL</span>
@@ -19,16 +19,16 @@
   </header>
   <main>
     <div id="banners"></div>
-    <nav class="tabs" id="tabs">
-      <button data-tab="team" class="active">Équipe</button>
-      <button data-tab="mountain">Montagne</button>
-      <button data-tab="pc">PC &amp; Pension</button>
-      <button data-tab="bag">Sac <span class="badge-count hidden" id="bagCount"></span></button>
-      <button data-tab="dead">Cimetière</button>
-      <button data-tab="log">Journal</button>
-      <button data-tab="multi">Multijoueur</button>
-      <button data-tab="rules">Règles</button>
-      <button data-tab="manual">Saisie manuelle</button>
+    <nav class="tabs glass" id="tabs">
+      <button data-tab="team" class="active"><i>⚔</i>Équipe</button>
+      <button data-tab="mountain"><i>⛰</i>Montagne</button>
+      <button data-tab="pc"><i>🖥</i>PC &amp; Pension</button>
+      <button data-tab="bag"><i>🎒</i>Sac <span class="badge-count hidden" id="bagCount"></span></button>
+      <button data-tab="dead"><i>🪦</i>Cimetière</button>
+      <button data-tab="log"><i>📜</i>Journal</button>
+      <button data-tab="multi"><i>👥</i>Multijoueur</button>
+      <button data-tab="rules"><i>⚙</i>Règles</button>
+      <button data-tab="manual"><i>✏</i>Saisie manuelle</button>
     </nav>
     <section id="view"></section>
   </main>
@@ -36,6 +36,7 @@
     NuzLoL n'est ni approuvé ni sponsorisé par Riot Games. Concept original : Splinter. Images : Data Dragon (Riot Games).
   </footer>
   <div class="toast-wrap" id="toasts"></div>
+  <script type="module" src="/bg.js"></script>
   <script type="module" src="/app.js"></script>
 </body>
 </html>
