@@ -357,9 +357,10 @@ async function runUpdate(installNow) {
   }
   push();
 }
-// Au lancement : installe la mise à jour s'il y en a une (hors mode démo et hors partie).
-if (!DEMO) runUpdate(true);
-setInterval(() => runUpdate(false), 30 * 60 * 1000).unref();
+// Au lancement puis toutes les 10 min : installe la mise à jour s'il y en a une (jamais pendant une partie).
+const inGame = () => ['ChampSelect', 'InProgress', 'GameStart', 'Reconnect', 'WaitingForStats'].includes(lol.phase) && !lol.fake;
+runUpdate(true);
+setInterval(() => runUpdate(!inGame()), 10 * 60 * 1000).unref();
 
 const server = http.createServer(async (req, res) => {
   // Protection : l'API locale n'accepte que les pages servies par l'app elle-même.
