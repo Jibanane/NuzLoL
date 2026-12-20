@@ -73,6 +73,10 @@ const play = (fn) => () => { if (!muted) try { fn(); } catch { /* audio indispon
 
 export const sfx = {
   click: play(() => pluck(79, 0, { dur: 0.12, vol: 0.05, bright: 2500 })),
+  // ouverture d'une fiche : souffle qui monte + accord de cloches
+  open: play(() => { whoosh(0, { dur: 0.28, from: 500, to: 5000, vol: 0.05, q: 0.8 }); [76, 83, 88].forEach((n, i) => bell(n, 0.05 + i * 0.035, { dur: 0.7, vol: 0.05, index: 1.4, pan: (i - 1) * 0.4 })); }),
+  // fermeture : souffle qui redescend + petite note grave
+  close: play(() => { whoosh(0, { dur: 0.22, from: 4000, to: 400, vol: 0.04, q: 0.8 }); pluck(64, 0.04, { dur: 0.2, vol: 0.06, bright: 1600 }); bell(71, 0.06, { dur: 0.4, vol: 0.03, index: 1 }); }),
   tick: play(() => bell(96, 0, { dur: 0.08, vol: 0.03, ratio: 2, index: 0.6 })),
   shake: play(() => {
     whoosh(0, { dur: 0.35, from: 600, to: 3000, vol: 0.06 });

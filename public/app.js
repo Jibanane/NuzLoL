@@ -123,6 +123,8 @@ function render() {
   }
   renderDev();
   if (detailKey) renderDetail();
+  if (tab === 'mountain' && run && run.status !== 'starter') mountVoxel();
+  afterRender();
 }
 
 function nextCapture(run) {
@@ -149,7 +151,13 @@ function banners() {
     if (run.bag.honorBall > 0) out.push(`<div class="banner honor"><b>⚪ Balle Honneur (${run.bag.honorBall}) : choisis directement ton champion</b><div class="row">${w.candidates.map((c) => `<button class="pickc" data-action="honor" data-key="${esc(c.key)}"><img src="${img(c.key)}" alt="">${esc(cname(c.key))} <span class="muted">×${c.weight}</span></button>`).join('')}</div></div>`);
   }
   if (S.pendingGame) out.push(killsForm());
-  if (run.event) out.push(`<div class="banner event ${run.event.type === 'teamRocket' ? 'rocket' : ''}">${run.event.type === 'teamRocket' ? '<span class="r-logo">R</span>' : '✨'}<b>${esc(run.event.name)}</b><span>${esc(run.event.text)}</span></div>`);
+  if (run.event) {
+    const ev = run.event; const rocket = ev.type === 'teamRocket';
+    const ICON = { pc: '🏥', role: '🧭', flash: '⚡', superBall: '🔵', tallGrass: '🌿', rival: '⚔' };
+    out.push(`<div class="evpop ${rocket ? 'rocket' : ''}"><div class="evico">${rocket ? (ev.key ? `<img src="${img(ev.key)}" alt="">` : '') + '<span class="r-logo">R</span>' : `<span>${ICON[ev.type] || '✨'}</span>`}</div>
+      <div class="grow"><div class="evtitle">${esc(ev.name)} · <span>Événement en cours</span></div><div class="evtext">${esc(ev.text)}</div></div>
+      <div class="evleft">${rocket ? 'Gagne la<br>prochaine partie' : 'Prochaine<br>partie'}</div></div>`);
+  }
   if (run.boost?.superBall) out.push('<div class="banner event">🔵 <b>Super Ball active</b><span>Drops doublés à la prochaine partie.</span></div>');
   if (run.pcOpen) out.push('<div class="banner event">🏥 <b>Centre Pokémon</b><span>Le PC est ouvert jusqu\'à la prochaine partie.</span><span class="grow"></span><button class="small" data-action="closePc">Fermer le PC</button></div>');
   if (run.status === 'over') out.push('<div class="banner over">☠ <b>Run terminée.</b><span class="grow"></span><button class="primary" data-action="newRunPrompt">Nouvelle run</button></div>');
@@ -363,44 +371,55 @@ const ladder = (r) => {
   if (t >= 7) return 2800 + (r.leaguePoints || 0);
   return t * 400 + ({ IV: 0, III: 1, II: 2, I: 3 }[r.division] ?? 0) * 100 + (r.leaguePoints || 0);
 };
+const ALT = (l) => Math.round(2000 + l * 1.24); // altitude en mètres d'après l'échelle de LP
+const ladderT = (l) => Math.max(0, Math.min(1.05, l / 3200));
+let voxel = null;
 function mountainView() {
-  // Chemin en lacets du pied (Fer) au sommet (Challenger).
-  const camps = [[120, 560], [330, 520], [190, 455], [420, 410], [300, 345], [520, 300], [410, 235], [560, 185], [470, 125], [520, 62]];
-  const scale = (l) => {
-    const f = Math.max(0, Math.min(9, l < 2800 ? l / 400 : 7 + Math.min(2, (l - 2800) / 500)));
-    const i = Math.min(8, Math.floor(f)); const t = f - i;
-    return [camps[i][0] + (camps[i + 1][0] - camps[i][0]) * t, camps[i][1] + (camps[i + 1][1] - camps[i][1]) * t];
-  };
-  const me = { name: S.run.trainer, rank: S.run.lastRank, me: true, badges: S.run.badges.length };
+  const run = S.run;
+  const me = { name: run.trainer, rank: run.lastRank, me: true, badges: run.badges.length };
   const others = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p) => ({ name: p.name, rank: p.view.lastRank, badges: p.view.badges.length }));
   const all = [me, ...others];
   const colors = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'];
-  const best = S.run.bestTier ? TIERS.indexOf(S.run.bestTier) : -1;
-  const markers = all.map((p, i) => {
-    const l = ladder(p.rank);
-    if (l == null) return '';
-    const [x, y] = scale(l);
-    const dx = ((i % 3) - 1) * 16;
-    return `<g class="marker ${p.me ? 'me' : ''}" transform="translate(${x + dx},${y - 26})"><line x1="0" y1="0" x2="0" y2="26" stroke="${colors[i % 6]}" stroke-width="3"/><path d="M0 0 L22 7 L0 14 Z" fill="${colors[i % 6]}"/><circle cy="26" r="6" fill="${colors[i % 6]}" stroke="#000" stroke-width="2"/><text x="26" y="12" class="mname">${esc(p.name)}</text></g>`;
-  }).join('');
-  return `<div class="panel"><h2>La Montagne <span class="muted sub">Gravis les rangs : chaque nouvelle division atteinte te donne un badge.</span></h2>
-    <div class="mountain"><svg viewBox="0 0 700 600" role="img" aria-label="Montagne des rangs">
-      <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d2a5c"/><stop offset="1" stop-color="#0b1020"/></linearGradient>
-      <linearGradient id="rock" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4b5a8a"/><stop offset="1" stop-color="#1b2442"/></linearGradient>
-      <linearGradient id="rock2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#36436e"/><stop offset="1" stop-color="#141b31"/></linearGradient></defs>
-      <rect width="700" height="600" fill="url(#sky)"/>
-      ${Array.from({ length: 40 }, (_, i) => `<circle cx="${(i * 97) % 700}" cy="${(i * 53) % 260}" r="${i % 3 ? 1 : 1.8}" fill="#fff" opacity="${0.2 + (i % 5) / 8}" class="star" style="animation-delay:${i % 7}s"/>`).join('')}
-      <path d="M-20 600 L150 330 L250 420 L520 40 L640 260 L720 200 L720 600 Z" fill="url(#rock2)"/>
-      <path d="M0 600 L60 520 L200 400 L330 300 L430 160 L520 40 L600 170 L660 300 L700 380 L700 600 Z" fill="url(#rock)"/>
-      <path d="M470 115 L520 40 L575 125 L555 118 L540 135 L520 112 L500 132 L488 118 Z" fill="#e8ecff"/>
-      <polyline points="${camps.map((c) => c.join(',')).join(' ')}" fill="none" stroke="#f5c54266" stroke-width="5" stroke-dasharray="8 8" stroke-linecap="round"/>
-      ${camps.map(([x, y], i) => `<g transform="translate(${x},${y})" class="camp ${i <= best ? 'reached' : ''}"><circle r="15" fill="${TIER_COLORS[TIERS[i]]}" stroke="#000" stroke-width="3"/><text y="5" text-anchor="middle" class="cnum">${i + 1}</text><text x="22" y="5" class="cname">${esc(S.tiers[TIERS[i]])}</text></g>`).join('')}
-      ${markers}
-    </svg></div>
-    <div class="badges">${TIERS.map((t, i) => `<div class="gb ${S.run.badges.some((b) => b.tier === t) ? 'on' : i <= best ? 'half' : ''}" style="--c:${TIER_COLORS[t]}" title="${esc(S.tiers[t])}"><span>${esc(S.tiers[t].slice(0, 2))}</span></div>`).join('')}</div>
-    ${all.length > 1 ? `<div class="muted" style="margin-top:8px">${all.map((p, i) => `<span style="color:${colors[i % 6]}">●</span> ${esc(p.name)} : ${p.rank ? `${esc(S.tiers[p.rank.tier])} ${esc(p.rank.division || '')} ${p.rank.leaguePoints} LP` : 'pas classé'} (${p.badges} badge${p.badges > 1 ? 's' : ''})`).join(' · ')}</div>` : ''}
-    ${!S.run.lastRank ? '<p class="muted">Ton rang apparaîtra après ta première partie classée (ou avec la console dev).</p>' : ''}
+  const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
+  const l = ladder(run.lastRank);
+  const here = l == null ? null : ALT(l);
+  // échelle d'altitude (du sommet vers la base)
+  const rungs = TIERS.slice(0, 8).map((t, i) => ({ t, i, alt: ALT(i * 400) })).reverse();
+  const r = run.rules; const c = run.counters;
+  let lpBox = '';
+  if (run.lastRank && c.captureMilestone != null) {
+    const step = r.capture.lpStep; const next = (c.captureMilestone + 1) * step; const from = next - step;
+    const pct = Math.max(0, Math.min(100, ((l - from) / step) * 100));
+    lpBox = `<div class="adv-card"><h4>Prochaine capture</h4><div class="lpbar"><div style="width:${pct}%"></div></div><div class="row small"><span>${from}</span><span class="grow" style="text-align:center"><b>${l}</b></span><span>${next}</span></div><div class="muted small">Une capture à chaque palier de ${step} LP jamais atteint.</div></div>`;
+  } else lpBox = `<div class="adv-card"><h4>Prochaine capture</h4><div class="big">${esc(nextCapture(run).replace('🎯 ', ''))}</div></div>`;
+  const team = byStatus('team');
+  const recent = [...run.log].reverse().filter((x) => !['dev', 'move'].includes(x.type)).slice(0, 4);
+  return `<div class="panel adventure"><h2>Aventure <span class="muted sub">Ton ascension : chaque rang est un camp sur le sentier. Fais glisser la montagne pour la tourner.</span></h2>
+    <div class="adv">
+      <div class="alt">
+        <div class="alt-now">${run.lastRank ? `<small>Run · ${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')}</small><b>${here.toLocaleString('fr-FR')} m</b><span>${run.lastRank.leaguePoints} LP · partie ${c.counted}</span>` : '<small>Pas encore classé</small><b>Camp de base</b><span>2 000 m</span>'}</div>
+        <div class="rungs">${rungs.map((g) => `<div class="rung ${g.i <= best ? 'ok' : ''} ${run.lastRank && TIERS.indexOf(run.lastRank.tier) === g.i ? 'here' : ''}" style="--c:${TIER_COLORS[g.t]}"><i></i><span>${esc(S.tiers[g.t])}</span><em>${g.alt.toLocaleString('fr-FR')} m</em></div>`).join('')}</div>
+      </div>
+      <div class="vox" id="voxSlot"></div>
+    </div>
+    <div class="badges">${TIERS.map((t, i) => `<div class="gb ${run.badges.some((b) => b.tier === t) ? 'on' : i <= best ? 'half' : ''}" style="--c:${TIER_COLORS[t]}" title="${esc(S.tiers[t])}"><span>${esc(S.tiers[t].slice(0, 2))}</span></div>`).join('')}</div>
+    ${all.length > 1 ? `<div class="muted" style="margin-top:8px;text-align:center">${all.map((p, i) => `<span style="color:${colors[i % 6]}">⚑</span> ${esc(p.name)} : ${p.rank ? `${esc(S.tiers[p.rank.tier])} ${esc(p.rank.division || '')} ${p.rank.leaguePoints} LP` : 'pas classé'}`).join(' · ')}</div>` : ''}
+  </div>
+  <div class="adv-row">
+    <div class="adv-card"><h4>Équipe · ${team.length}/${r.team.size}</h4>${team.map((x) => `<div class="adv-mini" data-action="detail" data-key="${esc(x.key)}"><img src="${img(x.key)}" alt=""><b>${esc(x.nickname || cname(x.key))}</b><span>Niv. ${x.level}${x.stage ? ' ' + '★'.repeat(x.stage) : ''}</span></div>`).join('') || '<div class="muted">Vide</div>'}</div>
+    ${lpBox}
+    <div class="adv-card"><h4>Derniers événements</h4>${recent.map((x) => `<div class="adv-log"><i></i><span>${esc(x.msg)}</span><time>${new Date(x.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time></div>`).join('') || '<div class="muted">Rien pour l\'instant.</div>'}</div>
   </div>`;
+}
+async function mountVoxel() {
+  const slot = $('#voxSlot'); if (!slot) return;
+  if (!voxel) { const m = await import('/voxel.js'); voxel = m.createVoxelMountain(); }
+  slot.append(voxel.canvas);
+  const run = S.run; const colors = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'];
+  const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
+  const markers = [{ t: ladderT(ladder(run.lastRank) ?? 0), color: colors[0], me: true },
+    ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p, i) => ({ t: ladderT(ladder(p.view.lastRank) ?? 0), color: colors[(i + 1) % 6] }))];
+  voxel.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best })), markers });
 }
 
 function multiView() {
@@ -730,7 +749,7 @@ function toast(title, key, kind = '', sub = '') {
 // ---------- interactions ----------
 const devVal = (id) => $(`#${id}`)?.value;
 // ---------- Liquid Glass : une bulle de verre glisse d'un élément à l'autre ----------
-const GLIDE = 'nav.tabs button, .grid .card, .itemcard, .dexcell, .trophy, .reward, .players .player, .lb-row';
+const GLIDE = '.grid .card, .itemcard, .trophy, .reward, .players .player, .lb-row, .adv-mini';
 const glider = document.createElement('div');
 glider.className = 'glider'; glider.setAttribute('aria-hidden', 'true');
 document.body.append(glider);
@@ -755,6 +774,26 @@ document.addEventListener('pointerout', (e) => {
   glideHide = setTimeout(() => { glider.classList.remove('on'); glideEl = null; }, 140);
 });
 addEventListener('scroll', () => { if (glideEl?.isConnected) placeGlider(glideEl, true); }, { passive: true });
+// onglets : la bulle de verre se cale sur l'onglet survolé, puis revient sur l'onglet actif
+let tabHover = null;
+function placeTabGlass(btn, instant) {
+  const nav = $('#tabs'); if (!nav) return;
+  let g = nav.querySelector('.tabglass');
+  if (!g) { g = document.createElement('span'); g.className = 'tabglass'; g.setAttribute('aria-hidden', 'true'); nav.prepend(g); }
+  btn ||= nav.querySelector('button.active'); if (!btn) return;
+  if (instant) g.style.transition = 'none';
+  Object.assign(g.style, { transform: `translate(${btn.offsetLeft}px, ${btn.offsetTop}px)`, width: `${btn.offsetWidth}px`, height: `${btn.offsetHeight}px` });
+  if (instant) { void g.offsetWidth; g.style.transition = ''; }
+}
+document.addEventListener('pointerover', (e) => { const b = e.target.closest?.('#tabs button'); if (b && b !== tabHover) { tabHover = b; placeTabGlass(b); } });
+document.addEventListener('pointerout', (e) => { if (e.target.closest?.('#tabs') && !e.relatedTarget?.closest?.('#tabs')) { tabHover = null; placeTabGlass(null); } });
+addEventListener('resize', () => placeTabGlass(tabHover, true));
+let firstTabPlace = true;
+function afterRender() {
+  placeTabGlass(tabHover, firstTabPlace); firstTabPlace = false;
+  if (glideEl && !glideEl.isConnected) { glider.classList.remove('on'); glideEl = null; }
+}
+
 // les starters s'inclinent doucement vers la souris
 document.addEventListener('pointermove', (e) => {
   const el = e.target.closest?.('.starter');
@@ -788,15 +827,15 @@ document.addEventListener('input', (e) => {
 document.addEventListener('click', async (ev) => {
   const tb = ev.target.closest('#tabs button');
   if (tb) { sfx.click(); tab = tb.dataset.tab; location.hash = tab; render(); return; }
-  if (ev.target.id === 'detail') { detailKey = null; renderDetail(); return; }
+  if (ev.target.id === 'detail') { sfx.close(); detailKey = null; renderDetail(); return; }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action; const key = el.dataset.key;
   if (a === 'detail' && ev.target.closest('button')) return; // bouton dans une carte
   sfx.click();
   try {
-    if (a === 'detail') { detailKey = key; renderDetail(); }
-    else if (a === 'closeDetail') { detailKey = null; renderDetail(); }
+    if (a === 'detail') { detailKey = key; sfx.open(); renderDetail(); }
+    else if (a === 'closeDetail') { sfx.close(); detailKey = null; renderDetail(); }
     else if (a === 'newRun') await api('/api/run/new', { trainer: $('#trainer').value });
     else if (a === 'newRunPrompt') { if (confirm('Lancer une nouvelle run ?')) await api('/api/run/new', {}); }
     else if (a === 'starter') await api('/api/run/starter', { key });
@@ -846,7 +885,7 @@ document.addEventListener('click', async (ev) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F2' || (e.key === '²' && !e.target.matches('input,textarea'))) { e.preventDefault(); devOpen = !devOpen; localStorage.setItem('nuzlol-dev', devOpen ? '1' : '0'); render(); }
-  if (e.key === 'Escape' && detailKey) { detailKey = null; renderDetail(); }
+  if (e.key === 'Escape' && detailKey) { sfx.close(); detailKey = null; renderDetail(); }
 });
 
 document.addEventListener('submit', async (ev) => {
