@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import * as E from '../engine/engine.js';
-import { DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS, PRESETS } from '../engine/rules.js';
+import { DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS, PRESETS, TRAINER_REWARDS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from '../engine/rules.js';
 import { checkAchievements, ACH, publicAchievements } from '../engine/achievements.js';
 import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './updater.js';
 import { loadData } from '../data/champions.js';
@@ -45,6 +45,7 @@ const name = (k) => catalog.names[k] || k;
 // ---------- état en direct ----------
 const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, liveEnemies: null, demo: DEMO, fake: false };
 const update = { status: 'unknown', version: await currentVersion(root), latest: null, error: null, hasToken: false, repo: null };
+let trades = { incoming: [], outgoing: [] };
 let pendingGame = null; // partie dont les kills sont à saisir
 const room = new RoomClient();
 const uiClients = new Set();
@@ -66,6 +67,13 @@ function snapshot() {
     tiers: TIER_FR,
     xpTable: Array.from({ length: 10 }, (_, i) => E.xpToNext(i + 1)),
     achievements: publicAchievements(),
+    trades,
+    season: seasonAt(Date.now()),
+    trainerRewards: TRAINER_REWARDS,
+    classBeats: CLASS_BEATS,
+    classFr: CLASS_FR,
+    legendaries: LEGENDARIES,
+    trainerLevel: store.run ? E.trainerLevel(store.run) : 0,
     trophies: store.trophies,
     dex: store.dex,
     presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { name: v.name, text: v.text }])),
@@ -91,8 +99,10 @@ function pushFx(effects) {
 async function apply(fn) {
   const { state, effects } = fn(store.run);
   store.run = state;
-  // succès
   const now = Date.now();
+  // progression de dresseur
+  for (const e of E.trainerProgress(state, now)) effects.push(e);
+  // succès
   for (const id of checkAchievements(state, now)) {
     const a = ACH[id];
     const first = !store.trophies[id];
@@ -189,6 +199,15 @@ function shareEffects(effects) {
 }
 room.on('feed', async (item) => {
   if (!store.run || !store.room || item.player === store.room.playerId) return;
+  const me = store.room.playerId; const d = item.data || {};
+  if (item.type === 'tradeOffer' && d.to === me) { trades.incoming.push({ ...d, from: item.player, fromName: item.name }); pushFx([{ type: 'tradeOffer', from: item.name, give: d.give, want: d.want }]); push(); return; }
+  if (item.type === 'tradeRefuse' && d.to === me) { trades.outgoing = trades.outgoing.filter((x) => x.id !== d.id); pushFx([{ type: 'tradeRefused', from: item.name }]); push(); return; }
+  if (item.type === 'tradeAccept' && d.to === me) {
+    const o = trades.outgoing.find((x) => x.id === d.id);
+    trades.outgoing = trades.outgoing.filter((x) => x.id !== d.id);
+    if (o) { try { await apply((s) => E.tradeSwap(s, o.give.key, d.give, { from: item.name, ctx: ctx() })); } catch (e) { console.log('Échange impossible :', e.message); } }
+    return;
+  }
   if (item.type === 'death' && item.data && Number.isInteger(item.data.link) && !item.data.linked && store.run.rules.multiplayer.soulLink) {
     await apply((s) => E.linkedDeath(s, item.data.link, item.name, { ctx: ctx() }));
   }
@@ -205,6 +224,7 @@ if (store.room) room.connect(store.room);
 // ---------- connexion à LoL ----------
 async function onGame(game) {
   if (!store.run || store.run.status !== 'active') return;
+  if (game.gameId != null && store.run.processed.includes(String(game.gameId))) return; // déjà traitée ou ignorée
   // Enrichit les builds hérités avec les noms d'objets
   for (const b of Object.values(game.builds || {})) {
     b.items = (b.items || []).map((i) => ({ ...i, name: catalog.items[i.id]?.name || `Objet ${i.id}`, legendary: catalog.items[i.id] ? catalog.items[i.id].legendary : i.id >= 3000 }));
@@ -381,7 +401,35 @@ async function route(req, res, url) {
       push();
       break;
     }
-    case '/api/game/skip': pendingGame = null; push(); break;
+    case '/api/game/skip': {
+      if (pendingGame && store.run) { store.run.processed.push(String(pendingGame.gameId)); store.run.log.push({ t: Date.now(), type: 'void', msg: 'Partie ignorée à la main.' }); }
+      pendingGame = null; await saveStore(); push();
+      break;
+    }
+    case '/api/trade/offer': {
+      if (!store.room || !store.run) throw new E.RuleError('Il faut être dans un salon avec une run.');
+      const err = E.canTrade(store.run, b.give); if (err) throw new E.RuleError(err);
+      const target = (room.room?.players || []).find((p) => p.id === b.to);
+      if (!target) throw new E.RuleError('Joueur introuvable.');
+      const c = store.run.champions[b.give];
+      const offer = { id: Math.random().toString(36).slice(2, 10), to: b.to, toName: target.name, give: { key: c.key, level: c.level, shiny: c.shiny }, want: String(b.want || '') };
+      trades.outgoing.push(offer);
+      room.event({ type: 'tradeOffer', msg: `propose ${name(c.key)} (niv. ${c.level}) à ${target.name} contre ${name(offer.want)}`, data: offer });
+      push();
+      break;
+    }
+    case '/api/trade/answer': {
+      const o = trades.incoming.find((x) => x.id === b.id);
+      if (!o) throw new E.RuleError('Offre introuvable.');
+      trades.incoming = trades.incoming.filter((x) => x.id !== b.id);
+      if (!b.accept) { room.event({ type: 'tradeRefuse', msg: `refuse l'échange de ${o.fromName}`, data: { id: o.id, to: o.from } }); push(); break; }
+      const mine = store.run.champions[o.want];
+      if (!mine) throw new E.RuleError('Tu ne possèdes plus ce champion.');
+      const back = { key: mine.key, level: mine.level, shiny: mine.shiny };
+      await apply((s) => E.tradeSwap(s, o.want, o.give, { from: o.fromName, ctx: ctx() }));
+      room.event({ type: 'tradeAccept', msg: `accepte l'échange : ${name(o.want)} contre ${name(o.give.key)}`, data: { id: o.id, to: o.from, give: back } });
+      break;
+    }
     case '/api/game/manual': {
       if (!catalog.names[b.champion]) throw new E.RuleError('Champion inconnu.');
       const kills = {};

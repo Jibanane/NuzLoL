@@ -21,6 +21,8 @@ export const DEFAULT_RULES = {
     lpStep: 100,           // en classée, ensuite : une capture tous les 100 LP gagnés (palier jamais atteint)
     winsStep: 3,           // hors classée : une capture toutes les N victoires
     wheelWeighting: 'kills', // 'kills' : poids = nombre de kills sur le champion | 'uniform'
+    wheelPool: 'mixed',    // 'mixed' : champions tués + champions au hasard (roulette façon Splinter) | 'kills' : seulement les tués | 'all' : au hasard
+    wheelSize: 12,         // nombre de cases de la roulette
     lostOnDefeat: true,    // partie de capture perdue = pas de capture
   },
   drops: {
@@ -79,6 +81,19 @@ export const DEFAULT_RULES = {
     exclusive: true,       // un champion ne peut appartenir qu'à un seul joueur du salon
     soulLink: false,       // lien d'âme : le n-ième champion de chacun est lié ; si l'un meurt, les autres aussi
   },
+  legendary: {
+    enabled: true,
+    badgesRequired: 3,     // capturables seulement après ce nombre de badges
+    dropFactor: 0.5,       // chances de drop divisées par 2
+  },
+  classes: {
+    enabled: true,         // faiblesses de classe : bonus d'XP pour chaque kill « super efficace »
+    xpPerEffectiveKill: 15,
+  },
+  arenas: { enabled: true },   // chaque nouveau badge se valide par un défi d'arène
+  rival: { enabled: true },    // un rival fantôme grimpe la montagne en même temps que toi
+  seasons: { enabled: true },  // un bonus spécial différent chaque semaine
+  trainer: { enabled: true },  // progression de dresseur : niveau total de tes champions
   auto: {
     spinWheel: true,       // la roue tourne toute seule à la fin d'une partie de capture (sauf si tu as une Balle Honneur)
     spinDelay: 4,          // secondes avant que la roue tourne
@@ -91,7 +106,54 @@ export const ITEMS = {
   honorBall: { name: 'Balle Honneur', icon: '⚪', text: 'Prochaine roue : tu choisis toi-même le champion capturé.' },
   repel: { name: 'Repousse', icon: '🟣', text: 'Bloque le prochain event négatif (Team Rocket, Éblouissement, Rôle imposé).' },
   candy: { name: 'Super Bonbon', icon: '🍬', text: '+1 niveau au champion de ton choix.' },
+  // objets tenus : un par champion
+  focusSash: { name: 'Ceinture Force', icon: '🥋', held: true, rarity: 'peu commun', text: 'Tenue : le champion survit à une défaite (une seule fois), puis la ceinture se brise.' },
+  luckyEgg: { name: 'Œuf Chance', icon: '🥚', held: true, rarity: 'commun', text: 'Tenu : +50 % d\'XP pour ce champion.' },
+  scopeLens: { name: 'Lentille Zoom', icon: '🔍', held: true, rarity: 'commun', text: 'Tenue : +2 % de chance de drop sur chaque champion tué avec ce champion.' },
 };
+
+// Progression de dresseur : niveau total de tous les champions de la run.
+export const TRAINER_REWARDS = [
+  { at: 10, title: 'Dresseur en herbe', item: 'superBall' },
+  { at: 20, title: 'Randonneur', item: 'luckyEgg' },
+  { at: 30, title: 'Campeur', item: 'honorBall' },
+  { at: 45, title: 'Montagnard', item: 'scopeLens' },
+  { at: 60, title: 'Alpiniste', item: 'focusSash' },
+  { at: 80, title: 'Guide de haute montagne', item: 'candy', n: 2 },
+  { at: 100, title: 'As de la Ligue', item: 'honorBall', n: 2 },
+  { at: 125, title: 'Champion', item: 'focusSash' },
+  { at: 150, title: 'Maître de la Ligue', item: 'luckyEgg' },
+  { at: 200, title: 'Légende', item: 'focusSash', n: 2 },
+];
+
+// Faiblesses de classe (classes Riot) : qui bat qui.
+export const CLASS_BEATS = {
+  Assassin: ['Mage', 'Marksman'],
+  Mage: ['Tank', 'Support'],
+  Tank: ['Assassin', 'Marksman'],
+  Fighter: ['Tank', 'Assassin'],
+  Marksman: ['Fighter', 'Tank'],
+  Support: ['Assassin', 'Fighter'],
+};
+export const CLASS_FR = { Fighter: 'Combattant', Tank: 'Tank', Mage: 'Mage', Assassin: 'Assassin', Marksman: 'Tireur', Support: 'Support' };
+
+// Champions légendaires : rares, réservés aux dresseurs badgés.
+export const LEGENDARIES = ['AurelionSol', 'Belveth', 'Kindred', 'Bard', 'Ryze', 'Zoe', 'Hwei', 'Aurora', 'Ambessa', 'Mel'];
+
+// Saisons : un bonus différent chaque semaine (numéro de semaine).
+export const SEASONS = [
+  { id: 'shiny', name: 'Semaine scintillante', icon: '✨', text: 'Shiny 3 fois plus fréquents.', shinyMult: 3 },
+  { id: 'grass', name: 'Semaine des hautes herbes', icon: '🌿', text: '+2 % de chance de drop sur chaque kill.', dropFlat: 0.02 },
+  { id: 'xp', name: 'Semaine d\'entraînement', icon: '💪', text: 'XP ×1,5 pour tous les champions.', xpMult: 1.5 },
+  { id: 'legend', name: 'Semaine des Légendes', icon: '🌟', text: 'Les légendaires sont capturables avec un badge de moins.', legendaryBadges: -1 },
+  { id: 'rocket', name: 'Semaine Team Rocket', icon: '🚀', text: 'Events deux fois plus fréquents… et la Team Rocket rôde.', eventMult: 2 },
+  { id: 'calm', name: 'Semaine tranquille', icon: '☕', text: 'Pas d\'event négatif cette semaine.', noNegative: true },
+];
+export function seasonAt(t) {
+  const d = new Date(t); const start = Date.UTC(2026, 0, 5); // un lundi
+  const week = Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - start) / (7 * 86400000));
+  return SEASONS[((week % SEASONS.length) + SEASONS.length) % SEASONS.length];
+}
 
 // Récompenses de niveau : chaque niveau rapporte quelque chose.
 export const LEVEL_REWARDS = {

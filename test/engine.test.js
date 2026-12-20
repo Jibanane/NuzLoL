@@ -6,7 +6,7 @@ import { ladder } from '../src/engine/rules.js';
 const champions = ['Ahri', 'Garen', 'Lux', 'Jinx', 'Thresh', 'LeeSin', 'Darius', 'Sona', 'Riven', 'Rumble', 'Nami', 'Yasuo']
   .map((key, i) => ({ key, name: key, tags: [i % 2 ? 'Fighter' : 'Mage'] }));
 const ctx = { champions };
-const noEvents = { events: { enabled: false } };
+const noEvents = { events: { enabled: false }, capture: { wheelPool: 'kills' }, arenas: { enabled: false }, rival: { enabled: false }, seasons: { enabled: false }, classes: { enabled: false } };
 
 function started(rules = noEvents, seed = 1) {
   let s = newRun({ trainer: 'T', champions, seed, rules });
@@ -75,14 +75,14 @@ test('partie déjà traitée refusée', () => {
 });
 
 test('drops : 2 % + 1 % par kill supplémentaire', () => {
-  const s = started({ ...noEvents, capture: { placementGames: 0, winsStep: 99 } });
+  const s = started({ ...noEvents, capture: { placementGames: 0, winsStep: 99, wheelPool: 'kills' } });
   const r = processGame(s, game(s, { kills: { Garen: 4 } }), { ctx });
   const roll = r.effects.find((e) => e.type === 'dropRoll');
   assert.ok(Math.abs(roll.chance - 0.05) < 1e-9);
 });
 
 test('obéissance : 5 parties d’affilée puis refus', () => {
-  let s = started({ ...noEvents, capture: { placementGames: 0, winsStep: 99 } });
+  let s = started({ ...noEvents, capture: { placementGames: 0, winsStep: 99, wheelPool: 'kills' } });
   const key = Object.keys(s.champions)[0];
   for (let i = 0; i < 5; i++) s = processGame(s, game(s, { champion: key }), { ctx }).state;
   assert.equal(s.champions[key].resting, true);
@@ -90,7 +90,7 @@ test('obéissance : 5 parties d’affilée puis refus', () => {
 });
 
 test('négligence : mécontent à 6, part à 10', () => {
-  let s = started({ ...noEvents, capture: { placementGames: 0, winsStep: 99 }, obedience: { enabled: false } });
+  let s = started({ ...noEvents, capture: { placementGames: 0, winsStep: 99, wheelPool: 'kills' }, obedience: { enabled: false } });
   const starter = Object.keys(s.champions)[0];
   // ajoute un 2e champion via la roue
   s.rules.capture.placementGames = 1;
@@ -105,7 +105,7 @@ test('négligence : mécontent à 6, part à 10', () => {
 });
 
 test('captures classées tous les 100 LP', () => {
-  let s = started({ ...noEvents, capture: { placementGames: 0 } });
+  let s = started({ ...noEvents, capture: { placementGames: 0, wheelPool: 'kills' } });
   const rk = (lp) => ({ tier: 'GOLD', division: 'IV', leaguePoints: lp });
   let r = processGame(s, game(s, { queueId: 420, rankAfter: rk(20), kills: { Garen: 1 } }), { ctx });
   assert.equal(r.state.pending.wheels.length, 0); // fixe le prochain palier (Or III)

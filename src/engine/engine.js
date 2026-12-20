@@ -1,7 +1,7 @@
 // Moteur de règles du NuzLoL. Fonctions pures : chaque action prend l'état, renvoie
 // { state, effects }. L'aléatoire vient d'une graine stockée dans l'état (rejouable).
 
-import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder } from './rules.js';
+import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder, TRAINER_REWARDS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from './rules.js';
 
 export class RuleError extends Error {}
 
@@ -50,7 +50,11 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     lastRank: null,
     processed: [],
     log: [],
+    trainerClaimed: [],
+    arena: null,
+    rival: null,
   };
+  if (s.rules.rival.enabled) s.rival = { name: ['Kaï', 'Nova', 'Ryo', 'Lysa', 'Sven', 'Mira'][Math.floor(rand(s) * 6)], ladder: 900 };
   s.pending.starter = { choices: offerStarters(s, champions, excluded), rerollsLeft: s.rules.starter.rerolls };
   log(s, now, 'run', `Nouvelle run. Choisis ton starter parmi ${s.pending.starter.choices.length} champions.`);
   return s;
@@ -78,7 +82,7 @@ function addChampion(s, key, { source, shiny = false, build = null, now, level =
     key, status: inTeam ? 'team' : 'pc', source, shiny, level, xp: 0, stage: 0,
     link: s.captureOrder++, caughtAt: now, caughtGame: s.counters.counted,
     games: 0, wins: 0, kills: 0, sinceLastPlayed: 0, inARow: 0, mood: 'ok', resting: false,
-    build, buildFirstGameDone: false, nickname: '', epitaph: '', diedAt: null, ribbons: [],
+    build, buildFirstGameDone: false, nickname: '', epitaph: '', diedAt: null, ribbons: [], held: null, legendary: LEGENDARIES.includes(key),
   };
   s.champions[key] = c;
   stageFor(s, c);
@@ -96,7 +100,10 @@ function stageFor(s, c) {
 
 function gainXp(s, c, xp, now, ctx, effects) {
   if (!s.rules.levels.enabled || c.level >= s.rules.levels.max) return;
-  c.xp += xp;
+  if (c.held === 'luckyEgg') xp *= 1.5;
+  const season = s.rules.seasons.enabled ? seasonAt(now) : null;
+  if (season?.xpMult) xp *= season.xpMult;
+  c.xp += Math.round(xp);
   while (c.level < s.rules.levels.max && c.xp >= xpToNext(c.level)) {
     c.xp -= xpToNext(c.level);
     levelUp(s, c, now, ctx, effects);
@@ -138,6 +145,19 @@ function checkOver(s, now, effects) {
 }
 
 const clone = (s) => structuredClone(s);
+const tagsOf = (ctx, k) => ctx.champions?.find((c) => c.key === k)?.tags || [];
+export function legendaryOpen(s, now = Date.now()) {
+  const L = s.rules.legendary;
+  if (!L.enabled) return true;
+  const season = s.rules.seasons.enabled ? seasonAt(now) : null;
+  return s.badges.length >= L.badgesRequired + (season?.legendaryBadges || 0);
+}
+export function effectiveKills(myTags, kills, ctx) {
+  const beats = new Set(myTags.flatMap((t) => CLASS_BEATS[t] || []));
+  let n = 0;
+  for (const [k, nk] of Object.entries(kills || {})) if (nk > 0 && tagsOf(ctx, k).some((t) => beats.has(t))) n += nk;
+  return n;
+}
 
 // ---------- actions ----------
 export function chooseStarter(state, key, { now = Date.now(), ctx } = {}) {
@@ -240,7 +260,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
     log(s, now, 'void', `File ${game.queueId} non comptée (${champName}).`);
     return { state: s, effects: [{ type: 'ignored', reason: 'queue' }] };
   }
-  if (game.rankAfter) trackRank(s, game.rankAfter, now, effects);
+  if (game.rankAfter) trackRank(s, game.rankAfter, now, effects, true);
 
   const warn = checkPick(s, game.champion, ctx);
   if (warn) {
@@ -304,17 +324,20 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
 
   const owned = new Set(Object.keys(s.champions));
   const excluded = new Set([...(r.multiplayer.exclusive ? ctx.excluded || [] : [])]);
-  const catchable = (k) => !owned.has(k) && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k));
+  const legOk = legendaryOpen(s, now);
+  const catchable = (k) => !owned.has(k) && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k)) && (legOk || !LEGENDARIES.includes(k));
   const maxLevel = r.levels.enabled && me.level >= r.levels.max;
-  const shinyChance = r.shiny.chance * (maxLevel ? r.levels.maxLevelShinyMultiplier : 1);
+  const season = r.seasons.enabled ? seasonAt(now) : null;
+  const shinyChance = r.shiny.chance * (maxLevel ? r.levels.maxLevelShinyMultiplier : 1) * (season?.shinyMult || 1);
 
   // --- drops ---
   if (r.drops.enabled && (winCounts || r.drops.onDefeat)) {
     const mult = (ev?.type === 'superBall' ? 2 : 1) * (boost.superBall ? 2 : 1);
-    const flat = ev?.type === 'tallGrass' ? 0.03 : 0;
+    const flat = (ev?.type === 'tallGrass' ? 0.03 : 0) + (season?.dropFlat || 0) + (me.held === 'scopeLens' ? 0.02 : 0);
     for (const [k, nk] of Object.entries(game.kills || {})) {
       if (!nk || !catchable(k)) continue;
-      const p = Math.min(r.drops.max, (r.drops.base + (nk - 1) * r.drops.perExtraKill + flat + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult);
+      const legF = LEGENDARIES.includes(k) ? r.legendary.dropFactor : 1;
+      const p = Math.min(r.drops.max, (r.drops.base + (nk - 1) * r.drops.perExtraKill + flat + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult * legF);
       const roll = rand(s);
       effects.push({ type: 'dropRoll', key: k, chance: p, roll, success: roll < p });
       if (roll < p) {
@@ -333,9 +356,20 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
       log(s, now, 'capture', 'Partie de capture perdue : pas de capture.');
       effects.push({ type: 'wheelLost' });
     } else {
-      const candidates = Object.entries(game.kills || {})
+      let candidates = r.capture.wheelPool === 'all' ? [] : Object.entries(game.kills || {})
         .filter(([k, nk]) => nk > 0 && catchable(k) && !owned.has(k))
-        .map(([k, nk]) => ({ key: k, weight: r.capture.wheelWeighting === 'kills' ? nk : 1, build: game.builds?.[k] || null }));
+        .map(([k, nk]) => ({ key: k, weight: r.capture.wheelWeighting === 'kills' ? nk + (r.capture.wheelPool === 'mixed' ? 1 : 0) : 1, build: game.builds?.[k] || null, killed: true }));
+      if (r.capture.wheelPool !== 'kills') {
+        // roulette façon Splinter : on complète avec des champions au hasard
+        const have = new Set(candidates.map((c) => c.key));
+        const pool = (ctx.champions || []).filter((c) => catchable(c.key) && !owned.has(c.key) && !have.has(c.key));
+        const size = Math.max(candidates.length, r.capture.wheelSize);
+        while (candidates.length < size && pool.length) {
+          const i = Math.floor(rand(s) * pool.length);
+          const c = pool.splice(i, 1)[0];
+          candidates.push({ key: c.key, weight: 1, build: game.builds?.[c.key] || null });
+        }
+      }
       if (candidates.length) {
         s.pending.wheels.push({ gameId: game.gameId, candidates, shinyChance });
         log(s, now, 'capture', `Partie de capture ! La roue est prête (${candidates.length} champion${candidates.length > 1 ? 's' : ''}).`);
@@ -357,13 +391,44 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
         log(s, now, 'build', `Build hérité respecté avec ${champName} : +${r.build.bonusXp} XP.`);
       }
     }
+    if (r.classes.enabled && winCounts) {
+      const eff = effectiveKills(tagsOf(ctx, me.key), game.kills, ctx);
+      if (eff) { xp += eff * r.classes.xpPerEffectiveKill; log(s, now, 'level', `${eff} kill${eff > 1 ? 's' : ''} super efficace${eff > 1 ? 's' : ''} : +${eff * r.classes.xpPerEffectiveKill} XP.`, { key: me.key }); effects.push({ type: 'effective', key: me.key, n: eff }); }
+    }
     if (ev?.type === 'rival' && winCounts) xp *= 2;
     if (winCounts) gainXp(s, me, xp, now, ctx, effects);
   }
   if (me.build) me.buildFirstGameDone = true;
 
   // --- mort ---
-  if (!win && r.death.onDefeat) kill(s, me, now, ctx, effects, 'défaite');
+  if (!win && r.death.onDefeat) {
+    if (me.held === 'focusSash') {
+      me.held = null;
+      log(s, now, 'item', `${champName} tient bon grâce à sa Ceinture Force ! La ceinture se brise.`, { key: me.key });
+      effects.push({ type: 'sash', key: me.key });
+    } else kill(s, me, now, ctx, effects, 'défaite');
+  }
+
+  // --- arène : le défi en cours est-il réussi ? ---
+  if (s.arena && n > (s.arena.since ?? 0) && winCounts) {
+    const ch = s.arena.challenge;
+    const ok = ch.type === 'win' || (ch.type === 'kills' && totalKills >= ch.n) || (ch.type === 'class' && tagsOf(ctx, me.key).includes(ch.tag)) || (ch.type === 'level' && me.level >= ch.n);
+    if (ok) {
+      s.badges.push({ tier: s.arena.tier, at: now, game: n });
+      log(s, now, 'badge', `Arène réussie : badge ${s.arena.tier} obtenu !`);
+      effects.push({ type: 'badge', tier: s.arena.tier, arena: true });
+      s.arena = null;
+    }
+  }
+
+  // --- rival fantôme ---
+  if (s.rival) {
+    const mine = ladder(s.lastRank);
+    const before = s.rival.ladder;
+    s.rival.ladder = Math.max(0, Math.round(before + rand(s) * 60 - 22 + (mine != null ? (mine - before) * 0.06 : 0)));
+    if (mine != null && before <= mine && s.rival.ladder > mine) { log(s, now, 'event', `Ton rival ${s.rival.name} te dépasse sur la montagne !`); effects.push({ type: 'rival', ahead: true }); }
+    else if (mine != null && before > mine && s.rival.ladder <= mine) { log(s, now, 'event', `Tu dépasses ton rival ${s.rival.name} !`); effects.push({ type: 'rival', ahead: false }); }
+  }
 
   // --- event en cours ---
   if (ev?.type === 'teamRocket') {
@@ -416,13 +481,16 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   checkOver(s, now, effects);
 
   // --- nouvel event ---
-  if (s.status === 'active' && r.events.enabled && r.events.pool.length && rand(s) < r.events.chance) rollEvent(s, now, ctx, effects);
+  if (s.status === 'active' && r.events.enabled && r.events.pool.length && rand(s) < r.events.chance * (season?.eventMult || 1)) rollEvent(s, now, ctx, effects);
 
   return { state: s, effects };
 }
 
 function rollEvent(s, now, ctx, effects) {
-  const type = pick(s, s.rules.events.pool);
+  const season = s.rules.seasons.enabled ? seasonAt(now) : null;
+  const pool = season?.noNegative ? s.rules.events.pool.filter((t) => !NEGATIVE_EVENTS.includes(t)) : season?.id === 'rocket' ? [...s.rules.events.pool, 'teamRocket'] : s.rules.events.pool;
+  if (!pool.length) return;
+  const type = pick(s, pool);
   triggerEvent(s, type, now, ctx, effects);
 }
 
@@ -456,7 +524,8 @@ function triggerEvent(s, type, now, ctx, effects) {
     effects.push({ type: 'event', event: { ...ev, text } });
     return; // effet immédiat, pas d'event en attente
   } else if (type === 'gift') {
-    const item = pick(s, Object.keys(ITEMS));
+    const common = Object.keys(ITEMS).filter((k) => k !== 'focusSash');
+    const item = rand(s) < 0.08 ? 'focusSash' : pick(s, common);
     s.bag[item] = (s.bag[item] || 0) + 1;
     text = def.text(ITEMS[item].name);
     log(s, now, 'event', `${def.name} : ${text}`);
@@ -511,19 +580,76 @@ export function linkedDeath(state, link, from, { now = Date.now(), ctx = {} } = 
   return { state: s, effects };
 }
 
-function trackRank(s, rank, now, effects) {
+function trackRank(s, rank, now, effects, inGame = false) {
   s.lastRank = rank;
   const t = TIERS.indexOf(rank.tier);
   if (t < 0) return;
   const best = s.bestTier == null ? -1 : TIERS.indexOf(s.bestTier);
   if (t > best) {
     if (best >= 0) {
-      s.badges.push({ tier: rank.tier, at: now, game: s.counters.counted + 1 });
-      log(s, now, 'badge', `Nouveau badge : ${rank.tier} !`);
-      effects.push({ type: 'badge', tier: rank.tier });
+      if (s.rules.arenas.enabled) {
+        if (s.arena) { s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier }); } // l'arène précédente est validée d'office
+        s.arena = { tier: rank.tier, since: s.counters.counted + (inGame ? 1 : 0), challenge: arenaChallenge(s, t) };
+        log(s, now, 'badge', `Arène ${rank.tier} : ${s.arena.challenge.text}`);
+        effects.push({ type: 'arena', tier: rank.tier, challenge: s.arena.challenge });
+      } else {
+        s.badges.push({ tier: rank.tier, at: now, game: s.counters.counted + 1 });
+        log(s, now, 'badge', `Nouveau badge : ${rank.tier} !`);
+        effects.push({ type: 'badge', tier: rank.tier });
+      }
     }
     s.bestTier = rank.tier;
   }
+}
+
+function arenaChallenge(s, tierIndex) {
+  const opts = [{ type: 'win', text: 'Gagne une partie pour obtenir le badge.' }, { type: 'kills', n: 5 + tierIndex, text: `Gagne une partie avec au moins ${5 + tierIndex} kills.` }];
+  const tags = [...new Set(team(s).flatMap((c) => c.tags || []))];
+  const classes = Object.keys(CLASS_BEATS);
+  const tag = classes[Math.floor(rand(s) * classes.length)];
+  opts.push({ type: 'class', tag, text: `Gagne une partie avec un ${CLASS_FR[tag]}.` });
+  if (tierIndex >= 4) opts.push({ type: 'level', n: Math.min(10, tierIndex + 1), text: `Gagne avec un champion de niveau ${Math.min(10, tierIndex + 1)} ou plus.` });
+  return opts[Math.floor(rand(s) * opts.length)];
+}
+
+// ---------- progression de dresseur ----------
+export const trainerLevel = (s) => Object.values(s.champions).reduce((n, c) => n + (c.level || 0), 0);
+export function trainerProgress(s, now = Date.now()) {
+  const effects = [];
+  if (!s.rules.trainer?.enabled || s.status === 'starter') return effects;
+  s.trainerClaimed ||= [];
+  const total = trainerLevel(s);
+  for (const r of TRAINER_REWARDS) {
+    if (total < r.at || s.trainerClaimed.includes(r.at)) continue;
+    s.trainerClaimed.push(r.at);
+    s.bag[r.item] = (s.bag[r.item] || 0) + (r.n || 1);
+    log(s, now, 'item', `Progression de dresseur ${r.at} : « ${r.title} » ! Tu reçois ${r.n ? r.n + ' × ' : ''}${ITEMS[r.item].name}.`);
+    effects.push({ type: 'trainerReward', at: r.at, title: r.title, item: r.item, itemName: ITEMS[r.item].name, n: r.n || 1 });
+  }
+  return effects;
+}
+
+// ---------- échanges entre joueurs ----------
+export function canTrade(s, key) {
+  const c = s.champions[key];
+  if (!c || !['team', 'pc', 'pension'].includes(c.status)) return 'Ce champion ne peut pas être échangé.';
+  const alive = Object.values(s.champions).filter((x) => ['team', 'pc', 'pension'].includes(x.status));
+  if (alive.length <= 1) return 'Impossible d\'échanger ton dernier champion.';
+  return null;
+}
+export function tradeSwap(state, outKey, incoming, { from = '?', now = Date.now(), ctx = {} } = {}) {
+  const s = clone(state);
+  const err = canTrade(s, outKey);
+  if (err) throw new RuleError(err);
+  if (s.champions[incoming.key]) throw new RuleError('Tu possèdes déjà ce champion.');
+  const out = s.champions[outKey];
+  const wasTeam = out.status === 'team';
+  out.status = 'traded';
+  const c = addChampion(s, incoming.key, { source: 'trade', shiny: !!incoming.shiny, now, level: Math.max(1, Math.min(s.rules.levels.max, incoming.level || 1)) });
+  if (wasTeam && c.status !== 'team') c.status = 'team';
+  stageFor(s, c);
+  log(s, now, 'capture', `Échange avec ${from} : ${nameOf(ctx, outKey)} contre ${nameOf(ctx, incoming.key)} (niv. ${c.level}).`, { key: incoming.key });
+  return { state: s, effects: [{ type: 'capture', key: incoming.key, source: 'trade', shiny: c.shiny, link: c.link }] };
 }
 
 export function updateRules(state, patch) {
@@ -551,9 +677,26 @@ export function publicView(s) {
 export function useItem(state, item, { key = null, now = Date.now(), ctx = {} } = {}) {
   const s = clone(state);
   const effects = [];
+  if (item === 'unequip') {
+    const c = s.champions[key];
+    if (!c?.held) throw new RuleError('Ce champion ne tient rien.');
+    s.bag[c.held] = (s.bag[c.held] || 0) + 1;
+    log(s, now, 'item', `${ITEMS[c.held].name} retiré à ${nameOf(ctx, key)}.`);
+    c.held = null;
+    return { state: s, effects: [{ type: 'item', item: 'unequip' }] };
+  }
   if (!ITEMS[item]) throw new RuleError('Objet inconnu.');
   if (!(s.bag[item] > 0)) throw new RuleError(`Tu n'as plus de ${ITEMS[item].name}.`);
   if (s.status !== 'active') throw new RuleError('Pas de run en cours.');
+  if (ITEMS[item].held) {
+    const c = s.champions[key];
+    if (!c || !isAlive(c)) throw new RuleError('Choisis un champion en vie.');
+    if (c.held) s.bag[c.held] = (s.bag[c.held] || 0) + 1;
+    c.held = item;
+    s.bag[item]--;
+    log(s, now, 'item', `${nameOf(ctx, key)} tient maintenant : ${ITEMS[item].name}.`);
+    return { state: s, effects: [{ type: 'item', item }] };
+  }
   if (item === 'superBall') {
     if (s.boost.superBall) throw new RuleError('Une Super Ball est déjà active.');
     s.boost.superBall = true;
@@ -578,6 +721,8 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
   const c = p.key ? s.champions[p.key] : null;
   const need = () => { if (!c) throw new RuleError('Champion introuvable dans la run.'); return c; };
   switch (action) {
+    case 'arenaWin': if (!s.arena) throw new RuleError('Aucune arène en cours.'); s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier, arena: true }); log(s, now, 'badge', `Arène ${s.arena.tier} validée (console).`); s.arena = null; break;
+    case 'rival': if (s.rival) s.rival.ladder = Math.max(0, s.rival.ladder + (Number(p.lp) || 100)); break;
     case 'kill': if (!isAlive(need())) throw new RuleError('Déjà mort.'); kill(s, c, now, ctx, effects, 'console dev'); checkOver(s, now, effects); break;
     case 'revive': need().status = team(s).length < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
     case 'levelUp': for (let i = 0; i < (p.n || 1); i++) levelUp(s, need(), now, ctx, effects); break;
@@ -607,7 +752,9 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
     case 'rest': need().resting = !c.resting; break;
     case 'wheel': {
       const pool = (ctx.champions || []).filter((x) => !s.champions[x.key]).map((x) => x.key);
-      const cands = Array.from({ length: Math.min(4, pool.length) }, () => pool.splice(Math.floor(rand(s) * pool.length), 1)[0]).map((k) => ({ key: k, weight: 1 + Math.floor(rand(s) * 4), build: null }));
+      const size = s.rules.capture.wheelPool === 'kills' ? 4 : s.rules.capture.wheelSize || 12;
+      const cands = Array.from({ length: Math.min(size, pool.length) }, (_, i) => pool.splice(Math.floor(rand(s) * pool.length), 1)[0])
+        .map((k, i) => (i < 3 ? { key: k, weight: 2 + Math.floor(rand(s) * 3), build: null, killed: true } : { key: k, weight: 1, build: null }));
       s.pending.wheels.push({ gameId: 'dev', candidates: cands, shinyChance: s.rules.shiny.chance });
       effects.push({ type: 'wheelReady', candidates: cands });
       break;
@@ -625,6 +772,9 @@ export function normalize(state) {
   s.boost ||= {};
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
-  for (const c of Object.values(s.champions || {})) c.ribbons ||= [];
+  for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.legendary ??= LEGENDARIES.includes(c.key); }
+  s.trainerClaimed ||= [];
+  s.arena ??= null;
+  if (s.rival === undefined) s.rival = s.rules.rival.enabled ? { name: 'Kaï', ladder: Math.max(900, (ladder(s.lastRank) ?? 900) - 150) } : null;
   return s;
 }

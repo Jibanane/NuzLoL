@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../src/engine/engine.js';
+
+const keys = ['Ahri', 'Garen', 'Lux', 'Jinx', 'Thresh', 'LeeSin', 'Darius', 'Sona', 'Riven', 'Rumble', 'Nami', 'Yasuo', 'Zed', 'Leona', 'Bard', 'Ryze', 'Vi', 'Ezreal'];
+const TAGS = { Ahri: ['Mage'], Garen: ['Fighter', 'Tank'], Lux: ['Mage'], Jinx: ['Marksman'], Zed: ['Assassin'], Leona: ['Tank', 'Support'] };
+const champions = keys.map((key) => ({ key, name: key, tags: TAGS[key] || ['Fighter'] }));
+const ctx = { champions };
+const base = { events: { enabled: false }, seasons: { enabled: false }, rival: { enabled: false } };
+let gid = 1000;
+function started(rules = base, seed = 3) {
+  const s = E.newRun({ trainer: 'T', champions, seed, rules });
+  return E.chooseStarter(s, s.pending.starter.choices[0], { ctx }).state;
+}
+const me = (s) => Object.values(s.champions).find((c) => c.status === 'team').key;
+const game = (s, o = {}) => ({ gameId: ++gid, queueId: 400, duration: 1800, champion: me(s), win: true, kills: {}, ...o });
+
+test('roulette façon Splinter : 12 cases même sans kill', () => {
+  const s = started();
+  const r = E.processGame(s, game(s), { ctx });
+  const w = r.state.pending.wheels[0];
+  assert.ok(w, 'une roue est prête');
+  assert.equal(w.candidates.length, 12);
+  assert.ok(!w.candidates.some((c) => s.champions[c.key]));
+});
+
+test('légendaires : absents de la roue tant qu\'il manque des badges', () => {
+  const s = started();
+  for (let i = 0; i < 20; i++) {
+    const r = E.processGame(s, game(s), { ctx });
+    assert.ok(!r.state.pending.wheels[0].candidates.some((c) => ['Bard', 'Ryze'].includes(c.key)));
+  }
+});
+
+test('Ceinture Force : survit à une défaite puis se brise', () => {
+  let s = started();
+  s.bag.focusSash = 1;
+  const k = me(s);
+  s = E.useItem(s, 'focusSash', { key: k, ctx }).state;
+  assert.equal(s.champions[k].held, 'focusSash');
+  s = E.processGame(s, game(s, { win: false }), { ctx }).state;
+  assert.equal(s.champions[k].status, 'team');
+  assert.equal(s.champions[k].held, null);
+  s = E.processGame(s, game(s, { win: false }), { ctx }).state;
+  assert.equal(s.champions[k].status, 'dead');
+});
+
+test('objet tenu : retirer le rend au sac', () => {
+  let s = started(); s.bag.luckyEgg = 1; const k = me(s);
+  s = E.useItem(s, 'luckyEgg', { key: k, ctx }).state;
+  assert.equal(s.bag.luckyEgg, 0);
+  s = E.useItem(s, 'unequip', { key: k, ctx }).state;
+  assert.equal(s.bag.luckyEgg, 1);
+  assert.equal(s.champions[k].held, null);
+});
+
+test('arène : le badge arrive après le défi, pas avant', () => {
+  let s = started({ ...base, capture: { placementGames: 0, winsStep: 99 } });
+  s = E.dev(s, 'rank', { lp: 0 }, { ctx }).state; // place le rang de départ
+  s = E.dev(s, 'rank', { lp: 400 }, { ctx }).state; // nouveau palier
+  assert.ok(s.arena, 'une arène est ouverte');
+  const before = s.badges.length;
+  s.arena.challenge = { type: 'win', text: '' };
+  s = E.processGame(s, game(s), { ctx }).state;
+  assert.equal(s.arena, null);
+  assert.equal(s.badges.length, before + 1);
+});
+
+test('super efficace : bonus d\'XP contre une classe battue', () => {
+  const s = started({ ...base, capture: { placementGames: 0, winsStep: 99 } });
+  s.champions[me(s)].key; // starter
+  const k = me(s);
+  const tags = champions.find((c) => c.key === k).tags;
+  const n = E.effectiveKills(tags, { Ahri: 1, Jinx: 1, Garen: 1, Zed: 1, Leona: 1 }, ctx);
+  assert.ok(n >= 1);
+});
+
+test('progression de dresseur : récompense au niveau total 10', () => {
+  const s = started();
+  const k = me(s); s.champions[k].level = 10;
+  const fx = E.trainerProgress(s);
+  assert.ok(fx.some((e) => e.type === 'trainerReward' && e.at === 10));
+  assert.deepEqual(E.trainerProgress(s), []);
+});
+
+test('échange : un champion part, l\'autre arrive avec son niveau', () => {
+  let s = started();
+  s = E.dev(s, 'add', { key: 'Zed' }, { ctx }).state;
+  const r = E.tradeSwap(s, 'Zed', { key: 'Leona', level: 6, shiny: true }, { from: 'Ami', ctx });
+  assert.equal(r.state.champions.Zed.status, 'traded');
+  assert.equal(r.state.champions.Leona.level, 6);
+  const solo = started();
+  assert.ok(E.canTrade(solo, me(solo)), 'impossible d\'échanger son dernier champion');
+});
