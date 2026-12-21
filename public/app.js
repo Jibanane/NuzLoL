@@ -1009,20 +1009,14 @@ function manualView() {
       <button class="primary" type="submit">Ajouter la partie</button></form></div>`;
 }
 
+// Pas de run ou starter pas encore choisi : tout se passe dans l'intro du Professeur Claude
+// (aucun champion n'est montré avant l'animation).
 function newRunView() {
-  return `<div class="panel hero">
-    <div class="ball big spin-slow"></div>
-    <h2>Nouvelle run Nuzlocke</h2>
-    <p class="muted">Une vie par champion. Gravis la montagne des rangs en capturant les champions que tu tues.</p>
-    <div class="row" style="justify-content:center;margin-top:16px"><input id="trainer" placeholder="Nom du dresseur" value="${esc(S.trainer || S.lol.summoner?.name?.split('#')[0] || '')}"><button class="primary" data-action="newRun">Commencer</button></div>
-    ${S.room ? '<p class="muted">Tu es dans un salon : la run utilisera les règles de l\'hôte.</p>' : ''}</div>`;
+  return `<div class="panel hero"><div class="ball big spin-slow"></div><h2>Le Professeur Claude t'attend</h2>
+    <p class="muted">Choisis ton nom de dresseur et ton premier champion pour lancer l'aventure.</p>
+    <button class="primary" style="margin-top:14px" data-action="introGo">Commencer l'aventure</button></div>`;
 }
-function starterView() {
-  const p = S.run.pending.starter;
-  return `<div class="panel hero"><h2>Choisis ton starter</h2><p class="muted">Il sera ton seul champion jusqu'à ta première capture.</p>
-    <div class="starters">${p.choices.map((k, i) => `<div class="starter" data-action="starter" data-key="${esc(k)}" style="--splash:url('${splash(k)}');animation-delay:${i * 0.15}s"><div class="sball"><img src="${img(k)}" alt=""></div><div class="name">${esc(cname(k))}</div><div class="muted">${esc(champs[k]?.title || '')}</div><div class="muted small">${esc((champs[k]?.tags || []).join(' · '))}</div></div>`).join('')}</div>
-    ${p.rerollsLeft > 0 ? `<button style="margin-top:16px" data-action="reroll">Relancer (${p.rerollsLeft})</button>` : ''}</div>`;
-}
+const starterView = newRunView;
 
 // ---------- fiche champion ----------
 // fermeture de la fiche : la carte rétrécit et s'efface
@@ -1771,15 +1765,6 @@ function afterRender() {
   const fr = $('.frise'); if (fr && !fr._scrolled) { fr.scrollLeft = fr.scrollWidth; fr._scrolled = true; }
 }
 
-// les starters s'inclinent doucement vers la souris
-document.addEventListener('pointermove', (e) => {
-  const el = e.target.closest?.('.starter');
-  if (!el || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const r = el.getBoundingClientRect();
-  el.style.setProperty('--rx', `${((0.5 - (e.clientY - r.top) / r.height) * 12).toFixed(2)}deg`);
-  el.style.setProperty('--ry', `${(((e.clientX - r.left) / r.width - 0.5) * 14).toFixed(2)}deg`);
-}, { passive: true });
-document.addEventListener('pointerout', (e) => { const el = e.target.closest?.('.starter'); if (el && !el.contains(e.relatedTarget)) { el.style.removeProperty('--rx'); el.style.removeProperty('--ry'); } });
 
 // ---------- son : menu volume ----------
 function soundPop() {
@@ -1822,10 +1807,8 @@ document.addEventListener('click', async (ev) => {
   try {
     if (a === 'detail') { detailKey = key; sfx.open(); renderDetail(); if (S.run.champions[key]?.shiny) setTimeout(() => sfx.shling(), 320); }
     else if (a === 'closeDetail') closeDetail();
-    else if (a === 'newRun') await api('/api/run/new', { trainer: $('#trainer').value });
+    else if (a === 'introGo') { if (!document.getElementById('intro')) startIntro(false); }
     else if (a === 'newRunPrompt') { if (confirm('Lancer une nouvelle run ?')) { await api('/api/run/new', {}); setTimeout(() => startIntro(false), 500); } }
-    else if (a === 'starter') await api('/api/run/starter', { key });
-    else if (a === 'reroll') await api('/api/run/reroll');
     else if (a === 'wheel') { if (!wheelOpen) await api('/api/run/wheel'); }
     else if (a === 'honorMode') { honorMode = !honorMode; sfx.click(); render(); }
     else if (a === 'honor') { if (!honorMode) return; honorMode = false; await api('/api/run/wheel', { choose: key }); }
