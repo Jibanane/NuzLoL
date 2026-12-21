@@ -209,7 +209,7 @@ export function createVoxelMountain() {
   // un camp physique : replat, tente à la couleur du rang, feu de camp et grande bannière
   function drawCamp(c, t) {
     const [X0, Y0] = at(c.t); const X = Math.round(X0), Y = Math.round(Y0); const k = Math.max(1, zoom * 1.15);
-    const col = c.reached ? c.color : '#3a4366';
+    const col = c.reached ? c.color : c.master ? '#6b21a8' : '#3a4366'; // le camp Master reste violet même pas atteint
     // replat de pierre
     g.fillStyle = 'rgba(0,0,0,.28)'; R(X - 9 * k, Y - k, 18 * k, 2 * k);
     R(X - 8 * k, Y - 2 * k, 16 * k, 2 * k, c.reached ? '#8a7356' : '#4a4f63');
@@ -219,8 +219,6 @@ export function createVoxelMountain() {
     // bannière
     R(X + 5 * k, Y - 15 * k, k, 13 * k, '#e8ecff');
     flag(X + 5 * k, Y - 15 * k, k, 5, 4, col, t, c.t * 9);
-    // prochain camp : une colonne de lumière qui indique où grimper
-    if (c.next && !reduce.matches) { g.globalAlpha = 0.18 + 0.1 * Math.sin(t / 300); R(X - 1.5 * k, Y - 60 * k, 3 * k, 58 * k, c.color); g.globalAlpha = 1; }
     // feu de camp si atteint
     if (c.reached) {
       const f = reduce.matches ? 0 : (Math.sin(t / 90 + c.t * 30) > 0 ? 1 : 0);
@@ -279,10 +277,16 @@ export function createVoxelMountain() {
       }
     }
     const im = getImg(f.icon);
-    const step = reduce.matches ? 0 : Math.floor(t / 200 + ph) % 2;
-    R(X - 2 * k, Y - (2 + step) * k, k, (2 + step) * k, '#1e293b'); R(X + k, Y - (3 - step) * k, k, (3 - step) * k, '#1e293b');
-    R(X - 3 * k, Y - 7 * k, 6 * k, 4 * k, m.color); R(X - 3 * k, Y - 4 * k, 6 * k, k, '#0b1020');
-    const hs = 9 * k; const hx = X - hs / 2, hy = Y - 7 * k - hs;
+    // la photo de profil EST le corps : bras et jambes de stickman en pixels, directement autour du cadre
+    const step = reduce.matches ? 0 : Math.floor(t / 200 + ph) % 2; const ink = '#0b1020';
+    const hs = 10 * k; const hx = X - hs / 2, hy = Y - 4 * k - hs;
+    // jambes (pas alternés) et pieds
+    R(X - 2 * k, Y - 4 * k, k, 2 * k, ink); R(X - (2 + step) * k, Y - 2 * k, k, 2 * k, ink); R(X - (3 + step) * k, Y - k, k, k, ink);
+    R(X + k, Y - 4 * k, k, 2 * k, ink); R(X + (2 - step) * k, Y - 2 * k, k, 2 * k, ink); R(X + (3 - step) * k, Y - k, k, k, ink);
+    // bras qui se balancent, mains en couleur du joueur
+    const ay = hy + hs * 0.45, sw = step ? 1 : -1;
+    R(hx - k, ay, k, k, ink); R(hx - 2 * k, ay + sw * k, k, k, ink); R(hx - 3 * k, ay + 2 * sw * k, k, k, m.color);
+    R(hx + hs, ay, k, k, ink); R(hx + hs + k, ay - sw * k, k, k, ink); R(hx + hs + 2 * k, ay - 2 * sw * k, k, k, m.color);
     if (im.complete && im.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(im, hx, hy, hs, hs); }
     else R(hx, hy, hs, hs, '#334155');
     g.strokeStyle = f.shiny ? '#f5c542' : m.me ? '#0b1020' : m.color; g.lineWidth = 1; g.strokeRect(Math.round(hx) + 0.5, Math.round(hy) + 0.5, Math.round(hs) - 1, Math.round(hs) - 1);
@@ -424,7 +428,7 @@ export function createVoxelMountain() {
     drawTerrain();
     if (ev === 'tallGrass') tallGrass(t);
     if (ev === 'superBall') labels.push(floatingBall(t));
-    if (ev === 'teamRocket') labels.push(balloon(t, `Team Rocket${state.event.name ? ` : ${state.event.name} enlevé` : ''}`));
+    if (ev === 'teamRocket') labels.push(balloon(t, `Team Jailbreak${state.event.name ? ` : ${state.event.name} enlevé` : ''}`));
     for (const x of cl) if (x.p[2] >= 0) cloud(x, 0.12);
     g.fillStyle = 'rgba(255,255,255,.8)';
     for (const f of snow) { f.y += f.s * fs; f.x += Math.sin((t / 900) + f.y * 0.05) * 0.15 * fs; if (f.y > LH) { f.y = -2; f.x = Math.random() * LW; } if (f.x > LW) f.x -= LW; g.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); }

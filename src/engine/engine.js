@@ -243,7 +243,7 @@ export function checkPick(state, key, ctx) {
   const n = nameOf(ctx, key);
   if (!c) return `${n} n'est pas dans ton équipe : partie à vide.`;
   if (c.status === 'dead') return `${n} est mort : partie à vide.`;
-  if (c.status === 'kidnapped') return `${n} est kidnappé par la Team Rocket : partie à vide.`;
+  if (c.status === 'kidnapped') return `${n} est kidnappé par la Team Jailbreak : partie à vide.`;
   if (c.status !== 'team') return `${n} n'est pas dans ton équipe (${c.status === 'pc' ? 'PC' : 'pension'}) : partie à vide.`;
   if (c.resting) return `${n} refuse d'obéir (trop de parties d'affilée) : partie à vide.`;
   return null;
@@ -319,7 +319,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
     if (c.key === me.key) { c.sinceLastPlayed = 0; c.mood = 'ok'; c.inARow++; }
     else { c.sinceLastPlayed++; c.inARow = 0; c.resting = false; }
   }
-  log(s, now, win ? 'win' : 'loss', `Partie ${n} : ${win ? 'victoire' : 'défaite'} avec ${champName} (${totalKills} kill${totalKills > 1 ? 's' : ''}).`, { key: me.key, gameId: game.gameId });
+  log(s, now, win ? 'win' : 'loss', `Partie ${n} : ${win ? 'victoire' : 'défaite'} avec ${champName} (${totalKills} kill${totalKills > 1 ? 's' : ''}).`, { key: me.key, gameId: game.gameId, ...(game.kda ? { kda: game.kda } : {}) });
 
   // --- partie de capture ? ---
   let captureGame = false;
@@ -445,15 +445,15 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   }
 
   // --- event en cours ---
-  // Team Rocket : le champion kidnappé est indisponible jusqu'à la prochaine victoire, puis il revient
+  // Team Jailbreak : le champion kidnappé est indisponible jusqu'à la prochaine victoire, puis il revient
   if (winCounts) {
     for (const k of Object.values(s.champions)) {
       if (k.status !== 'kidnapped') continue;
       k.status = team(s).length < r.team.size ? 'team' : 'pc'; k.rescued = true; s.counters.rescued = (s.counters.rescued || 0) + 1;
-      log(s, now, 'event', `${nameOf(ctx, k.key)} est libéré de la Team Rocket !`);
+      log(s, now, 'event', `${nameOf(ctx, k.key)} est libéré de la Team Jailbreak !`);
       effects.push({ type: 'rescued', key: k.key });
     }
-  } else if (ev?.type === 'teamRocket' && s.champions[ev.key]?.status === 'kidnapped') log(s, now, 'event', `${nameOf(ctx, ev.key)} reste prisonnier de la Team Rocket : gagne une partie pour le libérer.`);
+  } else if (ev?.type === 'teamRocket' && s.champions[ev.key]?.status === 'kidnapped') log(s, now, 'event', `${nameOf(ctx, ev.key)} reste prisonnier de la Team Jailbreak : gagne une partie pour le libérer.`);
 
   // --- négligence et obéissance ---
   if (r.neglect.enabled) {
@@ -502,9 +502,12 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   return { state: s, effects };
 }
 
+// events désactivés pour l'instant, même dans les runs déjà commencées
+const DISABLED_EVENTS = ['flash'];
 function rollEvent(s, now, ctx, effects) {
   const season = s.rules.seasons.enabled ? seasonAt(now) : null;
-  const pool = season?.noNegative ? s.rules.events.pool.filter((t) => !NEGATIVE_EVENTS.includes(t)) : season?.id === 'rocket' ? [...s.rules.events.pool, 'teamRocket'] : s.rules.events.pool;
+  const base = s.rules.events.pool.filter((t) => !DISABLED_EVENTS.includes(t));
+  const pool = season?.noNegative ? base.filter((t) => !NEGATIVE_EVENTS.includes(t)) : season?.id === 'rocket' ? [...base, 'teamRocket'] : base;
   if (!pool.length) return;
   const type = pick(s, pool);
   triggerEvent(s, type, now, ctx, effects);
@@ -880,6 +883,7 @@ export function normalize(state) {
   s.boost ||= {};
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
+  if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
   for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.skins ||= []; c.skin ??= null; c.skinTickets ??= 0; c.ticketsEarned ??= 0; c.nickPending ??= false; c.legendary ??= LEGENDARIES.includes(c.key); }
   s.trainerClaimed ||= [];
   s.casuDone ||= [];

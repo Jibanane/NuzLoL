@@ -310,7 +310,7 @@ function randomGame(body) {
   if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveEnemies: null, phase: null });
   const itemIds = Object.entries(catalog.items).filter(([, i]) => i.legendary).map(([id]) => Number(id));
   const builds = Object.fromEntries(enemies.map((k) => [k, { items: [...itemIds].sort(() => Math.random() - 0.5).slice(0, 4).map((id) => ({ id })), runes: null, from: 'Adversaire' }]));
-  return { gameId: 'test-' + Date.now(), queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, enemies, builds, items: [], spells: [4, 14] };
+  return { kda: { k: Math.floor(Math.random() * 12), d: Math.floor(Math.random() * 9), a: Math.floor(Math.random() * 15) }, gameId: 'test-' + Date.now(), queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, enemies, builds, items: [], spells: [4, 14] };
 }
 
 async function route(req, res, url) {

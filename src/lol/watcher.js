@@ -212,6 +212,7 @@ export class Watcher extends EventEmitter {
       duration: eog.gameLength ?? null,
       kills: live ? live.kills : null, // null = inconnu, à saisir dans l'interface
       totalKills: lp.stats?.CHAMPIONS_KILLED ?? null,
+      kda: lp.stats ? { k: lp.stats.CHAMPIONS_KILLED ?? 0, d: lp.stats.NUM_DEATHS ?? 0, a: lp.stats.ASSISTS ?? 0 } : null,
       enemies: enemies.map((p) => this.idToKey(p.championId)).filter(Boolean),
       builds,
       items: itemsOf(lp),
