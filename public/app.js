@@ -411,11 +411,16 @@ function deadView() {
 function bagView() {
   const run = S.run;
   return `<div class="panel bagpanel"><h2><span class="hico2 bagico">${ico('backpack')}</span>Sac</h2>
-    <div class="bag">${Object.entries(S.items).map(([k, it]) => `<div class="itemcard ${run.bag[k] ? '' : 'empty-item'}"><div class="ico">${itemIco(k, it.icon)}</div><div class="grow"><b>${esc(it.name)}</b> <span class="count">×${run.bag[k] || 0}</span>${it.held ? ' <span class="tag">Tenu</span>' : ''}${it.rarity ? ` <span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(it.rarity)}</span>` : ''}<div class="muted">${esc(it.text)}</div></div>
-      ${k === 'superBall' ? `<button class="small" data-action="useItem" data-item="superBall" ${run.bag[k] && !run.boost?.superBall ? '' : 'disabled'}>Utiliser</button>` : ''}
-      ${k === 'candy' ? `<select id="candyTarget">${byStatus(['team', 'pc', 'pension']).filter((c) => c.level < run.rules.levels.max).map((c) => `<option value="${esc(c.key)}">${esc(cname(c.key))} (niv. ${c.level})</option>`).join('')}</select><button class="small" data-action="useCandy" ${run.bag[k] ? '' : 'disabled'}>Donner</button>` : ''}
-      ${k === 'honorBall' || k === 'repel' ? '<span class="muted small">Automatique</span>' : ''}
-      ${it.held ? `<select id="held-${k}">${byStatus(['team', 'pc', 'pension']).map((c) => `<option value="${esc(c.key)}">${esc(cname(c.key))}${c.held ? ` (tient ${esc(S.items[c.held].name)})` : ''}</option>`).join('')}</select><button class="small" data-action="equipSel" data-item="${k}" ${run.bag[k] ? '' : 'disabled'}>Équiper</button>` : ''}</div>`).join('')}</div></div>
+    <div class="bag">${Object.entries(S.items).map(([k, it]) => {
+      const act = k === 'superBall' ? `<button class="small" data-action="useItem" data-item="superBall" ${run.bag[k] && !run.boost?.superBall ? '' : 'disabled'}>Utiliser</button>`
+        : k === 'candy' ? `<select id="candyTarget">${byStatus(['team', 'pc', 'pension']).filter((c) => c.level < run.rules.levels.max).map((c) => `<option value="${esc(c.key)}">${esc(cname(c.key))} (niv. ${c.level})</option>`).join('')}</select><button class="small" data-action="useCandy" ${run.bag[k] ? '' : 'disabled'}>Donner</button>`
+        : k === 'honorBall' || k === 'repel' ? '<span class="muted small">Automatique</span>'
+        : it.held ? `<select id="held-${k}">${byStatus(['team', 'pc', 'pension']).map((c) => `<option value="${esc(c.key)}">${esc(cname(c.key))}${c.held ? ` (tient ${esc(S.items[c.held].name)})` : ''}</option>`).join('')}</select><button class="small" data-action="equipSel" data-item="${k}" ${run.bag[k] ? '' : 'disabled'}>Équiper</button>` : '';
+      return `<div class="itemcard ${run.bag[k] ? '' : 'empty-item'}"><div class="ico">${itemIco(k, it.icon)}</div><div class="grow">
+        <div class="ihead"><b>${esc(it.name)}</b><span class="count">×${run.bag[k] || 0}</span></div>
+        ${it.rarity || it.held ? `<div class="itags">${it.rarity ? `<span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(it.rarity)}</span>` : ''}${it.held ? '<span class="tag">Tenu</span>' : ''}</div>` : ''}
+        <div class="muted">${esc(it.text)}</div>${act ? `<div class="iact">${act}</div>` : ''}</div></div>`;
+    }).join('')}</div></div>
     <div class="panel"><h2>Récompenses de niveau</h2><div class="rewards">${rewardTrack()}</div></div>`;
 }
 function rewardTrack(c, nextLv) {

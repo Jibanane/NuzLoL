@@ -1330,3 +1330,12 @@ body[data-tabs="side"] main { padding-left: 256px; padding-right: 256px; }
 .skc-bar div[style="width:0%"] { box-shadow: none; }
 /* barre d'onglets en ligne : jamais plus large que la page */
 body:not([data-tabs="side"]) nav.tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+/* sac : quantité à droite du nom, rareté dessous, sélection + bouton alignés à droite sur une ligne */
+.bag .itemcard { flex-wrap: nowrap; }
+.bag .ihead { display: flex; align-items: baseline; gap: 8px; }
+.bag .ihead .count { font-weight: 800; color: var(--gold); }
+.bag .itags { display: flex; gap: 5px; margin-top: 3px; }
+.bag .iact { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 8px; }
+.bag .iact select { flex: 1; max-width: 170px; margin: 0; }
+.hico2.bagico { background: none; box-shadow: none; }
+.hico2.bagico .ic { color: var(--text); width: 22px; height: 22px; }
