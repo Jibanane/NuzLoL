@@ -56,7 +56,7 @@ export const DEFAULT_RULES = {
     max: 10,
     xpWin: 100,
     xpLoss: 30,            // utile si la mort en défaite est désactivée
-    xpPerKill: 10,
+    xpPerKill: 5,
     evolutions: [5, 10],   // niveaux d'évolution (skin puis chroma conseillés)
     maxLevelDropBonus: 0.01, // niveau max : +1 % de drop par kill…
     maxLevelShinyMultiplier: 2, // … et shiny 2 fois plus fréquents
@@ -64,7 +64,7 @@ export const DEFAULT_RULES = {
   build: {
     inherit: true,         // un champion capturé arrive avec le build (objets, runes) du joueur adverse
     forcedFirstGame: 3,    // 1re partie : construire ces N premiers objets (bonus d'XP si respecté)
-    bonusXp: 50,
+    bonusXp: 40,
   },
   pension: {
     enabled: true,
@@ -88,7 +88,7 @@ export const DEFAULT_RULES = {
   },
   classes: {
     enabled: true,         // faiblesses de classe : bonus d'XP pour chaque kill « super efficace »
-    xpPerEffectiveKill: 15,
+    xpPerEffectiveKill: 10,
   },
   arenas: { enabled: true },   // chaque nouveau badge se valide par un défi d'arène
   rival: { enabled: true },    // un rival fantôme grimpe la montagne en même temps que toi

@@ -113,7 +113,8 @@ function gainXp(s, c, xp, now, ctx, effects) {
   }
   if (c.level >= s.rules.levels.max) c.xp = 0;
 }
-export const xpToNext = (level) => 50 * level + 50;
+// v5.3 : courbe doublée (200, 300, … 1000 XP) : environ 1 niveau toutes les 2 victoires au début, niveau 10 vers 35 victoires
+export const xpToNext = (level) => 100 * level + 100;
 
 function levelUp(s, c, now, ctx, effects) {
   if (c.level >= s.rules.levels.max) return;
@@ -910,6 +911,13 @@ export function normalize(state) {
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
+  // v5.3 : nerf de l'XP pour les runs déjà commencées (gains par kill réduits)
+  if ((s.xpVersion || 0) < 2) {
+    if (s.rules.levels.xpPerKill === 10) s.rules.levels.xpPerKill = 5;
+    if (s.rules.classes?.xpPerEffectiveKill === 15) s.rules.classes.xpPerEffectiveKill = 10;
+    if (s.rules.build?.bonusXp === 50) s.rules.build.bonusXp = 40;
+    s.xpVersion = 2;
+  }
   if (s.joker && Date.now() - (s.joker.at || 0) > 3 * 3600e3) s.joker = null; // joker oublié (partie jamais jouée)
   if (s.event?.type === 'teamRocket') { s.event.name = 'Team One'; if (typeof s.event.text === 'string') s.event.text = s.event.text.replace(/Team (Rocket|Jailbreak)/g, 'Team One'); }
   { const size = s.rules?.team?.size || 6; const over = Object.values(s.champions || {}).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => (b.status === 'kidnapped') - (a.status === 'kidnapped') || a.link - b.link);
