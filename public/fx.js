@@ -112,7 +112,7 @@ export const sfx = {
   // suspense avant un shiny : la ball tremble, un souffle monte
   suspense: play(() => { whoosh(0, { dur: 1.3, from: 200, to: 2400, vol: 0.05, q: 2.5 }); [0, 0.32, 0.6, 0.84, 1.04, 1.2].forEach((t, i) => pluck(60 + i * 2, t, { dur: 0.09, vol: 0.05, bright: 2000 })); }),
   // « shling » d'étoile
-  shling: play(() => { whoosh(0, { dur: 0.18, from: 3000, to: 12000, vol: 0.03, q: 3 }); bell(96, 0.02, { dur: 0.9, vol: 0.05, ratio: 5.2, index: 1.6 }); bell(103, 0.07, { dur: 0.7, vol: 0.03, ratio: 4.1, index: 1 }); }),
+  shling: play(() => { whoosh(0, { dur: 0.14, from: 6000, to: 16000, vol: 0.03, q: 4 }); bell(103, 0, { dur: 0.8, vol: 0.05, ratio: 5.2, index: 1.6 }); bell(108, 0.05, { dur: 0.7, vol: 0.04, ratio: 4.1, index: 1.2, pan: 0.3 }); [112, 115, 110, 117].forEach((n, i) => bell(n, 0.1 + i * 0.045, { dur: 0.35, vol: 0.022, ratio: 6.3, index: 0.8, pan: i % 2 ? -0.4 : 0.4 })); }),
   // envoi au PC : petit bip qui descend et se range
   pcSend: play(() => { [84, 79, 76, 72].forEach((n, i) => pluck(n, i * 0.06, { dur: 0.12, vol: 0.06, bright: 4000, type: 'square' })); whoosh(0.05, { dur: 0.35, from: 5000, to: 600, vol: 0.04 }); bell(91, 0.32, { dur: 0.5, vol: 0.04, ratio: 2, index: 0.7 }); }),
   // danger (reset) : de plus en plus grave et tendu selon l'étape
