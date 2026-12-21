@@ -3,6 +3,7 @@ import { sfx, burst, shakeScreen, isMuted, setMuted } from '/fx.js';
 import { vol, setVolume } from '/audio.js';
 import { musicOn, setMusicOn } from '/music.js';
 import { ico, itemIco } from '/icons.js';
+import { spriteUrl } from '/sprites.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -74,7 +75,8 @@ async function boot() {
 async function startIntro(preview) {
   const { runIntro } = await import('/intro.js');
   runIntro({
-    champs, getState: () => S, api, img, ballSvg, loadSkins, preview,
+    champs, getState: () => S, api, img, ballSvg, loadSkins, preview, classFr: S.classFr, classBeats: S.classBeats,
+    splashArt: (k, n) => `${DD}/img/champion/splash/${encodeURIComponent(k)}_${n || 0}.jpg`,
     loadArt: (k, n) => `${DD}/img/champion/loading/${encodeURIComponent(k)}_${n || 0}.jpg`,
     defaultName: S.trainer || S.lol.summoner?.name?.split('#')[0] || '',
     onDone: () => { localStorage.setItem('nuzlol-intro', '1'); render(); if (!preview && !localStorage.getItem('nuzlol-tuto2')) { const go = () => (cineBusy || cine.length ? setTimeout(go, 400) : showTuto(0)); setTimeout(go, 800); } },
@@ -686,12 +688,12 @@ async function rivalPicker() {
 const loadArt = (c) => `${DD}/img/champion/loading/${encodeURIComponent(c.key)}_${c.skin ?? skinFor(c.key, c.stage)?.num ?? 0}.jpg`;
 function favArt(run) {
   const c = run.favorite && run.champions[run.favorite]; if (!c || ['traded', 'gone'].includes(c.status)) return null;
-  return { src: loadArt(c), icon: img(c.key), shiny: c.shiny };
+  return { src: loadArt(c), icon: img(c.key), shiny: c.shiny, sprite: spriteUrl(c.key) };
 }
 // perso choisi par un joueur du salon (son champion favori), sinon Clawd
 function roomFav(v) {
   const c = v.favorite && (v.champions || []).find((x) => x.key === v.favorite);
-  return c && !['traded', 'gone'].includes(c.status) ? { icon: img(c.key), shiny: c.shiny } : null;
+  return c && !['traded', 'gone'].includes(c.status) ? { icon: img(c.key), shiny: c.shiny, sprite: spriteUrl(c.key) } : null;
 }
 async function mountVoxel() {
   const slot = $('#voxSlot'); if (!slot) return;
@@ -1242,17 +1244,20 @@ function trainerView() {
 
 // des balls de plus en plus prestigieuses le long de la route du dresseur (dessins originaux)
 const BALLS = [
-  { name: 'Poké Ball', top: '#ef4444' },
-  { name: 'Honor Ball', top: '#f8fafc', band: '#ef4444' },
-  { name: 'Super Ball', top: '#2563eb', marks: '#ef4444' },
-  { name: 'Rapide Ball', top: '#38bdf8', marks: '#facc15' },
-  { name: 'Sombre Ball', top: '#14532d', marks: '#facc15' },
-  { name: 'Hyper Ball', top: '#111827', marks: '#facc15', cap: true },
-  { name: 'Chrono Ball', top: '#f8fafc', marks: '#ef4444', stripes: true },
-  { name: 'Luxe Ball', top: '#111827', band: '#facc15', marks: '#ef4444', bottom: '#111827' },
-  { name: 'Ultra Ball', top: '#7c3aed', marks: '#f472b6', glow: '#c084fc' },
-  { name: 'Master Ball', top: '#7e22ce', marks: '#f472b6', m: true, glow: '#f0abfc' },
+  { name: 'Poké Ball', id: 'poke-ball', top: '#ef4444' },
+  { name: 'Honor Ball', id: 'premier-ball', top: '#f8fafc', band: '#ef4444' },
+  { name: 'Super Ball', id: 'great-ball', top: '#2563eb', marks: '#ef4444' },
+  { name: 'Filet Ball', id: 'net-ball', top: '#2dd4bf', marks: '#111827' },
+  { name: 'Rapide Ball', id: 'quick-ball', top: '#38bdf8', marks: '#facc15' },
+  { name: 'Sombre Ball', id: 'dusk-ball', top: '#14532d', marks: '#f97316' },
+  { name: 'Chrono Ball', id: 'timer-ball', top: '#f8fafc', marks: '#ef4444', stripes: true },
+  { name: 'Hyper Ball', id: 'ultra-ball', top: '#111827', marks: '#facc15', cap: true },
+  { name: 'Luxe Ball', id: 'luxury-ball', top: '#111827', band: '#facc15', marks: '#ef4444', bottom: '#111827' },
+  { name: 'Master Ball', id: 'master-ball', top: '#7e22ce', marks: '#f472b6', m: true },
 ];
+// vrai sprite de la ball (chargé en direct, comme les images de Riot), le dessin sert de secours
+const ballImg = (i) => { const b = BALLS[Math.max(0, Math.min(BALLS.length - 1, i))]; return `<img class="pbimg" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${b.id}.png" alt="${esc(b.name)}">${ballSvg(i)}`; };
+document.addEventListener('error', (e) => { if (e.target?.classList?.contains('pbimg')) e.target.parentElement?.classList.add('pbfail'); }, true);
 function ballSvg(i) {
   const b = BALLS[Math.max(0, Math.min(BALLS.length - 1, i))];
   return `<svg class="pball" viewBox="0 0 40 40" aria-hidden="true">${b.glow ? `<circle cx="20" cy="20" r="19" fill="${b.glow}" opacity=".35"/>` : ''}
@@ -1273,7 +1278,7 @@ function trainerSteps(T, R) {
   const fill = R.length > 1 ? Math.min(100, ((Math.max(0, done - 1) + (done ? part : 0)) / (R.length - 1)) * 100) : 100;
   return `<div class="steps" style="--n:${R.length}"><div class="sline"><div style="width:${fill}%"></div></div>
     ${R.map((x, i) => { const st = i < done ? 'got' : i === done ? 'next' : ''; const it = S.items[x.item]; return `<div class="step ${st}">
-      <div class="sdot sball" title="${esc(BALLS[Math.min(BALLS.length - 1, Math.round((i * (BALLS.length - 1)) / Math.max(1, R.length - 1)))].name)}">${ballSvg(Math.round((i * (BALLS.length - 1)) / Math.max(1, R.length - 1)))}${i < done ? `<i class="sgot">${ico('check')}</i>` : ''}</div>
+      <div class="sdot sball" title="${esc(BALLS[Math.min(BALLS.length - 1, Math.round((i * (BALLS.length - 1)) / Math.max(1, R.length - 1)))].name)}">${ballImg(Math.round((i * (BALLS.length - 1)) / Math.max(1, R.length - 1)))}${i < done ? `<i class="sgot">${ico('check')}</i>` : ''}</div>
       <div class="slv">Niv. ${x.at}</div><div class="stt">${esc(x.title)}</div><div class="sit">${itemIco(x.item, it?.icon || '')}<span>${x.n ? `${x.n} × ` : ''}${esc(it?.name || '')}</span></div></div>`; }).join('')}</div>`;
 }
 

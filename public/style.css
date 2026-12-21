@@ -1498,3 +1498,29 @@ body:not([data-tabs="side"]) nav.tabs { max-width: 100%; overflow-x: auto; scrol
 @media (max-width: 760px) { .teamwrap .grid.team2 > .card { flex-basis: 100%; } }
 .tinsight2 { background: linear-gradient(180deg, var(--glass2), var(--glass)); }
 .rewards { display: flex; flex-wrap: nowrap; gap: 8px; } .rewards .reward { flex: 1 1 0; min-width: 0; } @media (max-width: 900px) { .rewards { flex-wrap: wrap; } .rewards .reward { flex-basis: 110px; } }
+/* intro v2 : police pixel, survol des balls réparé, champions révélés sur la table */
+@font-face { font-family: 'Pixelify Sans'; src: url('/fonts/PixelifySans.ttf') format('truetype'); font-weight: 400 700; font-display: swap; }
+#intro .in-box, #intro .in-press, #intro .in-who, #intro .in-info, #intro .in-acts button, #intro .in-tip, #intro .in-name input, #intro .in-name button, #intro .in-skip { font-family: 'Pixelify Sans', system-ui, sans-serif; }
+#intro .in-box { font-size: 21px; line-height: 1.35; letter-spacing: .01em; }
+.in-ball { animation-fill-mode: backwards; position: relative; }
+.in-ball:not(.opened):hover { transform: translateY(-8px) scale(1.08) rotate(-6deg); }
+.in-balls { align-items: flex-end; inset: auto 0 calc(100% - 38px); }
+.in-ball.opened { opacity: 1; transform: none; width: 120px; height: 150px; filter: none; animation: tilepop .45s cubic-bezier(.2,1.6,.4,1); }
+.in-ball.opened:hover { transform: translateY(-6px); }
+@keyframes tilepop { from { transform: scale(.3) translateY(40px); opacity: 0; } }
+.in-tile { position: absolute; inset: 0; border-radius: 14px; overflow: hidden; border: 3px solid #f5c542; box-shadow: 0 0 22px rgba(245,197,66,.45), 0 10px 20px rgba(0,0,0,.5); background: linear-gradient(180deg, rgba(5,7,15,0) 40%, rgba(5,7,15,.75)), var(--sp) 30% 20% / cover, #1e293b; display: flex; align-items: flex-end; justify-content: center; }
+.in-sprite { height: 82%; image-rendering: pixelated; filter: drop-shadow(0 4px 0 rgba(0,0,0,.45)); transform-origin: 50% 100%; animation: idlebreath 1.6s ease-in-out infinite; margin-bottom: 6px; }
+.in-sprite.pixfb { height: 64px; width: 64px; border-radius: 10px; margin-bottom: 18px; }
+@keyframes idlebreath { 50% { transform: scale(.985, 1.035); } }
+.in-tip { position: absolute; left: 50%; bottom: calc(100% + 12px); translate: -50% 0; width: 230px; padding: 10px 12px; border-radius: 12px; background: rgba(248,250,252,.97); color: #0f172a; border: 3px solid #334155; text-align: left; display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; opacity: 0; transform: translateY(6px); transition: .18s; pointer-events: none; z-index: 3; }
+.in-tip b { font-size: 17px; } .in-tip small { color: #64748b; margin-top: -2px; } .in-tip em { color: #d97757; font-style: normal; font-size: 12px; margin-top: 3px; }
+.in-ball.opened:hover .in-tip { opacity: 1; transform: none; }
+/* paliers du dresseur : vrais sprites de balls, halo doux non coupé */
+.steps { padding-top: 14px; }
+.steps .sdot.sball .pbimg { width: 60px; height: 60px; margin: -8px; image-rendering: pixelated; filter: drop-shadow(0 3px 4px rgba(0,0,0,.45)); }
+.steps .sdot.sball:not(.pbfail) .pball { display: none; }
+.steps .sdot.sball.pbfail .pbimg { display: none; }
+.steps .step:not(.got):not(.next) .sdot.sball .pbimg { filter: grayscale(.45) brightness(.75); opacity: .85; }
+.steps .step.next .sdot.sball .pbimg, .steps .step.next .sdot.sball .pball { animation: ballwob 1.6s ease-in-out infinite; filter: drop-shadow(0 0 4px rgba(96,165,250,.55)); }
+.steps .sdot.sball .pbimg { border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+#intro .in-ball, #intro .in-ball:hover, #intro .in-ball:focus { background: none !important; border: 0 !important; box-shadow: none !important; outline: none; backdrop-filter: none !important; }

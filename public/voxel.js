@@ -127,7 +127,8 @@ export function createVoxelMountain() {
   canvas.addEventListener('pointerdown', (e) => { aim = null; down = { x: e.clientX, y: e.clientY }; drag = { x: e.clientX, a: angle }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => { if (drag) angle = drag.a + (e.clientX - drag.x) * 0.01; });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, () => { drag = null; });
-  canvas.addEventListener('wheel', (e) => { if ((e.deltaY > 0 && zTarget <= ZMIN) || (e.deltaY < 0 && zTarget >= ZMAX)) return; e.preventDefault(); zTarget = Math.max(ZMIN, Math.min(ZMAX, zTarget * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); // la molette ne fait que zoomer ici, jamais défiler la page
+     zTarget = Math.max(ZMIN, Math.min(ZMAX, zTarget * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
   canvas.addEventListener('dblclick', () => { if (focusId) { focusId = null; zTarget = 2.6; return; } zTarget = zTarget > 1.5 ? 1 : 2.6; });
   // clic sur la bulle (ou le perso) d'un joueur : la caméra zoome et le suit
   canvas.addEventListener('pointerup', (e) => {
@@ -206,7 +207,7 @@ export function createVoxelMountain() {
 
   // un camp physique : replat, tente à la couleur du rang, feu de camp et grande bannière
   function drawCamp(c, t) {
-    const [X0, Y0] = at(c.t); const X = Math.round(X0), Y = Math.round(Y0); const k = Math.max(1, Math.round(zoom * 1.15));
+    const [X0, Y0] = at(c.t); const X = Math.round(X0), Y = Math.round(Y0); const k = Math.max(1, zoom * 1.15);
     const col = c.reached ? c.color : '#3a4366';
     // replat de pierre
     g.fillStyle = 'rgba(0,0,0,.28)'; R(X - 9 * k, Y - k, 18 * k, 2 * k);
@@ -265,6 +266,17 @@ export function createVoxelMountain() {
       sprite(X, Y - (step ? 1 : 0), kk, blink ? CLAWD_BLINK(CLAWD[step]) : CLAWD[step], CLAUDE_PAL);
       return true;
     }
+    // sprite 2.5D pixelisé du champion (prototype), avec une respiration en idle
+    if (f.sprite) {
+      const sp = getImg(f.sprite);
+      if (sp.complete && sp.naturalWidth) {
+        const br = reduce.matches ? 0 : Math.sin(t / 380 + ph);
+        const h = 24 * k * (1 + 0.03 * br), w = (sp.naturalWidth / sp.naturalHeight) * 24 * k * (1 - 0.015 * br);
+        g.imageSmoothingEnabled = false; g.drawImage(sp, X - w / 2, Y0 - h + k * 0.5, w, h);
+        if (f.shiny && !reduce.matches && (t % 1400) < 120) { g.fillStyle = '#fde68a'; R(X + w / 3, Y0 - h * 0.8, k, k); }
+        return true;
+      }
+    }
     const im = getImg(f.icon);
     const step = reduce.matches ? 0 : Math.floor(t / 200 + ph) % 2;
     R(X - 2 * k, Y - (2 + step) * k, k, (2 + step) * k, '#1e293b'); R(X + k, Y - (3 - step) * k, k, (3 - step) * k, '#1e293b');
@@ -292,7 +304,7 @@ export function createVoxelMountain() {
   function drawMarker(m, t) {
     if ((m.me || m.avatar) && drawAvatar(m, t)) return;
     const bob = reduce.matches ? 0 : Math.round(Math.sin(t / 300 + (m.me ? 0 : 2)) * zoom);
-    const [X0, Y0] = at(m.t); const X = Math.round(X0), Y = Math.round(Y0) + bob; const k = Math.max(1, Math.round(zoom * (m.me ? 1.1 : 0.9)));
+    const [X0, Y0] = at(m.t); const X = Math.round(X0), Y = Math.round(Y0) + bob; const k = Math.max(1, zoom * (m.me ? 1.1 : 0.9));
     R(X - k, Y - k, 3 * k, k, '#4a2e16');
     R(X, Y - 14 * k, k, 14 * k, '#e8ecff');
     flag(X, Y - 14 * k, k, 6, 4, m.color, t, m.t * 7);
@@ -312,7 +324,7 @@ export function createVoxelMountain() {
     return { x: X, y: Y - 26 * k, text: label, color: '#f0abfc' };
   }
   function pcBuilding(i, j) {
-    const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1, Math.round(zoom * 1.2)); const x0 = Math.round(X - 7 * k);
+    const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1, zoom * 1.2); const x0 = Math.round(X - 7 * k);
     R(x0, Y - 8 * k, 14 * k, 8 * k, '#f1f5f9'); R(x0 - k, Y - 11 * k, 16 * k, 3 * k, '#ef4444'); R(x0 + k, Y - 13 * k, 12 * k, 2 * k, '#dc2626');
     R(x0 + 5 * k, Y - 5 * k, 4 * k, 5 * k, '#60a5fa'); R(x0 + 6 * k, Y - 10 * k, 2 * k, k, '#fff');
     return { x: x0 + 7 * k, y: Y - 16 * k, text: 'Centre Pokémon ouvert', color: '#fca5a5' };
@@ -333,13 +345,13 @@ export function createVoxelMountain() {
     }
   }
   function gift(t, i, j) {
-    const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1, Math.round(zoom)); const x = Math.round(X - 3 * k);
+    const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1, zoom); const x = Math.round(X - 3 * k);
     R(x, Y - 5 * k, 6 * k, 5 * k, '#a78bfa'); R(x + 2.5 * k, Y - 5 * k, k, 5 * k, '#fde68a'); R(x - k, Y - 6 * k, 8 * k, k, '#fde68a');
     if (!reduce.matches && Math.sin(t / 200) > 0.6) R(x + 7 * k, Y - 9 * k, k, k, '#fff');
     return null;
   }
   function signpost(i, j, role) {
-    const [X0, Y0] = project(i - cx, j - cx, H[i][j]); const X = Math.round(X0), Y = Math.round(Y0) + 1; const k = Math.max(1, Math.round(zoom));
+    const [X0, Y0] = project(i - cx, j - cx, H[i][j]); const X = Math.round(X0), Y = Math.round(Y0) + 1; const k = Math.max(1, zoom);
     R(X - k, Y - k, 3 * k, k, '#4a2e16'); // pied enfoncé dans le sol
     R(X, Y - 9 * k, k, 9 * k, '#7c4a24'); R(X - 3 * k, Y - 9 * k, 8 * k, 3 * k, '#d6a85c'); R(X - 2 * k, Y - 8 * k, 6 * k, k, '#7c4a24');
     return { x: X + k, y: Y - 12 * k, text: `Poste imposé${role ? ` : ${role}` : ''}`, color: '#fde68a' };

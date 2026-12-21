@@ -3,6 +3,7 @@
 import { sfx, burst } from '/fx.js';
 import { ac, bus } from '/audio.js';
 import { startIntroMusic, stopIntroMusic } from '/intromusic.js';
+import { spriteUrl } from '/sprites.js';
 
 // Clawd en blouse de scientifique : o = orange, k = yeux, g = lunettes, w = blouse, s = ombre de blouse, b = stylo
 const PROF = [
@@ -52,7 +53,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
  * opts : { champs, getState, api, img, loadArt(key, skin), loadSkins(key), ballSvg(i), defaultName, preview, onDone }
  */
 export function runIntro(opts) {
-  const { champs, getState, api, img, loadArt, loadSkins, ballSvg, preview } = opts;
+  const { champs, getState, api, img, loadArt, splashArt, loadSkins, ballSvg, preview, classFr = {}, classBeats = {} } = opts;
   document.getElementById('intro')?.remove();
   const root = document.createElement('div'); root.id = 'intro';
   root.innerHTML = `<div class="in-lab"><div class="in-wall"></div><div class="in-floor"></div><div class="in-shelf l"></div><div class="in-shelf r"></div><div class="in-window"></div></div>
@@ -145,7 +146,7 @@ export function runIntro(opts) {
     }
     const real = !preview && state?.run?.status === 'starter' && state.run.pending?.starter;
     if (real) choices = state.run.pending.starter.choices.slice(0, 3);
-    else { const keys = Object.keys(champs); choices = []; while (choices.length < 3) { const k = keys[Math.floor(Math.random() * keys.length)]; if (!choices.includes(k)) choices.push(k); } }
+    else { const keys = Object.keys(champs); choices = champs.Akali ? ['Akali'] : []; while (choices.length < 3) { const k = keys[Math.floor(Math.random() * keys.length)]; if (!choices.includes(k)) choices.push(k); } }
     // un skin pour chaque starter (tiré une fois, sans les chromas)
     const skins = {};
     await Promise.all(choices.map(async (k) => { const list = ((await loadSkins(k).catch(() => null)) || []).filter((x) => x.num > 0); skins[k] = list.length ? list[Math.floor(Math.random() * list.length)] : { num: 0, name: 'Classique' }; }));
@@ -158,13 +159,23 @@ export function runIntro(opts) {
     }
     const reveal = $('.in-reveal');
     let busy = false;
+    const opened = new Set();
     async function open(i) {
       if (busy) return; busy = true;
       const k = choices[i]; const c = champs[k] || { name: k }; const sk = skins[k];
-      const b = wrap.children[i]; b.classList.add('wobble'); sfx.shake?.(); await wait(1100);
-      b.classList.remove('wobble'); b.classList.add('opened');
-      const r = b.getBoundingClientRect(); burst({ x: r.left + r.width / 2, y: r.top + r.height / 2, n: 70, star: true });
-      root.classList.add('flash'); setTimeout(() => root.classList.remove('flash'), 450); sfx.capture?.();
+      const b = wrap.children[i];
+      if (!opened.has(i)) {
+        b.classList.add('wobble'); sfx.shake?.(); await wait(1100);
+        b.classList.remove('wobble');
+        const r = b.getBoundingClientRect(); burst({ x: r.left + r.width / 2, y: r.top + r.height / 2, n: 70, star: true });
+        root.classList.add('flash'); setTimeout(() => root.classList.remove('flash'), 450); sfx.capture?.();
+        // la ball laisse place au champion : sprite 2.5D (ou portrait pixelisé) devant le splash de son skin
+        const sp = spriteUrl(k); const tags = c.tags || [];
+        const beats = [...new Set(tags.flatMap((t) => classBeats[t] || []))].map((t) => classFr[t] || t);
+        b.classList.add('opened'); opened.add(i);
+        b.innerHTML = `<span class="in-tile" style="--sp:url('${splashArt(k, sk.num)}')">${sp ? `<img class="in-sprite" src="${sp}" alt="">` : `<img class="in-sprite pixfb" src="${img(k)}" alt="">`}</span>
+          <span class="in-tip"><b>${esc(c.name)}</b><small>${esc(c.title || '')}</small><span>Classe : ${esc(tags.map((t) => classFr[t] || t).join(', ') || '?')}</span>${beats.length ? `<span>Super efficace contre : ${esc(beats.join(', '))}</span>` : ''}<span>Skin : ${esc(sk.name)}</span><em>Clique pour le revoir</em></span>`;
+      } else sfx.open();
       reveal.innerHTML = `<div class="in-card" style="--art:url('${loadArt(k, sk.num)}')"><div class="in-art"></div>
         <div class="in-info"><img src="${img(k)}" alt=""><div><b>${esc(c.name)}</b><span>${esc(c.title || '')}</span><em>Skin : ${esc(sk.name)}</em></div></div>
         <div class="in-acts"><button class="in-back">Voir les autres</button><button class="primary in-pick">Je te choisis !</button></div></div>`;
