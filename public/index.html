@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>NuzLoL · Nuzlocke League of Legends</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
@@ -15,6 +17,7 @@
     <span id="updStatus"></span>
     <div class="stats" id="stats"></div>
     <button class="icon" id="muteBtn" data-action="soundMenu" title="Musique et sons">🔊</button>
+    <button class="icon" data-action="goTab" data-t="rules" title="Règles de la run">⚙</button>
     <button class="icon" data-action="displayMenu" title="Affichage : thème, mode streamer, tutoriel">🎨</button>
     <button class="icon" data-action="devToggle" title="Console dev (F2)">🛠</button>
   </header>
@@ -32,7 +35,6 @@
       <button data-tab="trophies"><i>🏆</i>Succès</button>
       <button data-tab="log"><i>📜</i>Journal</button>
       <button data-tab="multi"><i>👥</i>Multijoueur</button>
-      <button data-tab="rules"><i>⚙</i>Règles</button>
       <button data-tab="manual"><i>✏</i>Saisie manuelle</button>
     </nav>
     <section id="view"></section>

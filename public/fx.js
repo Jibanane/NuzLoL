@@ -101,6 +101,27 @@ export const sfx = {
     pluck(48, 0, { dur: 0.8, vol: 0.12, bright: 900 });
     sparkle(0.35, 86, 9);
   }),
+  // capture shiny : remix plus spectaculaire du son de capture (montée, accord plus large, pluie d'étincelles)
+  shinyCapture: play(() => {
+    whoosh(0, { dur: 0.6, from: 300, to: 9000, vol: 0.07, q: 0.6 });
+    [72, 76, 79, 84, 88, 91].forEach((n, i) => bell(n, 0.15 + i * 0.06, { dur: 1.8, vol: 0.08, ratio: 3.01, index: 2.6, pan: (i - 2.5) * 0.28 }));
+    pad([60, 64, 67, 71, 74, 79], 0.1, { dur: 3.2, vol: 0.045, cutoff: 4200, attack: 0.35 });
+    pluck(36, 0.12, { dur: 1.2, vol: 0.14, bright: 700 });
+    sparkle(0.5, 88, 14, 0.04); sparkle(1.1, 93, 10, 0.05);
+  }),
+  // suspense avant un shiny : la ball tremble, un souffle monte
+  suspense: play(() => { whoosh(0, { dur: 1.3, from: 200, to: 2400, vol: 0.05, q: 2.5 }); [0, 0.32, 0.6, 0.84, 1.04, 1.2].forEach((t, i) => pluck(60 + i * 2, t, { dur: 0.09, vol: 0.05, bright: 2000 })); }),
+  // « shling » d'étoile
+  shling: play(() => { whoosh(0, { dur: 0.18, from: 3000, to: 12000, vol: 0.03, q: 3 }); bell(96, 0.02, { dur: 0.9, vol: 0.05, ratio: 5.2, index: 1.6 }); bell(103, 0.07, { dur: 0.7, vol: 0.03, ratio: 4.1, index: 1 }); }),
+  // envoi au PC : petit bip qui descend et se range
+  pcSend: play(() => { [84, 79, 76, 72].forEach((n, i) => pluck(n, i * 0.06, { dur: 0.12, vol: 0.06, bright: 4000, type: 'square' })); whoosh(0.05, { dur: 0.35, from: 5000, to: 600, vol: 0.04 }); bell(91, 0.32, { dur: 0.5, vol: 0.04, ratio: 2, index: 0.7 }); }),
+  // danger (reset) : de plus en plus grave et tendu selon l'étape
+  danger: (step = 1) => { if (muted) return; try {
+    const base = 64 - step * 3;
+    pad([base, base + 1, base + 6], 0, { dur: 0.9 + step * 0.2, vol: 0.03 + step * 0.006, cutoff: 800 + step * 300, attack: 0.04 });
+    [0, 0.14].forEach((t) => pluck(base + 12, t, { dur: 0.18, vol: 0.06, bright: 1800, type: 'sawtooth' }));
+    if (step >= 4) { thump(0.05, { vol: 0.3, from: 120, to: 30, dur: 0.5 }); whoosh(0, { dur: 0.8, from: 3000, to: 200, vol: 0.06 }); }
+  } catch { /* audio */ } },
   death: play(() => {
     pad([57, 60, 64], 0, { dur: 2.0, vol: 0.04, cutoff: 900, attack: 0.05 });
     [69, 67, 64, 57].forEach((n, i) => bell(n, i * 0.22, { dur: 1.2, vol: 0.06, ratio: 1.41, index: 1.5 }));

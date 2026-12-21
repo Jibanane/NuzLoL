@@ -37,6 +37,8 @@ const UI = {
   lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   star: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
+  pcbox: '<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M3 8h18"/><circle cx="7" cy="5.5" r=".8" fill="currentColor"/><rect x="6.5" y="10.5" width="4" height="4" rx=".8"/><rect x="13.5" y="10.5" width="4" height="4" rx=".8"/><path d="M8 21h8M12 17v4"/>',
+  pension: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M12 20v-4"/><ellipse cx="12" cy="13.5" rx="2.4" ry="3"/><path d="M10.5 12.5h3"/>',
   help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
 };
 export const ico = (name, cls = '') => (UI[name] ? S(UI[name], cls ? `data-c="${cls}"` : '') : '');
