@@ -1476,3 +1476,24 @@ body:not([data-tabs="side"]) nav.tabs { max-width: 100%; overflow-x: auto; scrol
 .in-name { display: flex; gap: 10px; } .in-name input { flex: 1; font-size: 17px; }
 .in-skip { position: absolute; top: 16px; right: 16px; z-index: 7; opacity: .6; }
 .in-skip:hover { opacity: 1; }
+/* équipe : plus de case vide, cartes centrées ; bilan et titres compacts */
+.grid.team2 { justify-content: center; }
+.tinsight2 { padding: 12px 16px; }
+.tsline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tsi { display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 11px; border-radius: 999px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--c) 10%, rgba(13,19,40,.6)); border: 1px solid color-mix(in srgb, var(--c) 35%, transparent); }
+.tsi b { font-size: 15px; font-weight: 900; color: var(--c); }
+.tcarry2 { display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px 3px 3px; border-radius: 999px; border: 1px solid rgba(245,197,66,.55); background: rgba(245,197,66,.1); cursor: pointer; }
+.tcarry2 img { width: 26px; height: 26px; border-radius: 50%; } .tcarry2 small { color: var(--gold); font-weight: 800; text-transform: uppercase; font-size: 10.5px; letter-spacing: .06em; } .tcarry2 b { font-size: 13px; }
+.ttgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.trow2 { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 10px; background: rgba(255,255,255,.03); cursor: pointer; min-width: 0; }
+.trow2:hover { background: rgba(255,255,255,.07); }
+.trow2 img { width: 26px; height: 26px; border-radius: 7px; flex: none; }
+.trow2 > b { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 90px; flex: none; }
+.trow2 .ttls { margin: 0; flex-wrap: nowrap; overflow: hidden; }
+.trow2 .ttl { font-size: 10.5px; padding: 1px 7px; white-space: nowrap; }
+@media (max-width: 1100px) { .ttgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.teamwrap .grid.team2 { display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 10px; }
+.teamwrap .grid.team2 > .card { flex: 0 0 calc((100% - 50px) / 6); min-width: 0; }
+@media (max-width: 1300px) { .teamwrap .grid.team2 > .card { flex-basis: calc((100% - 20px) / 3); } }
+@media (max-width: 760px) { .teamwrap .grid.team2 > .card { flex-basis: 100%; } }
+.tinsight2 { background: linear-gradient(180deg, var(--glass2), var(--glass)); }

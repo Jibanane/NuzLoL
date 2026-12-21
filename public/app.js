@@ -303,9 +303,8 @@ const byStatus = (st) => Object.values(S.run.champions).filter((c) => (Array.isA
 function teamView() {
   const team = byStatus(['team', 'kidnapped']);
   const size = S.run.rules.team.size;
-  const slots = Array.from({ length: Math.max(0, size - byStatus('team').length) }, () => '<div class="slot"><span class="ball dim"></span></div>');
-  return `<div class="panel teampanel"><h2>Équipe <span class="count">${byStatus('team').length}/${size}</span> <span class="grow"></span><button class="small" data-action="recap" title="Télécharger une image de ta run">📸 Récap</button></h2>
-    <div class="teamwrap">${pickHero()}<div class="grid team2">${team.map((c) => card(c)).join('')}${slots.join('')}</div></div></div>
+  return `<div class="panel teampanel"><h2>Équipe <span class="count">${team.length}/${size}</span> <span class="grow"></span><button class="small" data-action="recap" title="Télécharger une image de ta run">📸 Récap</button></h2>
+    <div class="teamwrap">${pickHero()}<div class="grid team2 n${team.length}">${team.map((c) => card(c)).join('')}</div></div></div>
     ${teamInsights(team)}`;
 }
 // titres gagnés par un champion selon ce qu'il a accompli dans la run
@@ -337,23 +336,12 @@ function teamInsights(team) {
   const kills = team.reduce((a, c) => a + c.kills, 0); const lv = team.reduce((a, c) => a + c.level, 0);
   const score = (x) => (x.kills || 0) + 3 * (x.wins || 0);
   const carry = [...team].sort((a, b) => score(b) - score(a))[0];
-  const tags = team.flatMap((c) => champs[c.key]?.tags || []); const tc = {}; for (const t of tags) tc[t] = (tc[t] || 0) + 1;
-  const comp = Object.entries(tc).sort((a, b) => b[1] - a[1]);
-  const max = Math.max(1, ...team.map(score));
-  return `<div class="tinsight">
-    <div class="panel tstats"><h2>Bilan de l'équipe</h2>
-      <div class="tsg">
-        <div style="--c:#f5c542"><b>${lv}</b><span>niveaux cumulés</span></div>
-        <div style="--c:#60a5fa"><b>${(lv / team.length).toFixed(1)}</b><span>niveau moyen</span></div>
-        <div style="--c:#34d399"><b>${games ? Math.round((100 * wins) / games) : 0} %</b><span>de victoires</span></div>
-        <div style="--c:#ef4444"><b>${kills}</b><span>kills</span></div>
-      </div>
-      ${score(carry) > 0 ? `<div class="tcarry" data-action="detail" data-key="${esc(carry.key)}" style="--splash:url('${cardSplash(carry)}')"><small>Carry de l'équipe</small><b>${esc(carry.nickname || cname(carry.key))}</b><span>${carry.wins} victoires · ${carry.kills} kills</span></div>` : '<div class="muted small">Joue quelques parties pour révéler le carry de l\'équipe.</div>'}
-      ${comp.length ? `<div class="tcomp"><span class="muted small">Composition</span> ${comp.map(([t, n]) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(ROLE_FR[t] || t)} ×${n}</span>`).join(' ')}</div>` : ''}
-    </div>
-    <div class="panel ttitles"><h2>Titres</h2>
-      ${team.map((c) => `<div class="trow" data-action="detail" data-key="${esc(c.key)}"><img src="${img(c.key)}" alt=""><div class="grow"><b>${esc(c.nickname || cname(c.key))}</b><div class="ttls">${titleChips(c, all) || '<span class="muted small">Aucun titre pour l\'instant</span>'}</div></div><div class="tbar" title="Contribution : victoires et kills"><i style="width:${Math.round((100 * score(c)) / max)}%"></i></div></div>`).join('')}
-    </div></div>`;
+  const stat = (v, l, c) => `<span class="tsi" style="--c:${c}"><b>${v}</b>${l}</span>`;
+  return `<div class="panel tinsight2">
+    <div class="tsline">${stat(lv, 'niveaux', '#f5c542')}${stat((lv / team.length).toFixed(1), 'niv. moyen', '#60a5fa')}${stat(`${games ? Math.round((100 * wins) / games) : 0} %`, 'victoires', '#34d399')}${stat(kills, 'kills', '#ef4444')}
+      <span class="grow"></span>${score(carry) > 0 ? `<span class="tcarry2" data-action="detail" data-key="${esc(carry.key)}"><img src="${img(carry.key)}" alt=""><small>Carry</small><b>${esc(carry.nickname || cname(carry.key))}</b></span>` : ''}</div>
+    <div class="ttgrid">${team.map((c) => { const t = titleChips(c, all); return `<div class="trow2" data-action="detail" data-key="${esc(c.key)}"><img src="${img(c.key)}" alt=""><b>${esc(c.nickname || cname(c.key))}</b><div class="ttls">${t || '<span class="muted small">—</span>'}</div></div>`; }).join('')}</div>
+  </div>`;
 }
 let pixHero = null;
 function pickHero() {
