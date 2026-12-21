@@ -1405,7 +1405,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- interactions ----------
 const devVal = (id) => $(`#${id}`)?.value;
 // ---------- Liquid Glass : une bulle de verre glisse d'un élément à l'autre ----------
-const GLIDE = '.grid:not(.team2) .card, .itemcard, .trophy, .reward, .players .player, .lb-row, .adv-mini';
+const GLIDE = 'main .panel button:not(.close), main .adv-card button, header .hb'; // verre liquide : seulement sur les boutons (les onglets ont le leur)
 const glider = document.createElement('div');
 glider.className = 'glider'; glider.setAttribute('aria-hidden', 'true');
 document.body.append(glider);
