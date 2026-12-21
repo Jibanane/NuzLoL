@@ -75,10 +75,12 @@ function log(s, t, type, msg, data) {
 const ALIVE = new Set(['team', 'pc', 'pension', 'kidnapped']);
 export const isAlive = (c) => ALIVE.has(c.status);
 export const team = (s) => Object.values(s.champions).filter((c) => c.status === 'team');
+// places prises dans l'équipe : un champion kidnappé garde sa place (il revient après la prochaine victoire)
+const slotsUsed = (s) => Object.values(s.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped').length;
 const nameOf = (ctx, key) => ctx?.names?.[key] || key;
 
 function addChampion(s, key, { source, shiny = false, build = null, now, level = 1 }) {
-  const inTeam = team(s).length < s.rules.team.size;
+  const inTeam = slotsUsed(s) < s.rules.team.size;
   const c = {
     key, status: inTeam ? 'team' : 'pc', source, shiny, level, xp: 0, stage: 0,
     link: s.captureOrder++, caughtAt: now, caughtGame: s.counters.counted,
@@ -204,7 +206,7 @@ export function move(state, key, to, { now = Date.now(), ctx } = {}) {
   const r = s.rules;
   const pcMove = c.status === 'pc' || to === 'pc';
   if (pcMove && r.team.pcAccess === 'event' && !s.pcOpen) throw new RuleError('Le PC est fermé : attends l\'event « Centre Pokémon ».');
-  if (to === 'team' && team(s).length >= r.team.size) throw new RuleError(`Équipe pleine (${r.team.size}).`);
+  if (to === 'team' && slotsUsed(s) >= r.team.size) throw new RuleError(`Équipe pleine (${r.team.size}).`);
   if (to === 'pension') {
     if (!r.pension.enabled) throw new RuleError('Pension désactivée.');
     if (c.status !== 'team') throw new RuleError('Seuls les champions de l\'équipe peuvent aller à la pension.');
@@ -829,7 +831,7 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
     case 'arenaWin': if (!s.arena) throw new RuleError('Aucune arène en cours.'); s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier, arena: true }); log(s, now, 'badge', `Arène ${s.arena.tier} validée (console).`); s.arena = null; break;
     case 'rival': if (s.rival) s.rival.ladder = Math.max(0, s.rival.ladder + (Number(p.lp) || 100)); break;
     case 'kill': if (!isAlive(need())) throw new RuleError('Déjà mort.'); kill(s, c, now, ctx, effects, 'console dev'); checkOver(s, now, effects); break;
-    case 'revive': need().status = team(s).length < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
+    case 'revive': need().status = slotsUsed(s) < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
     case 'levelUp': for (let i = 0; i < (p.n || 1); i++) levelUp(s, need(), now, ctx, effects); break;
     case 'xp': gainXp(s, need(), Number(p.n) || 50, now, ctx, effects); break;
     case 'add': {
@@ -856,7 +858,7 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
       break;
     }
     case 'event': if (!EVENTS[p.type]) throw new RuleError('Event inconnu.'); triggerEvent(s, p.type, now, ctx, effects); break;
-    case 'clearEvent': if (s.event?.type === 'pc') s.pcOpen = false; if (s.event?.type === 'teamRocket' && s.champions[s.event.key]) s.champions[s.event.key].status = 'team'; s.event = null; break;
+    case 'clearEvent': if (s.event?.type === 'pc') s.pcOpen = false; if (s.event?.type === 'teamRocket' && s.champions[s.event.key]?.status === 'kidnapped') s.champions[s.event.key].status = team(s).length < s.rules.team.size ? 'team' : 'pc'; s.event = null; break;
     case 'give': if (!ITEMS[p.item]) throw new RuleError('Objet inconnu.'); s.bag[p.item] = (s.bag[p.item] || 0) + (Number(p.n) || 1); break;
     case 'pc': s.pcOpen = !s.pcOpen; break;
     case 'neglect': need().sinceLastPlayed = Number(p.n) || s.rules.neglect.warnAfter; c.mood = c.sinceLastPlayed >= s.rules.neglect.warnAfter ? 'angry' : 'ok'; break;
@@ -884,6 +886,9 @@ export function normalize(state) {
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
+  if (s.event?.type === 'teamRocket') { s.event.name = 'Team One'; if (typeof s.event.text === 'string') s.event.text = s.event.text.replace(/Team (Rocket|Jailbreak)/g, 'Team One'); }
+  { const size = s.rules?.team?.size || 6; const over = Object.values(s.champions || {}).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => (b.status === 'kidnapped') - (a.status === 'kidnapped') || a.link - b.link);
+    over.slice(size).forEach((c) => { if (c.status === 'team') c.status = 'pc'; }); } // jamais plus de 6 dans l'équipe
   for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.skins ||= []; c.skin ??= null; c.skinTickets ??= 0; c.ticketsEarned ??= 0; c.nickPending ??= false; c.legendary ??= LEGENDARIES.includes(c.key); }
   s.trainerClaimed ||= [];
   s.casuDone ||= [];

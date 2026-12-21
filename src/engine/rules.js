@@ -168,6 +168,7 @@ export function seasonAt(t) {
 
 // Récompenses de niveau : chaque niveau rapporte quelque chose.
 export const LEVEL_REWARDS = {
+  1: { note: 'Capturé : rejoint ta collection' }, // affiché seulement (rien à donner)
   2: { ribbon: 'Ruban Bronze', item: 'superBall' },
   3: { item: 'candy' },
   4: { ribbon: 'Ruban Argent', item: 'repel' },

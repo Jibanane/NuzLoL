@@ -631,6 +631,7 @@ function rewardTrack(c, nextLv) {
   return Object.entries(S.rewards).map(([lv, r]) => {
     const n = Number(lv); const got = c && c.level >= n; const next = n === nextLv;
     const rows = [
+      r.note ? `<div class="rw"><span class="rw-i">${ballSvg(0)}</span><span>${esc(r.note)}</span></div>` : '',
       r.title ? `<div class="rw rw-evo"><span class="rw-i">★</span><b>${esc(r.title)}</b></div>` : '',
       r.ribbon ? `<div class="rw" style="--rc:${RIB_COL[r.ribbon.replace('Ruban ', '')] || '#a855f7'}"><span class="rw-i rib">${ico('ribbon')}</span><span>${esc(r.ribbon)}</span></div>` : '',
       r.item ? `<div class="rw"><span class="rw-i">${itemIco(r.item, S.items[r.item].icon)}</span><span>${esc(S.items[r.item].name)}</span></div>` : '',

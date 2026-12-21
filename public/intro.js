@@ -167,6 +167,7 @@ export function runIntro(opts) {
       if (busy) return; busy = true;
       const k = choices[i]; const c = champs[k] || { name: k }; const sk = skins[k];
       const b = wrap.children[i];
+      const first = !opened.has(i); // la voiceline ne se joue qu'à la première ouverture de la ball
       if (!opened.has(i)) {
         b.classList.add('wobble'); sfx.shake?.(); await wait(1100);
         b.classList.remove('wobble');
@@ -180,7 +181,7 @@ export function runIntro(opts) {
       reveal.innerHTML = `<div class="in-card" style="--art:url('${loadArt(k, sk.num)}')"><div class="in-art"></div><button class="in-x" title="Fermer" aria-label="Fermer">✕</button>
         <div class="in-foot"><div class="in-info"><img src="${img(k)}" alt=""><div><b>${esc(c.name)}</b><span>${esc(c.title || '')}</span><em>Skin : ${esc(sk.name)}</em></div></div>
         <div class="in-acts"><button class="primary in-pick">Je te choisis !</button></div></div></div>`;
-      reveal.classList.add('on'); setTimeout(() => voiceline(c.id), 350);
+      reveal.classList.add('on'); if (first) setTimeout(() => voiceline(c.id), 350);
       const close = (e) => { e?.stopPropagation(); sfx.close(); reveal.classList.remove('on'); reveal.removeEventListener('click', outside); busy = false; };
       // clic à côté de la fiche = fermer
       const outside = (e) => { if (!e.target.closest('.in-card')) close(e); };
