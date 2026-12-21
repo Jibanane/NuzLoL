@@ -795,10 +795,31 @@ const ROLE_FR = { Fighter: 'Combattant', Tank: 'Tank', Mage: 'Mage', Assassin: '
 const ROLE_COL = { Fighter: '#c2410c', Tank: '#15803d', Mage: '#2563eb', Assassin: '#7c3aed', Marksman: '#b45309', Support: '#0e7490' };
 
 // ---------- console dev ----------
+// console dev : déplaçable (par la barre du haut), redimensionnable (coin en bas à droite) et réductible
+function devPlace(d) {
+  const st = JSON.parse(localStorage.getItem('nuzlol-devpos') || '{}');
+  if (st.x != null) { d.style.left = `${Math.min(innerWidth - 120, Math.max(0, st.x))}px`; d.style.top = `${Math.min(innerHeight - 40, Math.max(0, st.y))}px`; d.style.right = 'auto'; d.style.bottom = 'auto'; }
+  if (st.w) { d.style.width = `${st.w}px`; d.style.height = `${st.h}px`; }
+  d.classList.toggle('mini', !!st.mini);
+  if (st.y != null) d.style.maxHeight = `${innerHeight - Math.max(0, st.y) - 12}px`;
+  new ResizeObserver(() => { if (!d.classList.contains('mini') && d.offsetWidth) devSave(d); }).observe(d);
+}
+function devSave(d) {
+  const r = d.getBoundingClientRect(); const old = JSON.parse(localStorage.getItem('nuzlol-devpos') || '{}');
+  localStorage.setItem('nuzlol-devpos', JSON.stringify({ x: r.left, y: r.top, w: d.classList.contains('mini') ? old.w : r.width, h: d.classList.contains('mini') ? old.h : r.height, mini: d.classList.contains('mini') }));
+}
+document.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest?.('#devPanel .devhead'); if (!h || e.target.closest('button')) return;
+  const d = $('#devPanel'); const r = d.getBoundingClientRect(); const ox = e.clientX - r.left, oy = e.clientY - r.top;
+  d.style.right = 'auto'; d.style.bottom = 'auto'; if (!d.style.height) d.style.height = `${r.height}px`;
+  const mv = (ev) => { d.style.left = `${Math.min(innerWidth - 80, Math.max(0, ev.clientX - ox))}px`; d.style.top = `${Math.min(innerHeight - 36, Math.max(0, ev.clientY - oy))}px`; d.style.maxHeight = `${innerHeight - d.offsetTop - 12}px`; };
+  const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); d.classList.remove('dragging'); devSave(d); };
+  d.classList.add('dragging'); addEventListener('pointermove', mv); addEventListener('pointerup', up); e.preventDefault();
+});
 function renderDev() {
   let d = $('#devPanel');
   if (!devOpen) { d?.remove(); return; }
-  if (!d) { d = document.createElement('aside'); d.id = 'devPanel'; document.body.append(d); }
+  if (!d) { d = document.createElement('aside'); d.id = 'devPanel'; document.body.append(d); devPlace(d); }
   if (d.contains(document.activeElement) && document.activeElement.matches('select,input')) return;
   const run = S.run;
   const mine = run ? Object.values(run.champions).sort((a, b) => a.link - b.link) : [];
@@ -806,7 +827,7 @@ function renderDev() {
   const selAdd = d.querySelector('#devAdd')?.value;
   const kills = d.querySelector('#devKills')?.value ?? 4;
   const others = Object.values(champs).filter((c) => !run?.champions?.[c.key]).sort((a, b) => a.name.localeCompare(b.name));
-  d.innerHTML = `<div class="devhead"><b>🛠 Console dev</b><span class="muted small">F2</span><span class="grow"></span><button class="small" data-action="devToggle">✕</button></div>
+  d.innerHTML = `<div class="devhead"><b>🛠 Console dev</b><span class="muted small">F2</span><span class="grow"></span><button class="small" data-action="devMin" title="${d.classList.contains('mini') ? 'Agrandir' : 'Réduire'}">${d.classList.contains('mini') ? '▢' : '—'}</button><button class="small" data-action="devToggle">✕</button></div>
     ${!run || run.status === 'starter' ? '<p class="muted">Lance une run et choisis ton starter pour tout débloquer.</p>' : ''}
     <section><h4>Partie</h4><div class="row">
       <button data-action="devGame" data-win="1">🏆 Victoire</button><button data-action="devGame" data-win="0">💀 Défaite</button>
@@ -1438,6 +1459,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rivalClose') $('#rivalModal')?.remove();
     else if (a === 'rivalToggle') { const p = el.dataset.p; if (rivalSel.has(p)) rivalSel.delete(p); else if (rivalSel.size < 2) rivalSel.add(p); else { sfx.warn(); toast('Deux rivaux maximum', null, 'death'); } sfx.click(); const q = $('#rivalSearch')?.value; rivalPicker.draw(); if (q) { $('#rivalSearch').value = q; $('#rivalSearch').dispatchEvent(new Event('input')); } }
     else if (a === 'rivalSave') { const list = (rivalPicker.list || []).filter((f) => rivalSel.has(f.puuid)); await api('/api/run/rivals', { list }); $('#rivalModal')?.remove(); sfx.item(); toast(list.length ? `Rival${list.length > 1 ? 's' : ''} : ${list.map((f) => f.name.split('#')[0]).join(' et ')}` : 'Plus de rival ami', null, 'gold', 'Ils grimpent la montagne avec toi.'); }
+    else if (a === 'devMin') { const d = $('#devPanel'); d.classList.toggle('mini'); devSave(d); renderDev(); }
     else if (a === 'goTab') { tab = el.dataset.t; location.hash = tab; render(); }
     else if (a === 'displayMenu') displayPop().classList.toggle('hidden');
     else if (a === 'displayClose') $('#displayPop')?.classList.add('hidden');
