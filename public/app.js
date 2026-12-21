@@ -480,7 +480,7 @@ const ladderT = (l) => Math.max(0, Math.min(1.05, l / 3200));
 let voxel = null; let zoomMeNext = false;
 function mountainView() {
   const run = S.run;
-  const others = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p) => ({ name: p.name, rank: p.view.lastRank }));
+  const others = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p) => ({ id: p.id, name: p.name, rank: p.view.lastRank }));
   const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
   const l = ladder(run.lastRank);
   const here = l == null ? null : ALT(l);
@@ -565,16 +565,16 @@ function captureCard(run, l) {
 }
 function rivalsCard(run, mine, others) {
   const fr = run.friendRivals || [];
-  const row = (name, lad, rank, cls = '') => {
+  const row = (name, lad, rank, cls = '', id = '') => {
     const tier = rank ? rank.tier : lad != null ? TIERS[Math.min(7, Math.floor(lad / 400))] : null;
     const diff = mine == null || lad == null ? null : lad - mine;
-    return `<div class="rvrow ${cls}" style="--c:${tier ? TIER_COLORS[tier] : '#64748b'}"><i></i><div class="grow"><b>${esc(name)}</b><span>${tier ? `${esc(S.tiers[tier] || tier)}${rank?.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(rank.tier) ? ' ' + esc(rank.division) : ''}${rank ? ` · ${rank.leaguePoints} LP` : ''}` : 'Pas classé'}</span></div>
+    return `<div class="rvrow ${cls}" ${id && lad != null ? `data-action="voxFocus" data-id="${esc(id)}" title="Voir sur la montagne"` : ''} style="--c:${tier ? TIER_COLORS[tier] : '#64748b'}"><i></i><div class="grow"><b>${esc(name)}</b><span>${tier ? `${esc(S.tiers[tier] || tier)}${rank?.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(rank.tier) ? ' ' + esc(rank.division) : ''}${rank ? ` · ${rank.leaguePoints} LP` : ''}` : 'Pas classé'}</span></div>
       <em class="${diff == null ? '' : diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff == null ? '—' : diff > 0 ? `+${diff} LP` : diff < 0 ? `${diff} LP` : 'égalité'}</em></div>`;
   };
   return `<div class="adv-card rivals"><h4>${ico('swords')} Rivaux <span class="grow"></span><button class="small" data-action="rivalPick">${fr.length ? 'Changer' : 'Choisir'}</button></h4>
-    ${fr.map((f) => row(f.name, f.ladder, f.rank, 'friend')).join('')}
-    ${run.rival ? row(`${run.rival.name} (rival fantôme)`, run.rival.ladder, null, 'ghost') : ''}
-    ${others.map((p) => row(p.name, ladder(p.rank), p.rank, 'room')).join('')}
+    ${fr.map((f) => row(f.name, f.ladder, f.rank, 'friend', `friend:${f.puuid}`)).join('')}
+    ${run.rival ? row(`${run.rival.name} (rival fantôme)`, run.rival.ladder, null, 'ghost', 'ghost') : ''}
+    ${others.map((p) => row(p.name, ladder(p.rank), p.rank, 'room', `room:${p.id}`)).join('')}
     ${!fr.length ? '<div class="muted small">Choisis 1 ou 2 amis de ta liste LoL : leur rang est suivi sur la montagne.</div>' : `<label class="switch mini" title="Petite notification dans l'appli quand un ami monte ou descend"><input type="checkbox" id="friendNotif" ${localStorage.getItem('nuzlol-friendnotif') !== '0' ? 'checked' : ''}><span></span><b>Notifs de mes amis en direct</b></label>`}
     ${S.season && run.rules.seasons?.enabled ? `<div class="seasonbox"><b>${S.season.icon} ${esc(S.season.name)}</b><span>${esc(S.season.text)}</span></div>` : ''}</div>`;
 }
@@ -624,19 +624,25 @@ function favArt(run) {
   const c = run.favorite && run.champions[run.favorite]; if (!c || ['traded', 'gone'].includes(c.status)) return null;
   return { src: loadArt(c), icon: img(c.key), shiny: c.shiny };
 }
+// perso choisi par un joueur du salon (son champion favori), sinon Clawd
+function roomFav(v) {
+  const c = v.favorite && (v.champions || []).find((x) => x.key === v.favorite);
+  return c && !['traded', 'gone'].includes(c.status) ? { icon: img(c.key), shiny: c.shiny } : null;
+}
 async function mountVoxel() {
   const slot = $('#voxSlot'); if (!slot) return;
   voxel ||= import('/voxel.js').then((m) => m.createVoxelMountain());
   const vx = await voxel; if (!$('#voxSlot')) return;
   if (vx.canvas.parentNode !== $('#voxSlot')) $('#voxSlot').append(vx.canvas);
+  vx.onPick ||= () => sfx.open();
   const run = S.run; const colors = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'];
   const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
   const l = ladder(run.lastRank);
   const rk = (x) => (x ? `${S.tiers[x.tier] || x.tier}${x.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(x.tier) ? ' ' + x.division : ''} · ${x.leaguePoints} LP` : 'Pas classé');
   const markers = [{ t: ladderT(l ?? 0), color: colors[0], me: true, label: `${run.trainer} · ${rk(run.lastRank)}` },
-    ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p, i) => ({ t: ladderT(ladder(p.view.lastRank) ?? 0), color: colors[(i + 1) % 6], label: p.name })),
-    ...(run.friendRivals || []).filter((f) => f.ladder != null).map((f, i) => ({ t: ladderT(f.ladder), color: ['#f472b6', '#22d3ee'][i], label: `${f.name.split('#')[0]} · ${rk(f.rank)}` })),
-    ...(run.rival ? [{ t: ladderT(run.rival.ladder), color: '#cbd5e1', label: run.event?.type === 'rival' ? `${run.rival.name} te défie : XP ×2` : run.rival.name }] : [])];
+    ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p, i) => ({ id: `room:${p.id}`, avatar: true, fav: roomFav(p.view), t: ladderT(ladder(p.view.lastRank) ?? 0), color: colors[(i + 1) % 6], label: p.name })),
+    ...(run.friendRivals || []).filter((f) => f.ladder != null).map((f, i) => ({ id: `friend:${f.puuid}`, avatar: true, fav: f.icon ? { icon: `${DD}/${version}/img/profileicon/${f.icon}.png` } : null, t: ladderT(f.ladder), color: ['#f472b6', '#22d3ee'][i], label: `${f.name.split('#')[0]} · ${rk(f.rank)}` })),
+    ...(run.rival ? [{ id: 'ghost', t: ladderT(run.rival.ladder), color: '#cbd5e1', label: run.event?.type === 'rival' ? `${run.rival.name} te défie : XP ×2` : run.rival.name }] : [])];
   const nextT = Math.max(best, l == null ? -1 : Math.min(7, Math.floor(l / 400))) + 1;
   const divisions = [];
   for (let t = 0; t < 7; t++) ['IV', 'III', 'II', 'I'].forEach((d, k) => { if (k) divisions.push({ t: ladderT(t * 400 + k * 100), label: `${S.tiers[TIERS[t]]} ${d}`, color: TIER_COLORS[TIERS[t]], reached: l != null && l >= t * 400 + k * 100 }); });
@@ -1533,6 +1539,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rivalToggle') { const p = el.dataset.p; if (rivalSel.has(p)) rivalSel.delete(p); else if (rivalSel.size < 2) rivalSel.add(p); else { sfx.warn(); toast('Deux rivaux maximum', null, 'death'); } sfx.click(); const q = $('#rivalSearch')?.value; rivalPicker.draw(); if (q) { $('#rivalSearch').value = q; $('#rivalSearch').dispatchEvent(new Event('input')); } }
     else if (a === 'rivalSave') { const list = (rivalPicker.list || []).filter((f) => rivalSel.has(f.puuid)); await api('/api/run/rivals', { list }); $('#rivalModal')?.remove(); sfx.item(); toast(list.length ? `Rival${list.length > 1 ? 's' : ''} : ${list.map((f) => f.name.split('#')[0]).join(' et ')}` : 'Plus de rival ami', null, 'gold', 'Ils grimpent la montagne avec toi.'); }
     else if (a === 'devMin') { const d = $('#devPanel'); d.classList.toggle('mini'); devSave(d); renderDev(); }
+    else if (a === 'voxFocus') { const vx = await voxel; vx?.focus(el.dataset.id); sfx.open(); $('#voxSlot')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (a === 'rankZoom') { zoomMeNext = true; tab = 'mountain'; location.hash = tab; render(); sfx.open(); }
     else if (a === 'favorite') { const was = S.run.favorite === key; await api('/api/run/favorite', { key }); if (was) sfx.unstar(); else sfx.shling(); toast(was ? 'Ce n\'est plus ton favori' : `${cname(key)} devient ton champion favori`, key, 'gold', 'Photo de profil et perso sur la montagne.'); }
     else if (a === 'goTab') { tab = el.dataset.t; location.hash = tab; render(); }

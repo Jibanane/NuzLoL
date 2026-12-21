@@ -77,11 +77,10 @@ const grass = [];
 for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (H[i][j] > 0 && H[i][j] < 9 && !onPath.has(i * N + j) && C[i][j] > 0.62) grass.push([i, j]);
 
 // mascotte de Claude Code (avatar par défaut) : petit bloc orange en pixel art, deux yeux, des bras et quatre pattes qui trottinent
-const CLAWD = [
-  ['..oooooooo..', '..oooooooo..', '..okooooko..', '..okooooko..', 'oooooooooooo', 'oooooooooooo', '..oooooooo..', '..oooooooo..', '..o.o..o.o..', '..o.o..o.o..'],
-  ['..oooooooo..', '..oooooooo..', '..okooooko..', '..okooooko..', 'oooooooooooo', 'oooooooooooo', '..oooooooo..', '..oooooooo..', '...o.oo.o...', '...o.oo.o...'],
-];
-const CLAWD_BLINK = (rows) => rows.map((r, i) => (i === 2 ? r.replace(/k/g, 'o') : r));
+// Clawd, la mascotte de Claude Code : bloc orange, deux yeux, deux bras, quatre pattes (marche en alternant les pattes)
+const CLAWD_BODY = ['..oooooooo..', '..okooooko..', 'oooooooooooo', 'oooooooooooo', '..oooooooo..', '..oooooooo..', '..o.o..o.o..'];
+const CLAWD = [[...CLAWD_BODY, '..o....o....'], [...CLAWD_BODY, '....o....o..']];
+const CLAWD_BLINK = (rows) => rows.map((r, i) => (i === 1 ? r.replace(/k/g, 'o') : r));
 const CLAUDE_PAL = { o: '#d97757', k: '#1f1e1d' };
 function colorFor(h, v, isPath) {
   if (isPath) return shade([176, 138, 90], v);
@@ -113,12 +112,29 @@ export function createVoxelMountain() {
   const clouds = Array.from({ length: 7 }, (_, i) => ({ a: i * 0.9 + Math.random() * 0.5, r: 17 + Math.random() * 9, h: MAXH * (0.55 + Math.random() * 0.6), w: 22 + Math.random() * 26 }));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let flashT = 0;
+  let focusId = null; let hits = []; let down = null;
+  let aim = null;
+  // zoome sur un joueur et tourne la montagne pour qu'il soit face à toi
+  const focusOn = (id) => {
+    focusId = id; zTarget = Math.max(zTarget, 2.8);
+    const m = state.markers.find((x) => x.id === id); if (!m) return;
+    const [i, j] = pathAt(Math.min(1, m.t)); const wx = i - cx, wy = j - cx;
+    aim = Math.atan2(wx - wy, wx + wy);
+  };
 
-  canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, a: angle }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerdown', (e) => { aim = null; down = { x: e.clientX, y: e.clientY }; drag = { x: e.clientX, a: angle }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => { if (drag) angle = drag.a + (e.clientX - drag.x) * 0.01; });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, () => { drag = null; });
   canvas.addEventListener('wheel', (e) => { if ((e.deltaY > 0 && zTarget <= ZMIN) || (e.deltaY < 0 && zTarget >= ZMAX)) return; e.preventDefault(); zTarget = Math.max(ZMIN, Math.min(ZMAX, zTarget * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
-  canvas.addEventListener('dblclick', () => { zTarget = zTarget > 1.5 ? 1 : 2.6; });
+  canvas.addEventListener('dblclick', () => { if (focusId) { focusId = null; zTarget = 2.6; return; } zTarget = zTarget > 1.5 ? 1 : 2.6; });
+  // clic sur la bulle (ou le perso) d'un joueur : la caméra zoome et le suit
+  canvas.addEventListener('pointerup', (e) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+    const r = over.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top;
+    const h = hits.find((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
+    if (h) { focusOn(h.id); api.onPick?.(h.id); }
+  });
+  canvas.addEventListener('pointermove', (e) => { if (drag) return; const r = over.getBoundingClientRect(); const x = e.clientX - r.left, y = e.clientY - r.top; canvas.style.cursor = hits.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) ? 'pointer' : ''; });
 
 
   // projection : monde -> écran interne (avec zoom centré sur le point suivi)
@@ -232,26 +248,29 @@ export function createVoxelMountain() {
     sprite(X, Y + bob, k, p.sp, p.pal); g.globalAlpha = 1;
   }
   // ton avatar : le portrait en jeu du champion favori, pixelisé, sur un petit corps qui marche ; sinon un petit Claude
-  let favImg = null; let favSrc = null;
+  const imgs = new Map();
+  const getImg = (src) => { let im = imgs.get(src); if (!im) { im = new Image(); im.src = src; imgs.set(src, im); } return im; };
+  // perso sur la montagne : le champion choisi (portrait carré sur un petit corps), sinon Clawd
   function drawAvatar(m, t) {
-    const bob = reduce.matches ? 0 : Math.round(Math.abs(Math.sin(t / 220)) * -zoom);
+    const ph = m.me ? 0 : m.t * 40;
+    const bob = reduce.matches ? 0 : Math.round(Math.abs(Math.sin(t / 220 + ph)) * -zoom);
     const [X, Y0] = at(m.t); const Y = Y0 + bob; const k = Math.max(1, zoom * 1.05);
     g.fillStyle = 'rgba(0,0,0,.35)'; R(X - 4 * k, Y - 0.5 * k, 8 * k, 1.5 * k);
-    const f = state.fav;
+    const f = m.me ? state.fav : m.fav;
     if (!f) {
-      const step = reduce.matches ? 0 : Math.floor(t / 260) % 2; const kk = Math.max(1, zoom * 0.8);
-      const blink = !reduce.matches && (t % 3200) < 140;
+      const step = reduce.matches ? 0 : Math.floor(t / 260 + ph) % 2; const kk = Math.max(1, zoom * 0.8);
+      const blink = !reduce.matches && ((t + ph * 500) % 3200) < 140;
       sprite(X, Y - (step ? 1 : 0), kk, blink ? CLAWD_BLINK(CLAWD[step]) : CLAWD[step], CLAUDE_PAL);
       return true;
     }
-    if (favSrc !== f.icon) { favSrc = f.icon; favImg = new Image(); favImg.src = f.icon; }
-    const step = reduce.matches ? 0 : Math.floor(t / 200) % 2;
+    const im = getImg(f.icon);
+    const step = reduce.matches ? 0 : Math.floor(t / 200 + ph) % 2;
     R(X - 2 * k, Y - (2 + step) * k, k, (2 + step) * k, '#1e293b'); R(X + k, Y - (3 - step) * k, k, (3 - step) * k, '#1e293b');
     R(X - 3 * k, Y - 7 * k, 6 * k, 4 * k, m.color); R(X - 3 * k, Y - 4 * k, 6 * k, k, '#0b1020');
     const hs = 9 * k; const hx = X - hs / 2, hy = Y - 7 * k - hs;
-    if (favImg?.complete && favImg.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(favImg, hx, hy, hs, hs); }
+    if (im.complete && im.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(im, hx, hy, hs, hs); }
     else R(hx, hy, hs, hs, '#334155');
-    g.strokeStyle = f.shiny ? '#f5c542' : '#0b1020'; g.lineWidth = 1; g.strokeRect(Math.round(hx) + 0.5, Math.round(hy) + 0.5, Math.round(hs) - 1, Math.round(hs) - 1);
+    g.strokeStyle = f.shiny ? '#f5c542' : m.me ? '#0b1020' : m.color; g.lineWidth = 1; g.strokeRect(Math.round(hx) + 0.5, Math.round(hy) + 0.5, Math.round(hs) - 1, Math.round(hs) - 1);
     return true;
   }
   function drawDivision(d) {
@@ -269,7 +288,7 @@ export function createVoxelMountain() {
     }
   }
   function drawMarker(m, t) {
-    if (m.me && drawAvatar(m, t)) return;
+    if ((m.me || m.avatar) && drawAvatar(m, t)) return;
     const bob = reduce.matches ? 0 : Math.round(Math.sin(t / 300 + (m.me ? 0 : 2)) * zoom);
     const [X0, Y0] = at(m.t); const X = Math.round(X0), Y = Math.round(Y0) + bob; const k = Math.max(1, Math.round(zoom * (m.me ? 1.1 : 0.9)));
     R(X - k, Y - k, 3 * k, k, '#4a2e16');
@@ -339,9 +358,10 @@ export function createVoxelMountain() {
     cs = Math.cos(angle); sn = Math.sin(angle);
     // point suivi : centre de la montagne, puis ton drapeau quand on zoome
     const me = state.markers.find((m) => m.me);
+    const foc = (focusId && state.markers.find((m) => m.id === focusId)) || me;
     const k = Math.min(1, (zoom - 1) / 0.9);
     let target = [0, 0, FH];
-    if (me) { const [i, j] = pathAt(Math.min(1, me.t)); target = [i - cx, j - cx, H[i][j] + 4]; }
+    if (foc) { const [i, j] = pathAt(Math.min(1, foc.t)); target = [i - cx, j - cx, H[i][j] + 4]; }
     const fw = [target[0] * k, target[1] * k, FH + (target[2] - FH) * k];
     focus = focus.map((v, n) => v + (fw[n] - v) * 0.25);
     pf = raw(focus[0], focus[1], focus[2]);
@@ -382,11 +402,13 @@ export function createVoxelMountain() {
     o.setTransform(dpr, 0, 0, dpr, 0, 0); o.clearRect(0, 0, w, h);
     // le canvas pixel est affiché en « contain » : même échelle et même décalage pour les étiquettes
     const s = Math.min(w / LW, h / LH); const ox = (w - LW * s) / 2, oy = (h - LH * s) / 2;
+    hits = [];
     const chip = (x, y, text, color, opt = {}) => {
       o.font = `${opt.bold ? 800 : 600} ${opt.size || 12}px Inter, system-ui, sans-serif`;
       const tw = o.measureText(text).width; const pw = tw + 14, ph = (opt.size || 12) + 9;
       const X = Math.round(ox + x * s - pw / 2), Y = Math.round(oy + y * s - ph);
       if (X > w || X + pw < 0 || Y > h || Y + ph < 0) return;
+      if (opt.id) hits.push({ x: X, y: Y, w: pw, h: ph, id: opt.id }, { x: ox + x * s - 3 - 12 * s * zoom / 2, y: Y + ph, w: 12 * s * zoom, h: 20 * s * zoom, id: opt.id });
       o.globalAlpha = (opt.dim ? 0.55 : 1) * (opt.fade ?? 1);
       o.fillStyle = 'rgba(8,12,26,.82)'; o.strokeStyle = color; o.lineWidth = opt.bold ? 2 : 1.2;
       o.beginPath(); o.roundRect(X, Y, pw, ph, ph / 2); o.fill(); o.stroke();
@@ -395,7 +417,7 @@ export function createVoxelMountain() {
     };
     const k = Math.max(1, zoom * 1.15);
     for (const c of state.camps) { const [X, Y, dz] = at(c.t); if (dz < -1) continue; chip(X + 4 * k, Y - 17 * k, c.label, c.color, { dim: !c.reached && !c.next, bold: c.next, size: zoom > 1.6 ? 13 : 11, fade: Math.min(1, (dz + 1) / 4) }); }
-    for (const m of state.markers) { if (!m.label) continue; const [X, Y, dz] = at(m.t); if (!m.me && dz < -2) continue; chip(X + 3, Y - (m.me ? 21 : 20) * Math.max(1, zoom * (m.me ? 1.1 : 0.9)), m.label, m.color, { bold: m.me, size: m.me ? 13 : 11 }); }
+    for (const m of state.markers) { if (!m.label) continue; const [X, Y, dz] = at(m.t); if (!m.me && m.id !== focusId && dz < -2) continue; const av = m.me || m.avatar; chip(X + 3, Y - (av ? 21 : 20) * Math.max(1, zoom * (av ? 1.1 : 0.9)), m.label, m.color, { bold: m.me || (focusId && m.id === focusId), size: m.me || m.id === focusId ? 13 : 11, id: m.id }); }
     for (const l of extra) chip(l.x, l.y, l.text, l.color, { bold: true, size: 12 });
   }
 
@@ -403,13 +425,16 @@ export function createVoxelMountain() {
     raf = requestAnimationFrame(loop);
     if (!wrap.isConnected) return;
     if (t - last < 40) return; last = t; fit();
-    if (!drag && !reduce.matches) angle += vel * 2.4 * (zoom > 1.3 ? 0.35 : 1);
+    if (aim != null && !drag) { let d = aim - angle; d = Math.atan2(Math.sin(d), Math.cos(d)); angle += d * 0.12; if (Math.abs(d) < 0.01) aim = null; }
+    else if (!drag && !reduce.matches) angle += vel * 2.4 * (zoom > 1.3 ? 0.35 : 1);
     draw(t);
   }
   raf = requestAnimationFrame(loop);
-  return {
+  const api = {
     canvas: wrap,
-    zoomMe() { zTarget = 2.8; },
+    zoomMe() { focusId = null; zTarget = 2.8; },
+    focus(id) { focusOn(id); },
     update(s) { state = { camps: [], markers: [], divisions: [], event: null, ...s }; if (reduce.matches) draw(performance.now()); },
   };
+  return api;
 }
