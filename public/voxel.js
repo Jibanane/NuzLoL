@@ -105,6 +105,8 @@ export function createVoxelMountain() {
   wrap.append(canvas, over, hint);
   const g = canvas.getContext('2d'); const o = over.getContext('2d');
   let angle = 0.6, vel = 0.0016, drag = null, raf = 0, last = 0;
+  // fs : durée de l'image en « pas » de 40 ms, pour une animation fluide à n'importe quelle fréquence d'écran
+  let fs = 1; const ease = (k) => 1 - Math.pow(1 - k, fs);
   const FH = 3; // hauteur du point visé en vue globale (centre la montagne)
   let zoom = 1, zTarget = 1, focus = [0, 0, FH];
   let state = { camps: [], markers: [], divisions: [], event: null };
@@ -354,7 +356,7 @@ export function createVoxelMountain() {
 
   function draw(t) {
     g.clearRect(0, 0, LW, LH);
-    zoom += (zTarget - zoom) * 0.18; if (Math.abs(zTarget - zoom) < 0.002) zoom = zTarget;
+    zoom += (zTarget - zoom) * ease(0.18); if (Math.abs(zTarget - zoom) < 0.002) zoom = zTarget;
     cs = Math.cos(angle); sn = Math.sin(angle);
     // point suivi : centre de la montagne, puis ton drapeau quand on zoome
     const me = state.markers.find((m) => m.me);
@@ -363,14 +365,14 @@ export function createVoxelMountain() {
     let target = [0, 0, FH];
     if (foc) { const [i, j] = pathAt(Math.min(1, foc.t)); target = [i - cx, j - cx, H[i][j] + 4]; }
     const fw = [target[0] * k, target[1] * k, FH + (target[2] - FH) * k];
-    focus = focus.map((v, n) => v + (fw[n] - v) * 0.25);
+    focus = focus.map((v, n) => v + (fw[n] - v) * ease(0.25));
     pf = raw(focus[0], focus[1], focus[2]);
 
     const ev = state.event?.type;
     const labels = [];
     meIdx = me ? Math.round(Math.min(1, me.t) * (path.length - 1)) : -1;
     // nuages accrochés au monde : ils tournent avec la montagne et grossissent au zoom
-    const cl = clouds.map((c) => { if (!reduce.matches) c.a += 0.0012; const p = project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h); return { c, p }; });
+    const cl = clouds.map((c) => { if (!reduce.matches) c.a += 0.0012 * fs; const p = project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h); return { c, p }; });
     const cloud = ({ c, p }, alpha) => { const w = c.w * zoom * 0.8, X = p[0] - w / 2, Y = p[1]; g.fillStyle = `rgba(226,232,255,${alpha})`; R(X, Y, w, 3 * zoom); R(X + w * 0.15, Y - 2 * zoom, w * 0.6, 2 * zoom); R(X + w * 0.3, Y - 4 * zoom, w * 0.3, 2 * zoom); };
     for (const x of cl) if (x.p[2] < 0) cloud(x, 0.16);
     // tout ce qui est posé sur la montagne est dessiné avec sa case : le relief peut le cacher
@@ -389,7 +391,7 @@ export function createVoxelMountain() {
     if (ev === 'teamRocket') labels.push(balloon(t, `Team Rocket${state.event.name ? ` : ${state.event.name} enlevé` : ''}`));
     for (const x of cl) if (x.p[2] >= 0) cloud(x, 0.12);
     g.fillStyle = 'rgba(255,255,255,.8)';
-    for (const f of snow) { f.y += f.s; f.x += Math.sin((t / 900) + f.y * 0.05) * 0.15; if (f.y > LH) { f.y = -2; f.x = Math.random() * LW; } if (f.x > LW) f.x -= LW; g.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); }
+    for (const f of snow) { f.y += f.s * fs; f.x += Math.sin((t / 900) + f.y * 0.05) * 0.15 * fs; if (f.y > LH) { f.y = -2; f.x = Math.random() * LW; } if (f.x > LW) f.x -= LW; g.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); }
     if (ev === 'flash') lightning(t);
     drawLabels(labels.filter(Boolean), me);
   }
@@ -424,9 +426,9 @@ export function createVoxelMountain() {
   function loop(t) {
     raf = requestAnimationFrame(loop);
     if (!wrap.isConnected) return;
-    if (t - last < 40) return; last = t; fit();
-    if (aim != null && !drag) { let d = aim - angle; d = Math.atan2(Math.sin(d), Math.cos(d)); angle += d * 0.12; if (Math.abs(d) < 0.01) aim = null; }
-    else if (!drag && !reduce.matches) angle += vel * 2.4 * (zoom > 1.3 ? 0.35 : 1);
+    fs = last ? Math.min(3, (t - last) / 40) : 1; last = t; fit();
+    if (aim != null && !drag) { let d = aim - angle; d = Math.atan2(Math.sin(d), Math.cos(d)); angle += d * ease(0.12); if (Math.abs(d) < 0.01) aim = null; }
+    else if (!drag && !reduce.matches) angle += vel * 2.4 * fs * (zoom > 1.3 ? 0.35 : 1);
     draw(t);
   }
   raf = requestAnimationFrame(loop);

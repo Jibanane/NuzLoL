@@ -204,7 +204,7 @@ export function mergeRules(base, patch) {
 export const EVENTS = {
   teamRocket: {
     name: 'Team Rocket',
-    text: (c) => `La Team Rocket a kidnappé ${c} ! Gagne la prochaine partie pour le récupérer, sinon il est perdu.`,
+    text: (c) => `La Team Rocket a kidnappé ${c} ! Il est indisponible jusqu'à ta prochaine victoire.`,
   },
   pc: { name: 'Centre Pokémon', text: () => 'Accès au PC : réorganise ton équipe avant la prochaine partie.' },
   role: { name: 'Rôle imposé', text: (r) => `La prochaine partie se joue au poste ${r}.` },

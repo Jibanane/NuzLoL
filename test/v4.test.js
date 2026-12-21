@@ -135,3 +135,28 @@ test('v4.4 : rivaux amis (2 max) et dépassement', () => {
   s = E.setFriendRivals(r.state, [{ puuid: 'a', name: 'A' }]).state;
   assert.equal(s.friendRivals.length, 1); assert.ok(s.friendRivals[0].rank, 'garde le rang connu');
 });
+
+test('v4.8 : la Team Rocket rend le champion indisponible jusqu\'à la prochaine victoire', () => {
+  let s = started();
+  s = E.dev(s, 'add', { key: 'Garen' }, { ctx }).state;
+  s = E.dev(s, 'add', { key: 'Lux' }, { ctx }).state;
+  s = E.dev(s, 'event', { type: 'teamRocket' }, { ctx }).state;
+  const kid = Object.values(s.champions).find((c) => c.status === 'kidnapped');
+  assert.ok(kid, 'un champion est kidnappé');
+  const playable = (st) => Object.values(st.champions).find((c) => c.status === 'team').key;
+  s = E.processGame(s, { ...game(s), champion: playable(s), win: false }, { ctx }).state;
+  assert.equal(s.champions[kid.key].status, 'kidnapped', 'toujours prisonnier après une défaite');
+  const r = E.processGame(s, { ...game(s), champion: playable(s), win: true }, { ctx });
+  assert.notEqual(r.state.champions[kid.key].status, 'kidnapped', 'libéré à la victoire');
+  assert.ok(r.state.champions[kid.key].rescued);
+});
+
+test('v4.8 : le starter du Professeur Claude arrive avec son skin', () => {
+  const s = E.newRun({ trainer: 'T', champions, seed: 5, rules: base });
+  const k = s.pending.starter.choices[1];
+  const r = E.chooseStarter(s, k, { ctx, skin: 7 });
+  assert.equal(r.state.champions[k].skin, 7);
+  assert.deepEqual(r.state.champions[k].skins, [7]);
+  const r2 = E.chooseStarter(s, k, { ctx, skin: -3 });
+  assert.equal(r2.state.champions[k].skin ?? null, null);
+});

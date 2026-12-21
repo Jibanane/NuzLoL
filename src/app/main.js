@@ -337,7 +337,7 @@ async function route(req, res, url) {
       if (store.room) room.event({ type: 'run', msg: 'lance une nouvelle run' });
       return json(res, 200, { ok: true });
     }
-    case '/api/run/starter': await apply((s) => E.chooseStarter(s, b.key, { ctx: c })); break;
+    case '/api/run/starter': await apply((s) => E.chooseStarter(s, b.key, { ctx: c, skin: Number.isInteger(b.skin) ? b.skin : null })); break;
     case '/api/run/reroll': await apply((s) => E.rerollStarters(s, { champions: catalog.champions, excluded: c.excluded })); break;
     case '/api/run/wheel': clearTimeout(spinTimer); spinTimer = null; await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
     case '/api/run/item': await apply((s) => E.useItem(s, b.item, { key: b.key, skins: b.skins, ctx: c })); break;

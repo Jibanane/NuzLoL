@@ -168,12 +168,14 @@ export function effectiveKills(myTags, kills, ctx) {
 }
 
 // ---------- actions ----------
-export function chooseStarter(state, key, { now = Date.now(), ctx } = {}) {
+export function chooseStarter(state, key, { now = Date.now(), ctx, skin = null } = {}) {
   const s = clone(state);
   if (s.status !== 'starter' || !s.pending.starter) throw new RuleError('Pas de starter à choisir.');
   if (!s.pending.starter.choices.includes(key)) throw new RuleError('Ce champion ne fait pas partie des choix.');
   const effects = [];
   addChampion(s, key, { source: 'starter', shiny: rand(s) < s.rules.shiny.chance, now });
+  // le starter du Professeur Claude arrive avec un skin
+  if (Number.isInteger(skin) && skin > 0 && skin < 500) { const c = s.champions[key]; c.skins = [...new Set([...(c.skins || []), skin])]; c.skin = skin; }
   s.pending.starter = null;
   s.status = 'active';
   log(s, now, 'capture', `${nameOf(ctx, key)} est ton starter !${s.champions[key].shiny ? ' ✨ Shiny !' : ''}`, { key });
@@ -441,13 +443,15 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   }
 
   // --- event en cours ---
-  if (ev?.type === 'teamRocket') {
-    const k = s.champions[ev.key];
-    if (k && k.status === 'kidnapped') {
-      if (winCounts) { k.status = team(s).length < r.team.size ? 'team' : 'pc'; s.counters.rescued = (s.counters.rescued || 0) + 1; log(s, now, 'event', `${nameOf(ctx, ev.key)} est libéré de la Team Rocket !`); }
-      else { k.status = 'gone'; log(s, now, 'event', `${nameOf(ctx, ev.key)} est perdu pour toujours, emporté par la Team Rocket.`); effects.push({ type: 'gone', key: ev.key }); }
+  // Team Rocket : le champion kidnappé est indisponible jusqu'à la prochaine victoire, puis il revient
+  if (winCounts) {
+    for (const k of Object.values(s.champions)) {
+      if (k.status !== 'kidnapped') continue;
+      k.status = team(s).length < r.team.size ? 'team' : 'pc'; k.rescued = true; s.counters.rescued = (s.counters.rescued || 0) + 1;
+      log(s, now, 'event', `${nameOf(ctx, k.key)} est libéré de la Team Rocket !`);
+      effects.push({ type: 'rescued', key: k.key });
     }
-  }
+  } else if (ev?.type === 'teamRocket' && s.champions[ev.key]?.status === 'kidnapped') log(s, now, 'event', `${nameOf(ctx, ev.key)} reste prisonnier de la Team Rocket : gagne une partie pour le libérer.`);
 
   // --- négligence et obéissance ---
   if (r.neglect.enabled) {
