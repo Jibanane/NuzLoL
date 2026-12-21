@@ -123,6 +123,8 @@ export const sfx = {
     pad([60, 64, 67], 0.36, { dur: 0.9, vol: 0.035, cutoff: 1400, attack: 0.08 });
     bell(84, 0.42, { dur: 0.7, vol: 0.035, ratio: 2, index: 0.6 });
   }),
+  // retrait du favori : l'étoile s'éteint (notes qui redescendent, souffle qui se referme)
+  unstar: play(() => { whoosh(0, { dur: 0.25, from: 9000, to: 1500, vol: 0.025, q: 3 }); [100, 96, 91].forEach((n, i) => bell(n, i * 0.06, { dur: 0.35, vol: 0.03, ratio: 3.1, index: 0.7, pan: (1 - i) * 0.3 })); pluck(67, 0.2, { dur: 0.18, vol: 0.04, bright: 1200 }); }),
   // survol des boutons et onglets : petit « tic » feutré et aigu
   hover: play(() => { pluck(91, 0, { dur: 0.05, vol: 0.022, bright: 6000 }); bell(103, 0.005, { dur: 0.12, vol: 0.012, ratio: 3, index: 0.5 }); }),
   // ouverture du mode Casu
