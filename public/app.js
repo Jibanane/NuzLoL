@@ -1552,8 +1552,8 @@ function ribbonTip(key) {
   return { ribbons: true, html: `<div class="tiph"><b>Rubans de ${esc(c.nickname || cname(c.key))}</b><span class="tag">${got.size}/${all.length}</span></div>${rows}<div class="rfoot">Un ruban se gagne en montant de niveau.</div>` };
 }
 
-// logo de la Team One (clin d'œil à T1, dessin original) : un « 1 » blanc tranchant sur un écusson rouge et noir
-const JB_LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 3 L58 14 L54 44 L32 61 L10 44 L6 14 Z" fill="#111318" stroke="#e11d48" stroke-width="3.5" stroke-linejoin="round"/><path d="M32 9 L52 17.5 L49 41 L32 54.5 L15 41 L12 17.5 Z" fill="#e11d48"/><path d="M12 17.5 L52 17.5 L50.5 27 L13.3 27 Z" fill="#9f1239" opacity=".55"/><path d="M27 19 L37 15 L37 47 L42 47 L42 51 L24 51 L24 47 L29 47 L29 24 L24 26 Z" fill="#fff" stroke="#111318" stroke-width="2" stroke-linejoin="round"/><path d="M40 14 L49 10" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>';
+// logo de la Team One : parodie maison du logo de T1 (lettres « T1 » penchées et taillées en biseau), redessinée à la main
+const JB_LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(4 0)" stroke="#0b0b10" stroke-width="2.4" stroke-linejoin="miter"><path d="M7 15 L35 15 L32.5 24 L24.5 24 L19.5 49 L10.5 49 L15.5 24 L4.5 24 Z" fill="#e2012d"/><path d="M40 15 L53 15 L46 49 L37 49 L41.8 26 L35.5 28.5 L37.2 20.5 Z" fill="#e2012d"/><path d="M9 17.5 L31.5 17.5 L31 19.3 L8.6 19.3 Z M41.4 17.5 L50.4 17.5 L50 19.3 L41 19.3 Z" fill="#ff6b81" stroke="none"/></g></svg>';
 // ---------- bulle d'info des objets (après 1 s de survol) ----------
 let tipTimer = null; let tipEl = null;
 document.addEventListener('pointerover', (e) => {
