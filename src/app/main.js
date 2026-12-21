@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import * as E from '../engine/engine.js';
-import { DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS, PRESETS, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from '../engine/rules.js';
+import { fromLadder, DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS, PRESETS, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from '../engine/rules.js';
 import { checkAchievements, ACH, publicAchievements } from '../engine/achievements.js';
 import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './updater.js';
 import { loadData } from '../data/champions.js';
@@ -249,8 +249,21 @@ async function processGame(game) {
   }
 }
 
+// ---------- rivaux amis ----------
+let watcher = null;
+const DEMO_FRIENDS = ['Splintou#EUW', 'Kaïros#0001', 'MiraLaFolle#EUW', 'Sven le Jungler#FR1', 'Nova#2024', 'LysaMid#EUW', 'Ryo#KR1', 'BaguetteTop#FR1']
+  .map((name, i) => ({ puuid: 'demo-' + i, name, icon: 4000 + i, online: i % 3 !== 0, ladder: 300 + i * 290 }));
+const demoRank = (f) => { f.ladder = Math.max(0, f.ladder + Math.round(Math.random() * 60 - 25)); return fromLadder(f.ladder); };
+async function refreshFriendRanks() {
+  const ids = (store.run?.friendRivals || []).map((f) => f.puuid); if (!ids.length) return;
+  const ranks = DEMO ? Object.fromEntries(DEMO_FRIENDS.filter((f) => ids.includes(f.puuid)).map((f) => [f.puuid, demoRank(f)])) : await watcher?.friendRanks(ids);
+  if (ranks && Object.keys(ranks).length) await apply((s) => E.updateFriendRanks(s, ranks));
+}
+setInterval(() => refreshFriendRanks().catch(() => null), 10 * 60 * 1000);
+
 if (!DEMO) {
-  const watcher = new Watcher({ idToKey: catalog.idToKey });
+  watcher = new Watcher({ idToKey: catalog.idToKey });
+  watcher.on('connected', () => setTimeout(() => refreshFriendRanks().catch(() => null), 3000));
   watcher.on('status', (st) => {
     Object.assign(lol, { connected: st.connected, phase: st.phase, summoner: st.summoner });
     if (!st.connected) lol.pick = lol.pickWarning = null;
@@ -264,7 +277,7 @@ if (!DEMO) {
     push();
   });
   watcher.on('live', ({ kills, enemies }) => { if (!lol.fake) { lol.liveKills = kills; lol.liveEnemies = enemies; push(); } });
-  watcher.on('game', (g) => { lol.liveKills = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).catch((e) => console.error(e)); });
+  watcher.on('game', (g) => { lol.liveKills = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
   watcher.start();
 }
 
@@ -328,6 +341,11 @@ async function route(req, res, url) {
     case '/api/run/reroll': await apply((s) => E.rerollStarters(s, { champions: catalog.champions, excluded: c.excluded })); break;
     case '/api/run/wheel': clearTimeout(spinTimer); spinTimer = null; await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
     case '/api/run/item': await apply((s) => E.useItem(s, b.item, { key: b.key, skins: b.skins, ctx: c })); break;
+    case '/api/friends': {
+      const friends = DEMO ? DEMO_FRIENDS.map(({ ladder, ...f }) => f) : await watcher?.friendsList();
+      return json(res, 200, { friends: friends || null });
+    }
+    case '/api/run/rivals': await apply((s) => E.setFriendRivals(s, b.list)); refreshFriendRanks().catch(() => null); break;
     case '/api/run/skin': await apply((s) => E.setSkin(s, b.key, b.num)); break;
     case '/api/dev': {
       if (!store.run) throw new E.RuleError('Lance d\'abord une run.');

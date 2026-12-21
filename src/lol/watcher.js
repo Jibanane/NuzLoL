@@ -70,6 +70,24 @@ export class Watcher extends EventEmitter {
   async refreshSummoner() {
     try { const s = await this.lcu.summoner(); this.summoner = s && { name: s.gameName ? `${s.gameName}#${s.tagLine}` : s.displayName, puuid: s.puuid, level: s.summonerLevel ?? null }; } catch { /* client en démarrage */ }
   }
+  // liste d'amis du client (pour choisir 1 ou 2 rivaux)
+  async friendsList() {
+    if (!this.lcu) return null;
+    const list = await this.lcu.friends().catch(() => null);
+    if (!Array.isArray(list)) return null;
+    return list.filter((f) => f.puuid).map((f) => ({ puuid: f.puuid, name: f.gameName ? `${f.gameName}#${f.gameTag || ''}`.replace(/#$/, '') : f.name || 'Ami', icon: f.icon ?? null, online: !!f.availability && f.availability !== 'offline' && f.availability !== 'mobile' }))
+      .sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
+  }
+  async friendRanks(puuids) {
+    const out = {};
+    if (!this.lcu) return out;
+    for (const id of puuids) {
+      const r = await this.lcu.rankedOf(id).catch(() => undefined);
+      if (r === undefined) continue;
+      out[id] = rankOf(r, 420) || rankOf(r, 440);
+    }
+    return out;
+  }
   status() {
     return { connected: !!this.lcu, phase: this.phase, summoner: this.summoner || null, liveKills: this.game?.liveKills || null };
   }

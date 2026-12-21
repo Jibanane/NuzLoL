@@ -53,6 +53,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     trainerClaimed: [],
     arena: null,
     rival: null,
+    friendRivals: [],
   };
   if (s.rules.rival.enabled) s.rival = { name: ['Kaï', 'Nova', 'Ryo', 'Lysa', 'Sven', 'Mira'][Math.floor(rand(s) * 6)], ladder: 900 };
   s.pending.starter = { choices: offerStarters(s, champions, excluded), rerollsLeft: s.rules.starter.rerolls };
@@ -434,8 +435,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
     const mine = ladder(s.lastRank);
     const before = s.rival.ladder;
     s.rival.ladder = Math.max(0, Math.round(before + rand(s) * 60 - 22 + (mine != null ? (mine - before) * 0.06 : 0)));
-    if (mine != null && before <= mine && s.rival.ladder > mine) { log(s, now, 'event', `Ton rival ${s.rival.name} te dépasse sur la montagne !`); effects.push({ type: 'rival', ahead: true }); }
-    else if (mine != null && before > mine && s.rival.ladder <= mine) { log(s, now, 'event', `Tu dépasses ton rival ${s.rival.name} !`); effects.push({ type: 'rival', ahead: false }); }
+    if (mine != null && before <= mine && s.rival.ladder > mine) { log(s, now, 'event', `Ton rival ${s.rival.name} te dépasse sur la montagne !`); effects.push({ type: 'rival', ahead: true, name: s.rival.name }); }
+    else if (mine != null && before > mine && s.rival.ladder <= mine) { log(s, now, 'event', `Tu dépasses ton rival ${s.rival.name} !`); effects.push({ type: 'rival', ahead: false, name: s.rival.name }); }
   }
 
   // --- event en cours ---
@@ -674,6 +675,30 @@ export function setAccountLevel(state, level) {
   return { state: s, effects: [] };
 }
 
+// ---------- rivaux choisis dans la liste d'amis (1 ou 2) ----------
+export function setFriendRivals(state, list) {
+  const s = clone(state);
+  const prev = new Map((s.friendRivals || []).map((f) => [f.puuid, f]));
+  const seen = new Set();
+  s.friendRivals = (Array.isArray(list) ? list : []).filter((f) => f && f.puuid && !seen.has(f.puuid) && seen.add(f.puuid)).slice(0, 2)
+    .map((f) => ({ puuid: String(f.puuid), name: String(f.name || 'Ami').slice(0, 40), icon: Number(f.icon) || null, rank: prev.get(f.puuid)?.rank || null, ladder: prev.get(f.puuid)?.ladder ?? null }));
+  return { state: s, effects: [] };
+}
+export function updateFriendRanks(state, ranks, now = Date.now()) {
+  const s = clone(state); const effects = [];
+  const mine = ladder(s.lastRank);
+  for (const f of s.friendRivals || []) {
+    if (!(f.puuid in (ranks || {}))) continue;
+    const r = ranks[f.puuid]; const before = f.ladder; const after = r ? ladder(r) : null;
+    f.rank = r || null; f.ladder = after;
+    if (mine != null && before != null && after != null) {
+      if (before <= mine && after > mine) { log(s, now, 'event', `${f.name} te dépasse sur la montagne !`); effects.push({ type: 'rival', ahead: true, name: f.name }); }
+      else if (before > mine && after <= mine) { log(s, now, 'event', `Tu dépasses ${f.name} !`); effects.push({ type: 'rival', ahead: false, name: f.name }); }
+    }
+  }
+  return { state: s, effects };
+}
+
 // ---------- échanges entre joueurs ----------
 export function canTrade(s, key) {
   const c = s.champions[key];
@@ -835,6 +860,7 @@ export function normalize(state) {
   s.trainerClaimed ||= [];
   s.casuDone ||= [];
   s.arena ??= null;
+  s.friendRivals ||= [];
   if (s.rival === undefined) s.rival = s.rules.rival.enabled ? { name: 'Kaï', ladder: Math.max(900, (ladder(s.lastRank) ?? 900) - 150) } : null;
   return s;
 }

@@ -81,6 +81,8 @@ export class Lcu {
   champSelect() { return this.get('/lol-champ-select/v1/session'); }
   eog() { return this.get('/lol-end-of-game/v1/eog-stats-block'); }
   ranked() { return this.get('/lol-ranked/v1/current-ranked-stats'); }
+  friends() { return this.get('/lol-chat/v1/friends'); }
+  rankedOf(puuid) { return this.get(`/lol-ranked/v1/ranked-stats/${encodeURIComponent(puuid)}`); }
   champions() { return this.get('/lol-game-data/assets/v1/champion-summary.json'); }
 }
 

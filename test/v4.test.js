@@ -121,3 +121,17 @@ test('v4.2 : tickets skin aux niveaux 3, 6, 9 et roue de skins', () => {
   s = E.setSkin(r.state, k, null).state; assert.equal(s.champions[k].skin, null);
   assert.throws(() => E.setSkin(s, k, 99));
 });
+
+test('v4.4 : rivaux amis (2 max) et dépassement', () => {
+  let s = started();
+  s = E.setFriendRivals(s, [{ puuid: 'a', name: 'A' }, { puuid: 'b', name: 'B' }, { puuid: 'c', name: 'C' }]).state;
+  assert.equal(s.friendRivals.length, 2);
+  s.lastRank = { tier: 'GOLD', division: 'II', leaguePoints: 50 };
+  s = E.updateFriendRanks(s, { a: { tier: 'GOLD', division: 'IV', leaguePoints: 0 }, b: null }).state;
+  assert.ok(s.friendRivals[0].ladder < 1450);
+  assert.equal(s.friendRivals[1].rank, null);
+  const r = E.updateFriendRanks(s, { a: { tier: 'PLATINUM', division: 'IV', leaguePoints: 10 } });
+  assert.ok(r.effects.some((e) => e.type === 'rival' && e.ahead && e.name === 'A'));
+  s = E.setFriendRivals(r.state, [{ puuid: 'a', name: 'A' }]).state;
+  assert.equal(s.friendRivals.length, 1); assert.ok(s.friendRivals[0].rank, 'garde le rang connu');
+});

@@ -10,7 +10,7 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let S = null;            // dernier état reçu
 let champs = {};         // clé -> {name, title, tags}
 let version = '16.24.1';
-let tab = location.hash.slice(1) || 'team';
+let tab = location.hash.slice(1) || 'mountain';
 let wheelOpen = false;
 let devOpen = localStorage.getItem('nuzlol-dev') === '1';
 let detailKey = null;
@@ -89,7 +89,7 @@ function onFx(effects) {
     else if (e.type === 'arena') queueCine(() => arenaAnim(e));
     else if (e.type === 'sash') queueCine(() => sashAnim(e.key));
     else if (e.type === 'effective') toast(`Super efficace ! ×${e.n}`, e.key, 'gold', 'Kills sur des classes faibles face à ton champion : XP bonus.');
-    else if (e.type === 'rival') { sfx.warn(); toast(e.ahead ? `${S?.run?.rival?.name || 'Ton rival'} te dépasse !` : `Tu dépasses ${S?.run?.rival?.name || 'ton rival'} !`, null, e.ahead ? 'death' : 'gold', 'Sur la montagne des rangs.'); }
+    else if (e.type === 'rival') { sfx.warn(); toast(e.ahead ? `${e.name || 'Ton rival'} te dépasse !` : `Tu dépasses ${e.name || 'ton rival'} !`, null, e.ahead ? 'death' : 'gold', 'Sur la montagne des rangs.'); }
     else if (e.type === 'tradeOffer') { sfx.event(); toast(`${e.from} te propose un échange`, e.give?.key, 'gold', `${cname(e.give?.key)} contre ton ${cname(e.want)}. Va dans Multijoueur.`); }
     else if (e.type === 'tradeRefused') { sfx.warn(); toast(`${e.from} a refusé ton échange`, null, 'death'); }
   }
@@ -147,7 +147,7 @@ function render() {
     const free = { dex: dexView, trophies: trophiesView };
     setHTML(v, free[tab] ? free[tab]() : !run ? newRunView() : run.status === 'starter' ? starterView() : ({
       team: teamView, wheel: wheelView, trainer: trainerView, mountain: mountainView, pc: pcView, bag: bagView, dead: deadView, log: logView, multi: multiView, rules: rulesView, manual: manualView,
-    }[tab] || teamView)());
+    }[tab] || mountainView)());
   }
   renderDev();
   if (detailKey) renderDetail();
@@ -425,61 +425,163 @@ const ladderT = (l) => Math.max(0, Math.min(1.05, l / 3200));
 let voxel = null;
 function mountainView() {
   const run = S.run;
-  const me = { name: run.trainer, rank: run.lastRank, me: true, badges: run.badges.length };
-  const others = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p) => ({ name: p.name, rank: p.view.lastRank, badges: p.view.badges.length }));
-  const all = [me, ...others];
-  const colors = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'];
+  const others = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p) => ({ name: p.name, rank: p.view.lastRank }));
   const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
   const l = ladder(run.lastRank);
   const here = l == null ? null : ALT(l);
-  // échelle d'altitude (du sommet vers la base)
-  const rungs = TIERS.slice(0, 8).map((t, i) => ({ t, i, alt: ALT(i * 400) })).reverse();
   const r = run.rules; const c = run.counters;
-  let lpBox = '';
-  if (run.lastRank && c.captureMilestone != null) {
-    const step = r.capture.lpStep; const next = (c.captureMilestone + 1) * step; const from = next - step;
-    const pct = Math.max(0, Math.min(100, ((l - from) / step) * 100));
-    lpBox = `<div class="adv-card"><h4>Prochaine capture</h4><div class="lpbar"><div style="width:${pct}%"></div></div><div class="row small"><span>${from}</span><span class="grow" style="text-align:center"><b>${l}</b></span><span>${next}</span></div><div class="muted small">Une capture à chaque palier de ${step} LP jamais atteint.</div></div>`;
-  } else lpBox = `<div class="adv-card"><h4>Prochaine capture</h4><div class="big">${esc(nextCapture(run).replace('🎯 ', ''))}</div></div>`;
-  const team = byStatus('team');
-  const recent = [...run.log].reverse().filter((x) => !['dev', 'move'].includes(x.type)).slice(0, 4);
-  return `${casuPanel(run)}<div class="panel adventure"><h2>Aventure</h2>
+  const curT = run.lastRank ? Math.min(7, TIERS.indexOf(run.lastRank.tier)) : -1;
+  // échelle des rangs : de vrais paliers empilés, du Fer (en bas) à Maître+ (en haut)
+  const stairs = TIERS.slice(0, 8).map((t, i) => {
+    const inTier = i === curT ? Math.max(0, Math.min(1, ((l ?? 0) - i * 400) / 400)) : 0;
+    const st = i === curT ? 'here' : i <= best ? 'ok' : i === Math.max(curT, best) + 1 ? 'next' : '';
+    return `<div class="stair ${st}" style="--c:${TIER_COLORS[t]};--i:${i}">
+      <div class="stop"><span class="sname">${esc(S.tiers[t])}${i === 7 ? ' +' : ''}</span><em>${ALT(i * 400).toLocaleString('fr-FR')} m</em></div>
+      ${i === curT ? `<div class="sprog"><div style="width:${Math.round(inTier * 100)}%"></div>${i < 7 ? ['IV', 'III', 'II', 'I'].map((d, k) => `<b style="left:${k * 25}%" class="${run.lastRank.division === d ? 'on' : ''}">${d}</b>`).join('') : ''}</div><div class="shere">${ico('runner')} ${esc(run.lastRank.division || '')} · ${run.lastRank.leaguePoints} LP</div>` : st === 'next' ? `<div class="snext">Prochain palier</div>` : ''}
+    </div>`;
+  }).reverse().join('');
+  const ev = run.event;
+  return `${casuPanel(run)}<div class="panel adventure"><h2>Aventure <span class="grow"></span>${ev ? `<span class="evchip">${esc(ev.name)} actif</span>` : ''}</h2>
     <div class="adv">
       <div class="alt">
-        <div class="alt-now">${run.lastRank ? `<small>Run · ${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')}</small><b>${here.toLocaleString('fr-FR')} m</b><span>${run.lastRank.leaguePoints} LP · partie ${c.counted}</span>` : '<small>Pas encore classé</small><b>Camp de base</b><span>2 000 m</span>'}</div>
-        <div class="rungs">${rungs.map((g) => `<div class="rung ${g.i <= best ? 'ok' : ''} ${run.lastRank && TIERS.indexOf(run.lastRank.tier) === g.i ? 'here' : ''}" style="--c:${TIER_COLORS[g.t]}"><i></i><span>${esc(S.tiers[g.t])}</span><em>${g.alt.toLocaleString('fr-FR')} m</em></div>`).join('')}</div>
+        <div class="alt-now">${run.lastRank ? `<small>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')}</small><b>${here.toLocaleString('fr-FR')} m</b><span>${run.lastRank.leaguePoints} LP · partie ${c.counted}</span>` : '<small>Pas encore classé</small><b>Camp de base</b><span>2 000 m</span>'}</div>
+        <div class="stairs">${stairs}</div>
       </div>
       <div class="vox" id="voxSlot"></div>
     </div>
-    <div class="badges">${TIERS.map((t, i) => `<div class="gb ${run.badges.some((b) => b.tier === t) ? 'on' : i <= best ? 'half' : ''}" style="--c:${TIER_COLORS[t]}" title="${esc(S.tiers[t])}"><span>${esc(S.tiers[t].slice(0, 2))}</span></div>`).join('')}</div>
-    ${all.length > 1 ? `<div class="muted" style="margin-top:8px;text-align:center">${all.map((p, i) => `<span style="color:${colors[i % 6]}">⚑</span> ${esc(p.name)} : ${p.rank ? `${esc(S.tiers[p.rank.tier])} ${esc(p.rank.division || '')} ${p.rank.leaguePoints} LP` : 'pas classé'}`).join(' · ')}</div>` : ''}
   </div>
-  <div class="adv-row">
-    <div class="adv-card"><h4>Équipe · ${team.length}/${r.team.size}</h4>${team.map((x) => `<div class="adv-mini" data-action="detail" data-key="${esc(x.key)}"><img src="${img(x.key)}" alt=""><b>${esc(x.nickname || cname(x.key))}</b><span>Niv. ${x.level}${x.stage ? ' ' + '★'.repeat(x.stage) : ''}</span></div>`).join('') || '<div class="muted">Vide</div>'}</div>
-    ${lpBox}
-    ${rivalCard(run, l)}
-    <div class="adv-card"><h4>Derniers événements</h4>${recent.map((x) => `<div class="adv-log"><i></i><span>${esc(x.msg)}</span><time>${new Date(x.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time></div>`).join('') || '<div class="muted">Rien pour l\'instant.</div>'}</div>
+  <div class="adv-row adv3">
+    ${teamCard(run)}
+    ${captureCard(run, l)}
+    ${rivalsCard(run, l, others)}
+  </div>
+  <div class="adv-row adv3">
+    ${runStatsCard(run)}
+    ${eventCard(run)}
+    ${recentCard(run)}
   </div>`;
 }
-function rivalCard(run, mine) {
-  if (!run.rival) return '';
-  const rv = run.rival; const diff = mine == null ? null : rv.ladder - mine;
-  const tier = TIERS[Math.min(7, Math.floor(rv.ladder / 400))];
-  return `<div class="adv-card rival"><h4>🏃 Rival · ${esc(rv.name)}</h4><div class="big">${ALT(rv.ladder).toLocaleString('fr-FR')} m</div>
-    <div class="muted small">${esc(S.tiers[tier] || tier)} · ${diff == null ? 'Classe-toi pour te mesurer à lui.' : diff > 0 ? `${ALT(rv.ladder) - ALT(mine)} m devant toi` : diff < 0 ? `${ALT(mine) - ALT(rv.ladder)} m derrière toi` : 'à ta hauteur !'}</div>
+function teamCard(run) {
+  const team = byStatus('team'); const maxLv = run.rules.levels.max;
+  const slots = Array.from({ length: run.rules.team.size }, (_, i) => team[i]);
+  return `<div class="adv-card teamcard"><h4>${ico('team')} Équipe · ${team.length}/${run.rules.team.size}</h4><div class="tgrid">${slots.map((x, i) => {
+    if (!x) return '<div class="tslot empty"><span class="ball"></span></div>';
+    const pct = x.level >= maxLv ? 100 : Math.round(100 * x.xp / S.xpTable[x.level - 1]);
+    const hue = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'][i % 6];
+    return `<div class="tslot ${x.shiny ? 'shiny' : ''}" style="--splash:url('${cardSplash(x)}');--h:${hue}" data-action="detail" data-key="${esc(x.key)}">
+      <span class="tlv">${x.level}</span>${x.held ? `<span class="theld">${itemIco(x.held, S.items[x.held]?.icon || '')}</span>` : ''}
+      <div class="tname">${x.shiny ? PLAT : ''}${esc(x.nickname || cname(x.key))}</div><div class="txp"><div style="width:${pct}%"></div></div></div>`;
+  }).join('')}</div></div>`;
+}
+function captureCard(run, l) {
+  const r = run.rules; const c = run.counters;
+  const left = r.capture.placementGames - c.counted;
+  let pct = 0; let center = ''; let title = ''; let sub = ''; let dots = '';
+  if (left > 0) {
+    title = 'Chaque victoire capture'; pct = (c.counted / r.capture.placementGames) * 100;
+    center = `<b>${left}</b><span>partie${left > 1 ? 's' : ''}</span>`;
+    sub = `Phase de placement : encore ${left} partie${left > 1 ? 's' : ''} où chaque victoire lance la roue.`;
+    dots = Array.from({ length: r.capture.placementGames }, (_, i) => `<i class="${i < c.counted ? 'on' : ''}"></i>`).join('');
+  } else if (c.captureMilestone != null && run.lastRank) {
+    const step = r.capture.lpStep; const next = (c.captureMilestone + 1) * step; const from = next - step;
+    pct = Math.max(0, Math.min(100, ((l - from) / step) * 100));
+    title = `Palier de ${step} LP`; center = `<b>${Math.max(0, next - l)}</b><span>LP</span>`;
+    sub = `Encore ${Math.max(0, next - l)} LP pour la prochaine roue (palier jamais atteint).`;
+    dots = Array.from({ length: 5 }, (_, i) => `<i class="${i < (c.captureMilestone % 5) ? 'on' : ''}"></i>`).join('');
+  } else {
+    const n = r.capture.winsStep; const w = c.winsSinceCapture || 0;
+    pct = (w / n) * 100; title = `${n} victoires = 1 capture`; center = `<b>${n - w}</b><span>victoire${n - w > 1 ? 's' : ''}</span>`;
+    sub = `Hors classée : une roue toutes les ${n} victoires.`;
+    dots = Array.from({ length: n }, (_, i) => `<i class="${i < w ? 'on' : ''}"></i>`).join('');
+  }
+  const R0 = 42; const C0 = 2 * Math.PI * R0;
+  const wheels = run.pending?.wheels?.length || 0;
+  const caught = Object.keys(run.champions).length;
+  const boost = run.event?.type === 'superBall' ? 'Drops ×2 (Super Ball)' : run.event?.type === 'tallGrass' ? '+3 % par kill (Hautes herbes)' : null;
+  return `<div class="adv-card capcard"><h4>${ico('wheel')} Prochaine capture</h4>
+    <div class="caprow"><div class="capring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="${R0}"/><circle class="fg" cx="50" cy="50" r="${R0}" stroke-dasharray="${C0}" stroke-dashoffset="${C0 * (1 - pct / 100)}"/></svg><div>${center}</div></div>
+      <div class="grow"><div class="captitle">${esc(title)}</div><div class="capdots">${dots}</div><div class="muted small">${esc(sub)}</div></div></div>
+    <div class="capchips">
+      <span class="${wheels ? 'hot' : ''}">${ico('wheel')} ${wheels} roue${wheels > 1 ? 's' : ''} en attente</span>
+      <span>${ico('dex')} ${caught} capturé${caught > 1 ? 's' : ''}</span>
+      <span>${ico('kills')} ${Math.round(r.drops.base * 100)} % de drop au 1er kill</span>
+      ${boost ? `<span class="hot">${ico('star')} ${esc(boost)}</span>` : ''}
+    </div></div>`;
+}
+function rivalsCard(run, mine, others) {
+  const fr = run.friendRivals || [];
+  const row = (name, lad, rank, cls = '') => {
+    const tier = rank ? rank.tier : lad != null ? TIERS[Math.min(7, Math.floor(lad / 400))] : null;
+    const diff = mine == null || lad == null ? null : ALT(lad) - ALT(mine);
+    return `<div class="rvrow ${cls}" style="--c:${tier ? TIER_COLORS[tier] : '#64748b'}"><i></i><div class="grow"><b>${esc(name)}</b><span>${tier ? `${esc(S.tiers[tier] || tier)}${rank?.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(rank.tier) ? ' ' + esc(rank.division) : ''}${rank ? ` · ${rank.leaguePoints} LP` : ''}` : 'Pas classé'}</span></div>
+      <em class="${diff == null ? '' : diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff == null ? '—' : diff > 0 ? `+${diff} m` : diff < 0 ? `${diff} m` : 'égalité'}</em></div>`;
+  };
+  return `<div class="adv-card rivals"><h4>${ico('swords')} Rivaux <span class="grow"></span><button class="small" data-action="rivalPick">${fr.length ? 'Changer' : 'Choisir'}</button></h4>
+    ${fr.map((f) => row(f.name, f.ladder, f.rank, 'friend')).join('')}
+    ${run.rival ? row(`${run.rival.name} (rival fantôme)`, run.rival.ladder, null, 'ghost') : ''}
+    ${others.map((p) => row(p.name, ladder(p.rank), p.rank, 'room')).join('')}
+    ${!fr.length ? '<div class="muted small">Choisis 1 ou 2 amis de ta liste LoL : leur rang est suivi sur la montagne.</div>' : ''}
     ${S.season && run.rules.seasons?.enabled ? `<div class="seasonbox"><b>${S.season.icon} ${esc(S.season.name)}</b><span>${esc(S.season.text)}</span></div>` : ''}</div>`;
+}
+function runStatsCard(run) {
+  const c = run.counters; const ch = Object.values(run.champions);
+  const wr = c.counted ? Math.round((100 * c.wins) / c.counted) : 0;
+  const kills = ch.reduce((a, x) => a + (x.kills || 0), 0);
+  const dead = ch.filter((x) => x.status === 'dead').length;
+  return `<div class="adv-card statcard"><h4>${ico('games')} Ta run</h4><div class="sgrid">
+    <div style="--c:#60a5fa"><b>${c.counted}</b><span>parties</span></div>
+    <div style="--c:#34d399"><b>${wr} %</b><span>de victoires</span></div>
+    <div style="--c:#f5c542"><b>${kills}</b><span>kills</span></div>
+    <div style="--c:#a78bfa"><b>${ch.length}</b><span>captures</span></div>
+    <div style="--c:#ef4444"><b>${dead}</b><span>morts</span></div>
+    <div style="--c:#fb923c"><b>${run.badges.length}</b><span>badges</span></div></div></div>`;
+}
+function eventCard(run) {
+  const ev = run.event; const ar = run.arena;
+  return `<div class="adv-card evcard"><h4>${ico('star')} En ce moment</h4>
+    ${ev ? `<div class="evnow"><b>${esc(ev.name)}</b><span>${esc(ev.text || '')}</span><small>Visible sur la montagne</small></div>` : '<div class="muted small">Aucun event en cours. Un event peut tomber après chaque partie.</div>'}
+    ${ar ? `<div class="evnow arena" style="--c:${TIER_COLORS[ar.tier] || '#f5c542'}"><b>Arène ${esc(S.tiers[ar.tier] || ar.tier)}</b><span>${esc(ar.text || ar.name || 'Défi en cours')}</span></div>` : ''}</div>`;
+}
+function recentCard(run) {
+  const recent = [...run.log].reverse().filter((x) => !['dev', 'move'].includes(x.type)).slice(0, 5);
+  return `<div class="adv-card"><h4>${ico('log')} Derniers événements</h4>${recent.map((x) => `<div class="adv-log ${esc(x.type)}"><i></i><span>${esc(x.msg)}</span><time>${new Date(x.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time></div>`).join('') || '<div class="muted">Rien pour l\'instant.</div>'}</div>`;
+}
+// choix des rivaux dans la liste d'amis
+let rivalSel = null;
+async function rivalPicker() {
+  let m = $('#rivalModal'); if (!m) { m = document.createElement('div'); m.id = 'rivalModal'; m.className = 'modal'; document.body.append(m); }
+  m.innerHTML = '<div class="box rivalbox"><h2>Choisis tes rivaux</h2><div class="muted">Chargement de ta liste d\'amis…</div></div>';
+  const d = await fetch('/api/friends', { method: 'POST' }).then((x) => x.json()).catch(() => ({}));
+  const list = d.friends;
+  rivalSel = new Set((S.run.friendRivals || []).map((f) => f.puuid));
+  const draw = () => {
+    m.innerHTML = `<div class="box rivalbox"><button class="close" data-action="rivalClose">${ico('close')}</button><h2>${ico('swords')} Choisis 1 ou 2 rivaux</h2>
+      <p class="muted small">Leur rang classé est relevé après chacune de tes parties et toutes les 10 minutes. Ils apparaissent sur la montagne.</p>
+      ${!list ? '<div class="empty">Liste d\'amis introuvable : lance le client LoL puis réessaie.</div>' : `<input id="rivalSearch" placeholder="Rechercher un ami…">
+      <div class="rvlist">${list.map((f) => `<button class="rvf ${rivalSel.has(f.puuid) ? 'on' : ''}" data-action="rivalToggle" data-p="${esc(f.puuid)}" data-n="${esc(f.name)}" data-i="${f.icon ?? ''}"><i class="${f.online ? 'online' : ''}"></i><span>${esc(f.name)}</span>${rivalSel.has(f.puuid) ? ico('check') : ''}</button>`).join('') || '<div class="empty">Aucun ami.</div>'}</div>`}
+      <div class="row" style="justify-content:center;margin-top:12px"><button data-action="rivalClose">Annuler</button><button class="primary" data-action="rivalSave" ${list ? '' : 'disabled'}>Valider (${rivalSel.size}/2)</button></div></div>`;
+    const q = $('#rivalSearch'); if (q) q.addEventListener('input', () => { const v = q.value.toLowerCase(); m.querySelectorAll('.rvf').forEach((b) => { b.style.display = b.dataset.n.toLowerCase().includes(v) ? '' : 'none'; }); });
+  };
+  rivalPicker.list = list; rivalPicker.draw = draw; draw();
 }
 async function mountVoxel() {
   const slot = $('#voxSlot'); if (!slot) return;
   voxel ||= import('/voxel.js').then((m) => m.createVoxelMountain());
   const vx = await voxel; if (!$('#voxSlot')) return;
-  $('#voxSlot').append(vx.canvas);
+  if (vx.canvas.parentNode !== $('#voxSlot')) $('#voxSlot').append(vx.canvas);
   const run = S.run; const colors = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'];
   const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
-  const markers = [{ t: ladderT(ladder(run.lastRank) ?? 0), color: colors[0], me: true },
-    ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p, i) => ({ t: ladderT(ladder(p.view.lastRank) ?? 0), color: colors[(i + 1) % 6] })),
-    ...(run.rival ? [{ t: ladderT(run.rival.ladder), color: '#cbd5e1' }] : [])];
-  vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best })), markers });
+  const l = ladder(run.lastRank);
+  const rk = (x) => (x ? `${S.tiers[x.tier] || x.tier}${x.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(x.tier) ? ' ' + x.division : ''} · ${x.leaguePoints} LP` : 'Pas classé');
+  const markers = [{ t: ladderT(l ?? 0), color: colors[0], me: true, label: `${run.trainer} · ${rk(run.lastRank)}` },
+    ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p, i) => ({ t: ladderT(ladder(p.view.lastRank) ?? 0), color: colors[(i + 1) % 6], label: p.name })),
+    ...(run.friendRivals || []).filter((f) => f.ladder != null).map((f, i) => ({ t: ladderT(f.ladder), color: ['#f472b6', '#22d3ee'][i], label: `${f.name.split('#')[0]} · ${rk(f.rank)}` })),
+    ...(run.rival ? [{ t: ladderT(run.rival.ladder), color: '#cbd5e1', label: run.event?.type === 'rival' ? `${run.rival.name} te défie : XP ×2` : run.rival.name }] : [])];
+  const nextT = Math.max(best, l == null ? -1 : Math.min(7, Math.floor(l / 400))) + 1;
+  const divisions = [];
+  for (let t = 0; t < 7; t++) ['IV', 'III', 'II', 'I'].forEach((d, k) => { if (k) divisions.push({ t: ladderT(t * 400 + k * 100), label: `${S.tiers[TIERS[t]]} ${d}`, color: TIER_COLORS[TIERS[t]], reached: l != null && l >= t * 400 + k * 100 }); });
+  const ev = run.event ? { ...run.event, name: run.event.key ? (run.champions[run.event.key]?.nickname || cname(run.event.key)) : null } : null;
+  vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best || (l != null && l >= i * 400), next: i === nextT, label: `${S.tiers[t]}${i === 7 ? ' +' : ''}` })), markers, divisions, event: ev });
 }
 
 function multiView() {
@@ -1066,33 +1168,8 @@ setInterval(() => {
   }, i * 400 + Math.random() * 900));
 }, 5300);
 
-// Barre latérale façon roulette du réveil Apple : les onglets tournent sur un cylindre.
-function wheelTabs() {
-  const nav = $('#tabs'); if (!nav || document.body.dataset.tabs !== 'side') { nav?.querySelectorAll('button').forEach((b) => { b.style.transform = ''; b.style.opacity = ''; }); return; }
-  const mid = nav.scrollTop + nav.clientHeight / 2;
-  nav.querySelectorAll('button').forEach((b) => {
-    const c = b.offsetTop + b.offsetHeight / 2; const d = (c - mid) / (nav.clientHeight / 2);
-    const k = Math.max(-1, Math.min(1, d));
-    b.style.transform = `perspective(500px) rotateX(${-k * 62}deg) scale(${1 - Math.abs(k) * 0.18})`;
-    b.style.opacity = String(1 - Math.abs(k) * 0.75);
-  });
-}
-let wheelSnap = null;
-document.addEventListener('scroll', (e) => {
-  if (e.target?.id !== 'tabs' || document.body.dataset.tabs !== 'side') return;
-  wheelTabs(); clearTimeout(wheelSnap);
-  wheelSnap = setTimeout(() => {
-    const nav = $('#tabs'); const mid = nav.scrollTop + nav.clientHeight / 2;
-    let best = null; let bd = 1e9;
-    nav.querySelectorAll('button').forEach((b) => { const d = Math.abs(b.offsetTop + b.offsetHeight / 2 - mid); if (d < bd) { bd = d; best = b; } });
-    if (best && best.dataset.tab !== tab) { sfx.tick(); tab = best.dataset.tab; location.hash = tab; render(); }
-  }, 260);
-}, true);
-function centerTab(smooth) {
-  const nav = $('#tabs'); const b = nav?.querySelector('button.active'); if (!b || document.body.dataset.tabs !== 'side') return;
-  nav.scrollTo({ top: b.offsetTop + b.offsetHeight / 2 - nav.clientHeight / 2, behavior: smooth ? 'smooth' : 'auto' });
-  wheelTabs();
-}
+function wheelTabs() { $('#tabs')?.querySelectorAll('button').forEach((b) => { b.style.transform = ''; b.style.opacity = ''; }); }
+function centerTab() {}
 
 // ---------- bulle d'info des objets (après 1 s de survol) ----------
 let tipTimer = null; let tipEl = null;
@@ -1283,7 +1360,6 @@ addEventListener('resize', () => placeTabGlass(tabHover, true));
 let firstTabPlace = true;
 let lastCentered = null;
 function afterRender() {
-  if (document.body.dataset.tabs === 'side' && lastCentered !== tab) { lastCentered = tab; requestAnimationFrame(() => centerTab(false)); }
   placeTabGlass(tabHover, firstTabPlace); firstTabPlace = false;
   if (glideEl && !glideEl.isConnected) { glider.classList.remove('on'); glideEl = null; }
   const fr = $('.frise'); if (fr && !fr._scrolled) { fr.scrollLeft = fr.scrollWidth; fr._scrolled = true; }
@@ -1345,7 +1421,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'resetNo') { resetStep = 0; sfx.close(); render(); }
     else if (a === 'resetYes') {
       if (resetStep < 3) { resetStep++; sfx.danger(resetStep); setHTML($('#resetZone'), resetBox()); }
-      else { resetStep = 0; sfx.danger(4); await api('/api/run/abandon'); toast('Run effacée', null, 'death', 'Une nouvelle aventure commence.'); tab = 'team'; location.hash = 'team'; render(); }
+      else { resetStep = 0; sfx.danger(4); await api('/api/run/abandon'); toast('Run effacée', null, 'death', 'Une nouvelle aventure commence.'); tab = 'mountain'; location.hash = 'mountain'; render(); }
     }
     else if (a === 'skinMenu') { sfx.open(); await skinMenu(key); }
     else if (a === 'skinClose') { sfx.close(); $('#skinModal')?.remove(); }
@@ -1358,6 +1434,10 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'equipSel') await api('/api/run/item', { item: el.dataset.item, key: devVal(`held-${el.dataset.item}`) });
     else if (a === 'unequip') await api('/api/run/item', { item: 'unequip', key });
     else if (a === 'tradeAnswer') await api('/api/trade/answer', { id: el.dataset.id, accept: el.dataset.ok === '1' });
+    else if (a === 'rivalPick') rivalPicker();
+    else if (a === 'rivalClose') $('#rivalModal')?.remove();
+    else if (a === 'rivalToggle') { const p = el.dataset.p; if (rivalSel.has(p)) rivalSel.delete(p); else if (rivalSel.size < 2) rivalSel.add(p); else { sfx.warn(); toast('Deux rivaux maximum', null, 'death'); } sfx.click(); const q = $('#rivalSearch')?.value; rivalPicker.draw(); if (q) { $('#rivalSearch').value = q; $('#rivalSearch').dispatchEvent(new Event('input')); } }
+    else if (a === 'rivalSave') { const list = (rivalPicker.list || []).filter((f) => rivalSel.has(f.puuid)); await api('/api/run/rivals', { list }); $('#rivalModal')?.remove(); sfx.item(); toast(list.length ? `Rival${list.length > 1 ? 's' : ''} : ${list.map((f) => f.name.split('#')[0]).join(' et ')}` : 'Plus de rival ami', null, 'gold', 'Ils grimpent la montagne avec toi.'); }
     else if (a === 'goTab') { tab = el.dataset.t; location.hash = tab; render(); }
     else if (a === 'displayMenu') displayPop().classList.toggle('hidden');
     else if (a === 'displayClose') $('#displayPop')?.classList.add('hidden');
@@ -1443,5 +1523,5 @@ document.addEventListener('submit', async (ev) => {
   } catch { /* déjà signalé */ }
 });
 
-window.addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'team'; render(); });
+window.addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'mountain'; render(); });
 boot();
