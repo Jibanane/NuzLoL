@@ -19,11 +19,18 @@ const args = process.argv.slice(2);
 const DEMO = args.includes('--demo');
 const PORT = Number(process.env.PORT) || 3456;
 const dataDir = process.env.NUZLOL_DATA || path.join(root, 'data');
-const stateFile = path.join(dataDir, DEMO ? 'demo-state.json' : 'nuzlocke-state.json');
+// deux sauvegardes : la normale et une sauvegarde admin pour tester sans toucher la vraie run
+const profileFile = path.join(dataDir, DEMO ? 'demo-profile.json' : 'profile.json');
+let profile = 'normal';
+try { profile = JSON.parse(await readFile(profileFile, 'utf8')).profile === 'admin' ? 'admin' : 'normal'; } catch { /* normale par défaut */ }
+const fileFor = (p) => path.join(dataDir, DEMO ? (p === 'admin' ? 'demo-admin.json' : 'demo-state.json') : (p === 'admin' ? 'nuzlocke-admin.json' : 'nuzlocke-state.json'));
+let stateFile = fileFor(profile);
 
 // ---------- persistance ----------
-let store = { run: null, room: null, trainer: '', history: [], dex: {}, trophies: {}, settings: { discord: '' } };
+const EMPTY = () => ({ run: null, room: null, trainer: '', history: [], dex: {}, trophies: {}, settings: { discord: '' } });
+let store = EMPTY();
 async function loadStore() {
+  store = EMPTY();
   try { store = { ...store, ...JSON.parse(await readFile(stateFile, 'utf8')) }; } catch { /* premier lancement */ }
 }
 let saving = Promise.resolve();
@@ -78,6 +85,7 @@ function snapshot() {
     legendaries: LEGENDARIES,
     trainerLevel: store.run ? E.trainerLevel(store.run) : 0,
     trophies: store.trophies,
+    profile,
     dex: store.dex,
     presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { name: v.name, text: v.text }])),
     settings: { discord: store.settings?.discord ? store.settings.discord.replace(/\/[\w-]+$/, '/••••') : '' },
@@ -441,6 +449,22 @@ async function routeAction(p, b, c, res) {
     case '/api/run/rules': {
       await apply((s) => E.updateRules(s, b.rules));
       if (store.room && room.room?.host === store.room.playerId) await room.setRules(store.run.rules).catch(() => null);
+      break;
+    }
+    case '/api/dex/reset': { store.dex = {}; await saveStore(); push(); break; } // seulement le Pokédex de ce PC
+    case '/api/profile': {
+      const to = b.profile === 'admin' ? 'admin' : 'normal';
+      if (to !== profile) {
+        await saveStore(); await saving;
+        const settings = store.settings; // le webhook Discord reste celui de la vraie sauvegarde
+        if (store.room) room.disconnect();
+        profile = to; stateFile = fileFor(profile);
+        await loadStore(); store.run = E.normalize(store.run); if (to === 'admin') store.settings = { ...settings, discord: '' }; else store.settings ||= settings;
+        pendingGame = null;
+        await mkdir(dataDir, { recursive: true }); await writeFile(profileFile, JSON.stringify({ profile }));
+        if (store.room) room.connect(store.room);
+        await saveStore(); push();
+      }
       break;
     }
     case '/api/run/abandon': {

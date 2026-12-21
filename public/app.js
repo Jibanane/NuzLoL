@@ -14,7 +14,7 @@ let version = '16.24.1';
 let tab = location.hash.slice(1) || 'mountain';
 let wheelOpen = false;
 let devOpen = localStorage.getItem('nuzlol-dev') === '1';
-let detailKey = null; let honorMode = false;
+let detailKey = null; let honorMode = false; let dexArm = 0;
 let dexFilter = 'all';
 let dexSearch = '';
 
@@ -460,7 +460,7 @@ function pcView() {
   const pc = byStatus('pc'); const pen = byStatus('pension'); const r = S.run.rules;
   return `<div class="panel pcbox"><h2><span class="hico2">${ico('pcbox')}</span>PC <span class="count">${pc.length}</span> <span class="muted sub">${r.team.pcAccess === 'always' ? 'Échanges libres' : S.run.pcOpen ? 'Ouvert' : 'Fermé : accessible avec l\'event Centre Pokémon'}</span></h2>
     ${pc.length ? `<div class="grid">${pc.map((c) => card(c)).join('')}</div>` : '<div class="empty">Le PC est vide. Au-delà de 6 champions, les captures arrivent ici.</div>'}</div>
-    ${r.pension.enabled ? `<div class="panel pcbox pension"><h2><span class="hico2">${ico('pension')}</span>Pension <span class="count">${pen.length}/${r.pension.slots}</span></h2>
+    ${r.pension.enabled ? `<div class="panel pcbox pension"><h2 data-tip="${esc(tipInfo('Pension', `Jusqu'à ${r.pension.slots} champions. Ils ne jouent pas et ne peuvent pas mourir, mais gagnent +1 niveau toutes les ${r.pension.levelEvery} parties. Avec 2 champions dedans, un œuf apparaît toutes les ${r.pension.eggEvery} parties. Reprends un champion pour le remettre dans l'équipe.`))}"><span class="hico2">${ico('pension')}</span>Pension <span class="count">${pen.length}/${r.pension.slots}</span></h2>
     ${pen.length ? `<div class="grid">${pen.map((c) => card(c)).join('')}</div>` : '<div class="empty">Personne à la pension.</div>'}</div>` : ''}`;
 }
 // ---------- Pokédex ----------
@@ -1127,6 +1127,8 @@ function renderDev() {
   const kills = d.querySelector('#devKills')?.value ?? 4;
   const others = Object.values(champs).filter((c) => !run?.champions?.[c.key]).sort((a, b) => a.name.localeCompare(b.name));
   d.innerHTML = `<div class="devhead"><b>🛠 Console dev</b><span class="muted small">F2</span><span class="grow"></span><button class="small" data-action="devMin" title="${d.classList.contains('mini') ? 'Agrandir' : 'Réduire'}">${d.classList.contains('mini') ? '▢' : '—'}</button><button class="small" data-action="devToggle">✕</button></div>
+    <section class="devprof"><h4>Sauvegarde</h4><div class="seg"><button class="${S.profile !== 'admin' ? 'on' : ''}" data-action="devProfile" data-p="normal">🎮 Normale</button><button class="${S.profile === 'admin' ? 'on' : ''}" data-action="devProfile" data-p="admin">🛠 Admin (test)</button></div>
+      <div class="muted small">${S.profile === 'admin' ? 'Tu joues sur la sauvegarde de test : rien ne touche ta vraie run.' : 'Ta vraie run. Passe en Admin pour tester sans risque.'}</div></section>
     ${!run || run.status === 'starter' ? '<p class="muted">Lance une run et choisis ton starter pour tout débloquer.</p>' : ''}
     <section><h4>Partie</h4><div class="row">
       <button data-action="devGame" data-win="1">🏆 Victoire</button><button data-action="devGame" data-win="0">💀 Défaite</button>
@@ -1141,7 +1143,7 @@ function renderDev() {
     <section><h4>Rang</h4><div class="row"><button class="small" data-action="devRank" data-lp="-400">−1 rang</button><button class="small" data-action="devRank" data-lp="-100">−100 LP</button><button class="small" data-action="devRank" data-lp="100">+100 LP</button><button class="small" data-action="devRank" data-lp="400">+1 rang</button></div></section>
     <section><h4>Events</h4><div class="row">${Object.entries(S.events).map(([k, n]) => `<button class="small" data-action="devEvent" data-type="${k}">${esc(n)}</button>`).join('')}<button class="small" data-action="devD" data-a="clearEvent">Annuler l'event</button></div></section>
     <section><h4>Objets</h4><div class="row">${Object.entries(S.items).map(([k, it]) => `<button class="small" data-action="devGive" data-item="${k}">${itemIco(k, it.icon)} +1 ${esc(it.name)}</button>`).join('')}</div></section>
-    <section><h4>Divers</h4><div class="row"><button class="small" data-action="devD" data-a="wheel">🎡 Roue de test</button><button class="small" data-action="devD" data-a="pc">🏥 Ouvrir/fermer le PC</button><button class="small" data-action="devD" data-a="arenaWin">🏟 Valider l'arène</button><button class="small" data-action="devRival" data-lp="200">🏃 Rival +200</button><button class="small" data-action="devRival" data-lp="-200">Rival −200</button><a class="small btnlink" href="/overlay-test" target="_blank">🖥 Outil overlay</a><button class="small" data-action="devIntro">🎬 Lancer l'intro</button><button class="small" data-action="devSession">🌙 Bilan de la soirée</button></div></section>`;
+    <section><h4>Divers</h4><div class="row"><button class="small" data-action="devD" data-a="wheel">🎡 Roue de test</button><button class="small" data-action="devD" data-a="pc">🏥 Ouvrir/fermer le PC</button><button class="small" data-action="devD" data-a="arenaWin">🏟 Valider l'arène</button><button class="small" data-action="devRival" data-lp="200">🏃 Rival +200</button><button class="small" data-action="devRival" data-lp="-200">Rival −200</button><a class="small btnlink" href="/overlay-test" target="_blank">🖥 Outil overlay</a><button class="small" data-action="devIntro">🎬 Lancer l'intro</button><button class="small" data-action="devDexReset">📕 Reset mon Pokédex</button><button class="small" data-action="devSession">🌙 Bilan de la soirée</button></div></section>`;
 }
 
 // ---------- animations ----------
@@ -1814,7 +1816,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'detail') { detailKey = key; sfx.open(); renderDetail(); if (S.run.champions[key]?.shiny) setTimeout(() => sfx.shling(), 320); }
     else if (a === 'closeDetail') closeDetail();
     else if (a === 'newRun') await api('/api/run/new', { trainer: $('#trainer').value });
-    else if (a === 'newRunPrompt') { if (confirm('Lancer une nouvelle run ?')) await api('/api/run/new', {}); }
+    else if (a === 'newRunPrompt') { if (confirm('Lancer une nouvelle run ?')) { await api('/api/run/new', {}); setTimeout(() => startIntro(false), 500); } }
     else if (a === 'starter') await api('/api/run/starter', { key });
     else if (a === 'reroll') await api('/api/run/reroll');
     else if (a === 'wheel') { if (!wheelOpen) await api('/api/run/wheel'); }
@@ -1827,7 +1829,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'resetNo') { resetStep = 0; sfx.phew(); setHTML($('#resetZone'), '<button class="reset-btn" data-action="reset">Reset la run</button>'); }
     else if (a === 'resetYes') {
       if (resetStep < 3) { resetStep++; sfx.danger(resetStep); setHTML($('#resetZone'), resetBox()); }
-      else { resetStep = 0; sfx.danger(4); await api('/api/run/abandon'); toast('Run effacée', null, 'death', 'Une nouvelle aventure commence.'); tab = 'mountain'; location.hash = 'mountain'; render(); }
+      else { resetStep = 0; sfx.danger(4); await api('/api/run/abandon'); toast('Run effacée', null, 'death', 'Une nouvelle aventure commence.'); tab = 'mountain'; location.hash = 'mountain'; render(); setTimeout(() => startIntro(false), 600); }
     }
     else if (a === 'skinMenu') { sfx.open(); await skinMenu(key); }
     else if (a === 'skinClose') { sfx.close(); $('#skinModal')?.remove(); }
@@ -1846,6 +1848,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rivalSave') { const list = (rivalPicker.list || []).filter((f) => rivalSel.has(f.puuid)); await api('/api/run/rivals', { list }); $('#rivalModal')?.remove(); sfx.item(); toast(list.length ? `Rival${list.length > 1 ? 's' : ''} : ${list.map((f) => f.name.split('#')[0]).join(' et ')}` : 'Plus de rival ami', null, 'gold', 'Ils grimpent la montagne avec toi.'); }
     else if (a === 'devMin') { const d = $('#devPanel'); d.classList.toggle('mini'); devSave(d); renderDev(); }
     else if (a === 'devIntro') startIntro(true);
+    else if (a === 'devDexReset') { if (dexArm && Date.now() - dexArm < 4000) { dexArm = 0; await api('/api/dex/reset'); toast('Pokédex remis à zéro', null, 'death', 'Seulement le tien : ceux des autres ne bougent pas.'); } else { dexArm = Date.now(); toast('Reset du Pokédex', null, 'warn', 'Clique encore dans les 4 s pour confirmer.'); } }
+    else if (a === 'devProfile') { const to = el.dataset.p; const r = await api('/api/profile', { profile: to }); if (r?.ok) toast(to === 'admin' ? 'Sauvegarde admin' : 'Sauvegarde normale', null, 'gold', to === 'admin' ? 'Tu joues sur une copie de test : ta vraie run ne bouge pas.' : 'Retour sur ta vraie run.'); }
     else if (a === 'devSession') showSession(JSON.parse(localStorage.getItem('nuzlol-session') || 'null') || bootSnap || sessSnap(), true);
     else if (a === 'closeSession') { const m = $('#sessModal'); m?.classList.add('closing'); setTimeout(() => m?.remove(), 260); }
     else if (a === 'borderless') { await api('/api/lol/borderless'); sfx.item(); toast('LoL passe en Sans bordure', null, 'gold', 'Pris en compte à la prochaine partie (ou relance la partie en cours).'); }

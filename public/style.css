@@ -1813,3 +1813,7 @@ body.fxtrans img:not(.ld):not(.pbimg) { background: linear-gradient(90deg, #1b24
 .rw .rw-i.rib { color: var(--rc); } .rw-evo b { color: #fde68a; } .rw-evo .rw-i { color: #fde68a; font-size: 14px; }
 .reward:not(.got):not(.next) { opacity: .7; }
 @media (max-width: 760px) { .rewards.rw5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.devprof .seg { display: flex; gap: 6px; }
+.devprof .seg button { flex: 1; padding: 6px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.05); color: inherit; cursor: pointer; font: inherit; }
+.devprof .seg button.on { background: #7c3aed; border-color: #a78bfa; color: #fff; }
+.pension h2[data-tip] { cursor: help; }
