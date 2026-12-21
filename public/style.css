@@ -1497,3 +1497,4 @@ body:not([data-tabs="side"]) nav.tabs { max-width: 100%; overflow-x: auto; scrol
 @media (max-width: 1300px) { .teamwrap .grid.team2 > .card { flex-basis: calc((100% - 20px) / 3); } }
 @media (max-width: 760px) { .teamwrap .grid.team2 > .card { flex-basis: 100%; } }
 .tinsight2 { background: linear-gradient(180deg, var(--glass2), var(--glass)); }
+.rewards { display: flex; flex-wrap: nowrap; gap: 8px; } .rewards .reward { flex: 1 1 0; min-width: 0; } @media (max-width: 900px) { .rewards { flex-wrap: wrap; } .rewards .reward { flex-basis: 110px; } }
