@@ -137,6 +137,7 @@ function levelUp(s, c, now, ctx, effects) {
 function kill(s, c, now, ctx, effects, reason) {
   c.status = 'dead';
   c.diedAt = now;
+  c.diedGame = s.counters.counted;
   c.resting = false;
   log(s, now, 'death', `${nameOf(ctx, c.key)} est mort (${reason}).`, { key: c.key });
   effects.push({ type: 'death', key: c.key, link: c.link, reason });
@@ -638,6 +639,13 @@ export function trainerProgress(s, now = Date.now()) {
   return effects;
 }
 
+// champion favori : photo de profil et petit perso sur la montagne
+export function setFavorite(state, key) {
+  const s = clone(state);
+  if (key != null && !s.champions[key]) throw new RuleError('Champion inconnu.');
+  s.favorite = key == null || s.favorite === key ? null : key;
+  return { state: s, effects: [] };
+}
 export function setSkin(state, key, num) {
   const s = clone(state);
   const c = s.champions[key];
@@ -738,6 +746,7 @@ export function publicView(s) {
     lastRank: s.lastRank,
     badges: s.badges,
     event: s.event,
+    favorite: s.favorite || null,
     champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons }) =>
       ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons })),
   };
@@ -861,6 +870,7 @@ export function normalize(state) {
   s.casuDone ||= [];
   s.arena ??= null;
   s.friendRivals ||= [];
+  s.favorite ??= null;
   if (s.rival === undefined) s.rival = s.rules.rival.enabled ? { name: 'Kaï', ladder: Math.max(900, (ladder(s.lastRank) ?? 900) - 150) } : null;
   return s;
 }

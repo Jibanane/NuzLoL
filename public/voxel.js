@@ -38,6 +38,31 @@ for (let k = 0; k <= 600; k++) {
   if (!onPath.has(key) && H[i]?.[j] > 0) { onPath.add(key); path.push([i, j]); tree[i][j] = false; }
 }
 const pathAt = (t) => path[Math.max(0, Math.min(path.length - 1, Math.round(t * (path.length - 1))))];
+// décors LoL qui apparaissent quand on zoome : une case voisine du sentier, à une hauteur donnée
+const PROPS = [
+  { t: 0.015, name: 'Tourelle', sp: ['..bb..', '.bccb.', '.bbbb.', '..gg..', '..gg..', '.gggg.', 'gggggg'], pal: { b: '#3b82f6', c: '#bfdbfe', g: '#64748b' } },
+  { t: 0.07, name: 'Gromp', sp: ['.g..g.', 'gggggg', 'gyggyg', 'gggggg', '.g..g.'], pal: { g: '#65a30d', y: '#fde047' } },
+  { t: 0.12, name: 'Champignon', sp: ['.pppp.', 'pgppgp', 'pppppp', '..ww..', '..ww..'], pal: { p: '#7c3aed', g: '#4ade80', w: '#e5e7eb' } },
+  { t: 0.18, name: 'Balise', sp: ['.yy.', 'yrry', '.yy.', '.bb.', '.bb.', 'bbbb'], pal: { y: '#facc15', r: '#ef4444', b: '#57534e' } },
+  { t: 0.25, name: 'Buff bleu', sp: ['..cc..', '.cbbc.', 'cbbbbc', '.bwwb.', '.b..b.'], pal: { b: '#1d4ed8', c: '#93c5fd', w: '#e0f2fe' } },
+  { t: 0.32, name: 'Fruit de miel', sp: ['.yy.', 'yooy', '.yy.', '.gg.', 'g..g'], pal: { y: '#fde68a', o: '#f59e0b', g: '#16a34a' } },
+  { t: 0.39, name: 'Buff rouge', sp: ['r.rr.r', '.rrrr.', 'rryyrr', '.rrrr.', '.r..r.'], pal: { r: '#b91c1c', y: '#fbbf24' } },
+  { t: 0.46, name: 'Forge', sp: ['..oo..', '.oyyo.', '..oo..', 'aaaaaa', '.aaaa.', '..aa..'], pal: { o: '#f97316', y: '#fde047', a: '#475569' } },
+  { t: 0.53, name: 'Balise', sp: ['.yy.', 'yrry', '.yy.', '.bb.', '.bb.', 'bbbb'], pal: { y: '#facc15', r: '#ef4444', b: '#57534e' } },
+  { t: 0.6, name: 'Héraut', sp: ['.pppp.', 'pwppwp', 'pppppp', '.p..p.'], pal: { p: '#9333ea', w: '#f0abfc' } },
+  { t: 0.68, name: 'Poro', sp: ['.wwww.', 'wbwwbw', 'wwppww', '.wwww.'], pal: { w: '#f8fafc', b: '#1e293b', p: '#f472b6' } },
+  { t: 0.75, name: 'Œuf de glace', sp: ['.cc.', 'cwcc', 'cccc', 'cccc', '.cc.'], pal: { c: '#7dd3fc', w: '#f0f9ff' } },
+  { t: 0.82, name: 'Poro', sp: ['.wwww.', 'wbwwbw', 'wwppww', '.wwww.'], pal: { w: '#f8fafc', b: '#1e293b', p: '#f472b6' } },
+  { t: 0.9, name: 'Fosse du Baron', sp: ['.pppp.', 'pvvvvp', 'pvkkvp', 'pvvvvp', '.pppp.'], pal: { p: '#581c87', v: '#a855f7', k: '#1e1b4b' } },
+  { t: 1, name: 'Nexus', sp: ['..cc..', '.cwwc.', 'cwccwc', '.cwwc.', '..cc..', '.gggg.'], pal: { c: '#38bdf8', w: '#e0f2fe', g: '#94a3b8' } },
+].map((p) => {
+  const [i, j] = pathAt(p.t);
+  let best = [i, j];
+  for (const [di, dj] of [[2, 0], [0, 2], [-2, 0], [0, -2], [1, 1], [-1, -1]]) { const a = i + di, b = j + dj; if (H[a]?.[b] > 0 && !onPath.has(a * N + b) && Math.abs(H[a][b] - H[i][j]) < 4) { best = [a, b]; break; } }
+  if (p.t === 1) best = [i, j];
+  tree[best[0]][best[1]] = false;
+  return { ...p, cell: best };
+});
 // hautes herbes (event) : quelques cellules basses fixes
 const grass = [];
 for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (H[i][j] > 0 && H[i][j] < 9 && !onPath.has(i * N + j) && C[i][j] > 0.62) grass.push([i, j]);
@@ -60,10 +85,8 @@ export function createVoxelMountain() {
   const canvas = document.createElement('canvas'); canvas.className = 'voxel';
   canvas.width = LW; canvas.height = LH;
   const over = document.createElement('canvas'); over.className = 'voxlabels';
-  const ui = document.createElement('div'); ui.className = 'voxui';
-  ui.innerHTML = '<button data-z="-1" title="Dézoomer">−</button><button data-z="1" title="Zoomer">+</button><button data-z="me" title="Zoomer sur ton drapeau">Me centrer</button><button data-z="0" title="Vue d\'ensemble">Vue globale</button>';
-  const hint = document.createElement('div'); hint.className = 'voxhint'; hint.textContent = 'Molette : zoom · glisser : tourner';
-  wrap.append(canvas, over, ui, hint);
+  const hint = document.createElement('div'); hint.className = 'voxhint'; hint.textContent = 'Molette : zoom · double-clic : sur toi · glisser : tourner';
+  wrap.append(canvas, over, hint);
   const g = canvas.getContext('2d'); const o = over.getContext('2d');
   let angle = 0.6, vel = 0.0016, drag = null, raf = 0, last = 0;
   const FH = 3; // hauteur du point visé en vue globale (centre la montagne)
@@ -79,11 +102,7 @@ export function createVoxelMountain() {
   canvas.addEventListener('pointerup', () => { drag = null; });
   canvas.addEventListener('wheel', (e) => { e.preventDefault(); zTarget = Math.max(ZMIN, Math.min(ZMAX, zTarget * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
   canvas.addEventListener('dblclick', () => { zTarget = zTarget > 1.5 ? 1 : 2.6; });
-  ui.addEventListener('click', (e) => {
-    const b = e.target.closest('button'); if (!b) return;
-    const z = b.dataset.z;
-    zTarget = z === 'me' ? 2.8 : z === '0' ? 1 : Math.max(ZMIN, Math.min(ZMAX, zTarget * (z === '1' ? 1.4 : 1 / 1.4)));
-  });
+
 
   // projection : monde -> écran interne (avec zoom centré sur le point suivi)
   let cs = 1, sn = 0, pf = [0, 0];
@@ -155,12 +174,47 @@ export function createVoxelMountain() {
     }
   }
 
+  function sprite(X, Y, k, rows, pal) {
+    const w = rows[0].length, h = rows.length;
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const ch = rows[r][c]; if (ch !== '.') R(X + (c - w / 2) * k, Y - (h - r) * k, k, k, pal[ch]); }
+  }
+  function drawProps(t) {
+    const a = Math.min(1, (zoom - 1.5) / 0.5); if (a <= 0) return;
+    g.globalAlpha = a;
+    for (const p of PROPS) {
+      const [i, j] = p.cell; const [X, Y] = project(i - cx, j - cx, H[i][j]);
+      if (X < -20 || X > LW + 20 || Y < -20 || Y > LH + 30) continue;
+      const k = Math.max(1, zoom * 0.8); const bob = p.name === 'Poro' && !reduce.matches ? Math.round(Math.abs(Math.sin(t / 250 + p.t * 20)) * -k) : 0;
+      g.fillStyle = 'rgba(0,0,0,.25)'; R(X - 3 * k, Y - 0.5 * k, 6 * k, k);
+      sprite(X, Y + bob, k, p.sp, p.pal);
+    }
+    g.globalAlpha = 1;
+  }
+  // ton champion favori : une petite plaque 2,5D (illustration de chargement) qui pivote doucement
+  let favImg = null; let favSrc = null;
+  function drawFav(m, t) {
+    const f = state.fav; if (!f) return false;
+    if (favSrc !== f.src) { favSrc = f.src; favImg = new Image(); favImg.src = f.src; }
+    if (!favImg.complete || !favImg.naturalWidth) return false;
+    const bob = reduce.matches ? 0 : Math.round(Math.sin(t / 300) * zoom);
+    const [X, Y0] = at(m.t); const Y = Y0 + bob; const k = Math.max(1, zoom * 1.1);
+    const w = 9 * k, h = 16 * k; const sw = reduce.matches ? 1 : Math.cos(t / 900); const vw = Math.max(1.5 * k, Math.abs(sw) * w);
+    g.fillStyle = 'rgba(0,0,0,.35)'; R(X - 5 * k, Y - k, 10 * k, 2 * k);
+    R(X - 3 * k, Y - 2 * k, 6 * k, 2 * k, '#334155');
+    const depth = (1 - Math.abs(sw)) * 2.5 * k;
+    R(X - vw / 2 + (sw > 0 ? -depth : vw), Y - 2 * k - h, depth, h, f.shiny ? '#b8860b' : '#1e293b');
+    g.imageSmoothingEnabled = false;
+    g.save(); g.translate(X, 0); if (sw < 0) g.scale(-1, 1); g.drawImage(favImg, 0, 0, favImg.naturalWidth, favImg.naturalWidth * 1.75, -vw / 2, Y - 2 * k - h, vw, h); g.restore();
+    g.strokeStyle = f.shiny ? '#f5c542' : '#e8ecff'; g.lineWidth = 1; g.strokeRect(Math.round(X - vw / 2) + 0.5, Math.round(Y - 2 * k - h) + 0.5, Math.round(vw) - 1, Math.round(h) - 1);
+    return true;
+  }
   function drawDivision(d) {
     const [X, Y] = at(d.t); const k = Math.max(1, zoom * 0.9);
     R(X - k, Y - 4 * k, 2 * k, 4 * k, d.reached ? '#f5e7c6' : '#6b7280'); R(X - 1.5 * k, Y - 5 * k, 3 * k, k, d.reached ? d.color : '#4b5563');
   }
 
   function drawMarker(m, t) {
+    if (m.me && drawFav(m, t)) return;
     const bob = reduce.matches ? 0 : Math.round(Math.sin(t / 300 + (m.me ? 0 : 2)) * zoom);
     const [X, Y0] = at(m.t); const Y = Y0 + bob; const k = Math.max(1, zoom * (m.me ? 1.1 : 0.9));
     R(X, Y - 14 * k, k, 14 * k, '#e8ecff');
@@ -246,6 +300,7 @@ export function createVoxelMountain() {
     const labels = [];
     if (ev === 'tallGrass') tallGrass(t);
     if (zoom >= 1.45) for (const d of state.divisions) drawDivision(d);
+    drawProps(t);
     for (const c of state.camps) drawCamp(c, t);
     if (ev === 'pc') labels.push(pcBuilding());
     if (ev === 'gift' || ev === 'candy') gift(t, me);
@@ -272,16 +327,17 @@ export function createVoxelMountain() {
       const tw = o.measureText(text).width; const pw = tw + 14, ph = (opt.size || 12) + 9;
       const X = Math.round(ox + x * s - pw / 2), Y = Math.round(oy + y * s - ph);
       if (X > w || X + pw < 0 || Y > h || Y + ph < 0) return;
-      o.globalAlpha = opt.dim ? 0.55 : 1;
+      o.globalAlpha = (opt.dim ? 0.55 : 1) * (opt.fade ?? 1);
       o.fillStyle = 'rgba(8,12,26,.82)'; o.strokeStyle = color; o.lineWidth = opt.bold ? 2 : 1.2;
       o.beginPath(); o.roundRect(X, Y, pw, ph, ph / 2); o.fill(); o.stroke();
       o.fillStyle = opt.text || '#fff'; o.textBaseline = 'middle'; o.fillText(text, X + 7, Y + ph / 2 + 0.5);
       o.globalAlpha = 1;
     };
     const k = Math.max(1, zoom * 1.15);
-    for (const c of state.camps) { const [X, Y] = at(c.t); chip(X + 4 * k, Y - 17 * k, c.label, c.color, { dim: !c.reached && !c.next, bold: c.next, size: zoom > 1.6 ? 13 : 11 }); }
+    for (const c of state.camps) { const [X, Y, dz] = at(c.t); if (dz < -1) continue; chip(X + 4 * k, Y - 17 * k, c.label, c.color, { dim: !c.reached && !c.next, bold: c.next, size: zoom > 1.6 ? 13 : 11, fade: Math.min(1, (dz + 1) / 4) }); }
     if (zoom >= 1.6) for (const d of state.divisions) { const [X, Y] = at(d.t); chip(X, Y - 6 * Math.max(1, zoom * 0.9), d.label, d.color, { dim: !d.reached, size: 10 }); }
-    for (const m of state.markers) { if (!m.label) continue; const [X, Y] = at(m.t); chip(X + 3, Y - 20 * Math.max(1, zoom * (m.me ? 1.1 : 0.9)), m.label, m.color, { bold: m.me, size: m.me ? 13 : 11 }); }
+    for (const m of state.markers) { if (!m.label) continue; const [X, Y] = at(m.t); chip(X + 3, Y - (m.me && state.fav ? 22 : 20) * Math.max(1, zoom * (m.me ? 1.1 : 0.9)), m.label, m.color, { bold: m.me, size: m.me ? 13 : 11 }); }
+    if (zoom >= 2.3) for (const p of PROPS) { const [i, j] = p.cell; const [X, Y, dz] = project(i - cx, j - cx, H[i][j]); if (dz > 0) chip(X, Y - 8 * zoom * 0.8, p.name, '#94a3b8', { size: 10, dim: true }); }
     for (const l of extra) chip(l.x, l.y, l.text, l.color, { bold: true, size: 12 });
   }
 
@@ -295,6 +351,7 @@ export function createVoxelMountain() {
   raf = requestAnimationFrame(loop);
   return {
     canvas: wrap,
+    zoomMe() { zTarget = 2.8; },
     update(s) { state = { camps: [], markers: [], divisions: [], event: null, ...s }; if (reduce.matches) draw(performance.now()); },
   };
 }

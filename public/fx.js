@@ -116,6 +116,17 @@ export const sfx = {
   // envoi au PC : petit bip qui descend et se range
   pcSend: play(() => { [84, 79, 76, 72].forEach((n, i) => pluck(n, i * 0.06, { dur: 0.12, vol: 0.06, bright: 4000, type: 'square' })); whoosh(0.05, { dur: 0.35, from: 5000, to: 600, vol: 0.04 }); bell(91, 0.32, { dur: 0.5, vol: 0.04, ratio: 2, index: 0.7 }); }),
   // danger (reset) : de plus en plus grave et tendu selon l'étape
+  // dégonflage + « ouf » : l'air sort, puis deux notes qui se posent et un petit carillon rassurant
+  phew: play(() => {
+    whoosh(0, { dur: 0.55, from: 2600, to: 180, vol: 0.06, q: 2.2 });
+    [76, 72, 69, 64].forEach((n, i) => pluck(n, 0.04 + i * 0.07, { dur: 0.14, vol: 0.05, bright: 1500 - i * 250 }));
+    pad([60, 64, 67], 0.36, { dur: 0.9, vol: 0.035, cutoff: 1400, attack: 0.08 });
+    bell(84, 0.42, { dur: 0.7, vol: 0.035, ratio: 2, index: 0.6 });
+  }),
+  // survol des boutons et onglets : petit « tic » feutré et aigu
+  hover: play(() => { pluck(91, 0, { dur: 0.05, vol: 0.022, bright: 6000 }); bell(103, 0.005, { dur: 0.12, vol: 0.012, ratio: 3, index: 0.5 }); }),
+  // ouverture du mode Casu
+  casu: play(() => { whoosh(0, { dur: 0.35, from: 400, to: 4000, vol: 0.05 }); [72, 76, 79, 83, 88].forEach((n, i) => pluck(n, 0.05 + i * 0.05, { dur: 0.25, vol: 0.05, bright: 3500 })); bell(95, 0.32, { dur: 0.8, vol: 0.04, ratio: 2, index: 0.8 }); }),
   danger: (step = 1) => { if (muted) return; try {
     const base = 64 - step * 3;
     pad([base, base + 1, base + 6], 0, { dur: 0.9 + step * 0.2, vol: 0.03 + step * 0.006, cutoff: 800 + step * 300, attack: 0.04 });

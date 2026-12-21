@@ -125,15 +125,15 @@ function render() {
     : u.status === 'restart' ? '<span class="pill">Redémarre l\'app pour finir la mise à jour</span>'
       : u.status === 'error' ? `<span class="pill" title="${esc(u.error)}">⚠ Mises à jour</span>` : '';
   setHTML($('#muteBtn'), ico(isMuted() ? 'mute' : 'sound'));
-  $('#stats').innerHTML = run && run.status !== 'starter' ? [
-    `<span class="pill trainer">🎒 ${esc(run.trainer)}</span>`,
-    `<span class="pill">Parties ${run.counters.counted} · <b class="w">${run.counters.wins}V</b> <b class="l">${run.counters.losses}D</b></span>`,
-    run.lastRank ? `<span class="pill" style="border-color:${TIER_COLORS[run.lastRank.tier]}">${esc(S.tiers[run.lastRank.tier] || run.lastRank.tier)} ${esc(run.lastRank.division || '')} · ${run.lastRank.leaguePoints} LP</span>` : '',
-    run.badges.length ? `<span class="pill">🏅 ${run.badges.length}</span>` : '',
-    run.rules.trainer?.enabled ? `<span class="pill gold-pill" data-action="goTab" data-t="trainer" title="Niveau total de dresseur">🎖 ${S.trainerLevel} · ${esc(trainerInfo().title)}</span>` : '',
-    run.rules.seasons?.enabled && S.season ? `<span class="pill season" title="${esc(S.season.text)}">${S.season.icon} ${esc(S.season.name)}</span>` : '',
-    `<span class="pill">${nextCapture(run)}</span>`,
-  ].join('') : '';
+  const fav = run?.favorite && run.champions[run.favorite] ? run.favorite : null;
+  const evName = run?.event?.name;
+  setHTML($('#stats'), run && run.status !== 'starter' ? [
+    `<button class="pill hb trainer" data-action="goTab" data-t="trainer" title="Ton profil de dresseur">${fav ? `<img class="pfp" src="${img(fav)}" alt="">` : `<span class="pfp none">${ico('trainer')}</span>`}<b>${esc(run.trainer)}</b>${run.rules.trainer?.enabled ? `<small>${S.trainerLevel} · ${esc(trainerInfo().title)}</small>` : ''}</button>`,
+    `<button class="pill hb" data-action="goTab" data-t="log" title="Tes statistiques">Parties ${run.counters.counted} · <b class="w">${run.counters.wins}V</b> <b class="l">${run.counters.losses}D</b></button>`,
+    run.lastRank ? `<button class="pill hb" data-action="rankZoom" style="border-color:${TIER_COLORS[run.lastRank.tier]}" title="Voir ton perso sur la montagne">${esc(S.tiers[run.lastRank.tier] || run.lastRank.tier)} ${esc(run.lastRank.division || '')} · ${run.lastRank.leaguePoints} LP</button>` : '',
+    evName ? `<button class="pill hb evpill" data-action="goTab" data-t="mountain" title="${esc(run.event.text || '')}">${ico('star')} ${esc(evName)}</button>` : '',
+    `<button class="pill hb" data-action="goTab" data-t="wheel">${ico('wheel')} ${esc(nextCapture(run).replace('🎯 ', ''))}</button>`,
+  ].join('') : '');
 
   const bn = $('#banners');
   if (!bn.contains(document.activeElement) || !document.activeElement.matches('input,select,textarea')) setHTML(bn, banners());
@@ -149,6 +149,7 @@ function render() {
       team: teamView, wheel: wheelView, trainer: trainerView, mountain: mountainView, pc: pcView, bag: bagView, dead: deadView, log: logView, multi: multiView, rules: rulesView, manual: manualView,
     }[tab] || mountainView)());
   }
+  eventBg(run);
   renderDev();
   if (detailKey) renderDetail();
   if (tab === 'mountain' && run && run.status !== 'starter') mountVoxel();
@@ -157,12 +158,29 @@ function render() {
   checkNick();
 }
 
+// fond du site qui change quand un event est actif
+const BALLOON = '<svg viewBox="0 0 40 56" class="balloon"><defs><clipPath id="bc"><ellipse cx="20" cy="18" rx="17" ry="18"/></clipPath></defs><g clip-path="url(#bc)"><rect width="40" height="40" fill="#d946ef"/>' + [0, 1, 2, 3].map((i) => `<rect x="${4 + i * 9}" width="4.5" height="40" fill="#111827"/>`).join('') + '</g><circle cx="20" cy="17" r="5" fill="#fde68a"/><path d="M8 32 L15 44 M32 32 L25 44" stroke="#cbd5e1" stroke-width="1"/><rect x="14" y="44" width="12" height="8" rx="1.5" fill="#7c4a24"/></svg>';
+function eventBg(run) {
+  const type = run?.status === 'active' ? run.event?.type || '' : '';
+  let el = $('#evbg'); if (!el) { el = document.createElement('div'); el.id = 'evbg'; document.body.prepend(el); }
+  if (el.dataset.t === type) return; el.dataset.t = type; document.body.dataset.event = type;
+  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
+  el.innerHTML = type === 'teamRocket' ? `<div class="evb-balloon">${BALLOON}</div><div class="evb-balloon far">${BALLOON}</div>`
+    : type === 'superBall' ? many(7, (i) => `<span class="evb-ball" style="left:${8 + i * 13}%;animation-delay:${-i * 2.3}s;--s:${0.6 + (i % 3) * 0.25}"></span>`)
+    : type === 'tallGrass' ? `<div class="evb-grass"></div>${many(9, (i) => `<span class="evb-leaf" style="left:${5 + i * 11}%;animation-delay:${-i * 1.7}s"></span>`)}`
+    : type === 'pc' ? `<div class="evb-pc"></div>${many(6, (i) => `<span class="evb-cross" style="left:${10 + i * 15}%;animation-delay:${-i * 2}s"></span>`)}`
+    : type === 'flash' ? '<div class="evb-flash"></div>'
+    : type === 'role' ? '<div class="evb-role"></div>'
+    : type === 'rival' ? many(5, (i) => `<span class="evb-spark" style="top:${15 + i * 16}%;animation-delay:${-i * 1.3}s"></span>`) : '';
+}
 function nextCapture(run) {
   const r = run.rules; const c = run.counters;
   const left = r.capture.placementGames - c.counted;
-  if (left > 0) return `🎯 Capture à chaque victoire (${left} partie${left > 1 ? 's' : ''})`;
-  if (c.captureMilestone != null && run.lastRank) return `🎯 Capture au prochain palier de ${r.capture.lpStep} LP`;
-  return `🎯 Capture dans ${r.capture.winsStep - c.winsSinceCapture} victoire(s)`;
+  if (run.pending?.wheels?.length) return `🎯 Roulette prête !`;
+  if (left > 0) return `🎯 Roulette à chaque victoire (${left} partie${left > 1 ? 's' : ''})`;
+  if (c.captureMilestone != null && run.lastRank) return `🎯 Roulette au prochain palier de ${r.capture.lpStep} LP`;
+  const n = r.capture.winsStep - c.winsSinceCapture;
+  return `🎯 Roulette dans ${n} victoire${n > 1 ? 's' : ''}`;
 }
 
 function banners() {
@@ -221,7 +239,6 @@ function card(c, opts = {}) {
   const tags = [
     c.legendary ? '<span class="tag legend">🌟 Légendaire</span>' : '',
     c.held ? `<span class="tag held" title="${esc(S.items[c.held]?.name)}">${itemIco(c.held, S.items[c.held]?.icon)} ${esc(S.items[c.held]?.name)}</span>` : '',
-    c.shiny ? '<span class="tag plat">Shiny</span>' : '',
     c.stage ? `<span class="tag gold">${'★'.repeat(c.stage)}</span>` : '',
     c.mood === 'angry' && c.status === 'team' ? `<span class="tag angry">😠 ${c.sinceLastPlayed}/${run.rules.neglect.leaveAfter}</span>` : '',
     c.resting ? '<span class="tag tired">😴 Refuse</span>' : '',
@@ -229,7 +246,7 @@ function card(c, opts = {}) {
     c.status === 'gone' ? '<span class="tag angry">Parti</span>' : '',
   ].join('');
   const dead = c.status === 'dead' || c.status === 'gone';
-  return `<div class="card ${c.shiny ? 'shiny' : ''} ${c.legendary ? 'legendary' : ''} stage${c.stage} ${dead ? 'dead' : ''} ${S.lol.pick === c.key ? 'picked' : ''}" data-action="detail" data-key="${esc(c.key)}" style="--splash:url('${cardSplash(c)}')">
+  return `<div class="card ${c.shiny ? 'shiny' : ''} ${c.legendary ? 'legendary' : ''} stage${c.stage} ${dead ? 'dead' : ''} ${S.lol.pick === c.key ? 'picked' : ''}" data-action="detail" data-key="${esc(c.key)}" style="--splash:url('${cardSplash(c)}');--load:url('${loadArt(c)}')">
     <div class="art"></div>
     ${(c.ribbons || []).length ? `<div class="cribbons" data-tip="ribbon:${esc(`Gagnés en montant de niveau : ${c.ribbons.join(', ')}. Un ruban aux niveaux 2 (Bronze), 4 (Argent), 7 (Or) et 9 (Platine).`)}">${c.ribbons.map(() => `<i>${ico('ribbon')}</i>`).join('')}</div>` : ''}
     <div class="top"><div class="pwrap"><img class="portrait" src="${img(c.key)}" alt=""><span class="lvbadge">${c.level}</span></div>
@@ -406,10 +423,42 @@ function rewardTrack(c, nextLv) {
     return `<div class="reward ${got ? 'got' : ''} ${Number(lv) === nextLv ? 'next' : ''}"><div class="rlv">Niv. ${lv}</div>${r.title ? `<div class="gold">${esc(r.title)}</div>` : ''}${r.ribbon ? `<div>${ico('ribbon')} ${esc(r.ribbon)}</div>` : ''}${r.item ? `<div>${itemIco(r.item, S.items[r.item].icon)} ${esc(S.items[r.item].name)}</div>` : ''}</div>`;
   }).join('');
 }
+function statsPanel() {
+  const run = S.run; const c = run.counters; const ch = Object.values(run.champions);
+  const res = run.log.filter((x) => x.type === 'win' || x.type === 'loss');
+  let streak = 0; let bestW = 0; let bestL = 0; let curL = 0;
+  for (const x of res) { if (x.type === 'win') { streak++; curL = 0; } else { curL++; streak = 0; } bestW = Math.max(bestW, streak); bestL = Math.max(bestL, curL); }
+  const wr = c.counted ? Math.round((100 * c.wins) / c.counted) : 0;
+  const kills = ch.reduce((a, x) => a + (x.kills || 0), 0);
+  const dead = ch.filter((x) => x.status === 'dead');
+  const life = (x) => Math.max(0, (x.status === 'dead' ? (x.diedGame ?? c.counted) : c.counted) - (x.caughtGame || 0));
+  const days = (x) => Math.max(0, ((x.diedAt || Date.now()) - (x.caughtAt || Date.now())) / 86400000);
+  const top = (f) => ch.slice().sort((a, b) => f(b) - f(a))[0];
+  const most = top((x) => x.games || 0); const killer = top((x) => x.kills || 0); const surv = top(life);
+  const tile = (v, label, col) => `<div class="stile" style="--c:${col}"><b>${v}</b><span>${label}</span></div>`;
+  const nm = (x) => esc(x.nickname || cname(x.key));
+  const rows = ch.slice().sort((a, b) => (b.games || 0) - (a.games || 0) || life(b) - life(a));
+  return `<div class="panel statsbig"><h2>Statistiques de la run</h2>
+    <div class="stiles">
+      ${tile(c.counted, 'parties jouées', '#60a5fa')}${tile(c.wins, 'victoires', '#34d399')}${tile(c.losses, 'défaites', '#f87171')}${tile(`${wr} %`, 'de victoires', '#a3e635')}
+      ${tile(c.voided || 0, 'parties à vide', '#94a3b8')}${tile(kills, 'kills', '#f5c542')}${tile(ch.length, 'champions capturés', '#a78bfa')}${tile(dead.length, 'morts', '#ef4444')}
+      ${tile(ch.filter((x) => x.shiny).length, 'shiny', '#fde68a')}${tile(ch.filter((x) => x.stage > 0).length, 'évolutions', '#22d3ee')}${tile(run.badges.length, 'badges', '#fb923c')}${tile(bestW, 'meilleure série de victoires', '#4ade80')}
+    </div>
+    ${ch.length ? `<div class="srecords">
+      ${most?.games ? `<div data-action="detail" data-key="${esc(most.key)}"><img src="${img(most.key)}" alt=""><span>Le plus joué</span><b>${nm(most)}</b><em>${most.games} parties</em></div>` : ''}
+      ${killer?.kills ? `<div data-action="detail" data-key="${esc(killer.key)}"><img src="${img(killer.key)}" alt=""><span>Le plus de kills</span><b>${nm(killer)}</b><em>${killer.kills} kills</em></div>` : ''}
+      ${surv ? `<div data-action="detail" data-key="${esc(surv.key)}"><img src="${img(surv.key)}" alt=""><span>Plus longue vie</span><b>${nm(surv)}</b><em>${life(surv)} parties</em></div>` : ''}
+      ${bestL ? `<div><span class="sicon">${ico('streak')}</span><span>Pire série</span><b>${bestL} défaite${bestL > 1 ? 's' : ''}</b><em>d'affilée</em></div>` : ''}
+    </div>
+    <table class="stable"><thead><tr><th>Champion</th><th>Statut</th><th>Niv.</th><th>Parties</th><th>Victoires</th><th>Kills</th><th>Durée de vie</th></tr></thead><tbody>
+      ${rows.map((x) => `<tr data-action="detail" data-key="${esc(x.key)}" class="${x.status === 'dead' ? 'dead' : ''}"><td><img src="${img(x.key)}" alt="">${nm(x)}</td><td>${esc(STATUS_FR[x.status] || x.status)}</td><td>${x.level}</td><td>${x.games || 0}</td><td>${x.wins || 0}${x.games ? ` <small>(${Math.round((100 * (x.wins || 0)) / x.games)} %)</small>` : ''}</td><td>${x.kills || 0}</td><td>${life(x)} partie${life(x) > 1 ? 's' : ''} <small>· ${days(x) < 1 ? "moins d'un jour" : `${Math.round(days(x))} j`}</small></td></tr>`).join('')}
+    </tbody></table>` : ''}
+  </div>`;
+}
 function logView() {
   const items = [...S.run.log].reverse();
   const icons = { death: '☠', capture: '🔴', evolution: '✨', badge: '🏅', event: '🎲', void: '⛔', neglect: '😠', obedience: '😴', win: '🏆', loss: '💀', level: '⬆', item: '🎒', dev: '🛠', run: '🎬', move: '↔', build: '🛡' };
-  return `${timeline()}<div class="panel"><h2>Journal</h2><div class="log">${items.map((i) => `<div class="item ${esc(i.type)}"><time>${new Date(i.t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</time><span class="li">${icons[i.type] || '•'}</span><span>${esc(i.msg)}</span></div>`).join('')}</div></div>
+  return `${statsPanel()}${timeline()}<div class="panel"><h2>Journal</h2><div class="log">${items.map((i) => `<div class="item ${esc(i.type)}"><time>${new Date(i.t).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</time><span class="li">${icons[i.type] || '•'}</span><span>${esc(i.msg)}</span></div>`).join('')}</div></div>
   ${S.history.length ? `<div class="panel"><h2>Runs précédentes</h2><div class="log">${[...S.history].reverse().map((h) => `<div class="item"><time>${new Date(h.endedAt).toLocaleDateString('fr-FR')}</time><span>${h.games} parties, ${h.wins} victoires, ${h.captures} captures${h.bestTier ? `, meilleur rang ${esc(S.tiers[h.bestTier] || h.bestTier)}` : ''}${h.abandoned ? ' (abandonnée)' : ''}</span></div>`).join('')}</div></div>` : ''}`;
 }
 
@@ -422,7 +471,7 @@ const ladder = (r) => {
 };
 const ALT = (l) => Math.round(2000 + l * 1.24); // altitude en mètres d'après l'échelle de LP
 const ladderT = (l) => Math.max(0, Math.min(1.05, l / 3200));
-let voxel = null;
+let voxel = null; let zoomMeNext = false;
 function mountainView() {
   const run = S.run;
   const others = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p) => ({ name: p.name, rank: p.view.lastRank }));
@@ -431,20 +480,20 @@ function mountainView() {
   const here = l == null ? null : ALT(l);
   const r = run.rules; const c = run.counters;
   const curT = run.lastRank ? Math.min(7, TIERS.indexOf(run.lastRank.tier)) : -1;
-  // échelle des rangs : de vrais paliers empilés, du Fer (en bas) à Maître+ (en haut)
+  // échelle des rangs : un palier par rang, chacun découpé en 4 divisions (IV → I), du Fer (en bas) à Maître+ (en haut)
   const stairs = TIERS.slice(0, 8).map((t, i) => {
-    const inTier = i === curT ? Math.max(0, Math.min(1, ((l ?? 0) - i * 400) / 400)) : 0;
-    const st = i === curT ? 'here' : i <= best ? 'ok' : i === Math.max(curT, best) + 1 ? 'next' : '';
-    return `<div class="stair ${st}" style="--c:${TIER_COLORS[t]};--i:${i}">
-      <div class="stop"><span class="sname">${esc(S.tiers[t])}${i === 7 ? ' +' : ''}</span><em>${ALT(i * 400).toLocaleString('fr-FR')} m</em></div>
-      ${i === curT ? `<div class="sprog"><div style="width:${Math.round(inTier * 100)}%"></div>${i < 7 ? ['IV', 'III', 'II', 'I'].map((d, k) => `<b style="left:${k * 25}%" class="${run.lastRank.division === d ? 'on' : ''}">${d}</b>`).join('') : ''}</div><div class="shere">${ico('runner')} ${esc(run.lastRank.division || '')} · ${run.lastRank.leaguePoints} LP</div>` : st === 'next' ? `<div class="snext">Prochain palier</div>` : ''}
-    </div>`;
+    const st = i === curT ? 'here' : i <= best || (l != null && l >= (i + 1) * 400) ? 'ok' : i === Math.max(curT, best) + 1 ? 'next' : '';
+    const divs = i < 7 ? ['IV', 'III', 'II', 'I'].map((d, k) => {
+      const from = i * 400 + k * 100; const fill = l == null ? 0 : Math.max(0, Math.min(1, (l - from) / 100));
+      return `<span class="dv ${fill >= 1 ? 'full' : fill > 0 ? 'cur' : ''}"><i style="width:${Math.round(fill * 100)}%"></i><b>${d}</b></span>`;
+    }).join('') : `<span class="dv wide ${l != null && l >= 2800 ? 'cur' : ''}"><i style="width:${l != null && l >= 2800 ? Math.min(100, ((l - 2800) / 400) * 100) : 0}%"></i><b>${l != null && l >= 2800 ? `${l - 2800} LP` : 'LP illimités'}</b></span>`;
+    return `<div class="stair ${st}" style="--c:${TIER_COLORS[t]}"><div class="stop"><span class="sname">${esc(S.tiers[t])}${i === 7 ? ' +' : ''}</span>${st === 'next' ? '<span class="snext">prochain</span>' : st === 'here' ? '<span class="snext here">tu es ici</span>' : ''}<em>${(i * 400).toLocaleString('fr-FR')} LP</em></div><div class="dvs">${divs}</div></div>`;
   }).reverse().join('');
   const ev = run.event;
-  return `${casuPanel(run)}<div class="panel adventure"><h2>Aventure <span class="grow"></span>${ev ? `<span class="evchip">${esc(ev.name)} actif</span>` : ''}</h2>
+  return `<div class="panel adventure"><h2>Aventure <span class="grow"></span>${ev ? `<span class="evchip">${esc(ev.name)} actif</span>` : ''}</h2>
     <div class="adv">
       <div class="alt">
-        <div class="alt-now">${run.lastRank ? `<small>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')}</small><b>${here.toLocaleString('fr-FR')} m</b><span>${run.lastRank.leaguePoints} LP · partie ${c.counted}</span>` : '<small>Pas encore classé</small><b>Camp de base</b><span>2 000 m</span>'}</div>
+        <div class="alt-now">${run.lastRank ? `<small>Ton rang</small><b>${esc(S.tiers[run.lastRank.tier])} ${esc(['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(run.lastRank.tier) ? '' : run.lastRank.division || '')}</b><span>${run.lastRank.leaguePoints} LP · ${l.toLocaleString('fr-FR')} LP depuis le Fer IV</span>` : '<small>Pas encore classé</small><b>Camp de base</b><span>Joue une classée pour grimper</span>'}</div>
         <div class="stairs">${stairs}</div>
       </div>
       <div class="vox" id="voxSlot"></div>
@@ -478,7 +527,7 @@ function captureCard(run, l) {
   const left = r.capture.placementGames - c.counted;
   let pct = 0; let center = ''; let title = ''; let sub = ''; let dots = '';
   if (left > 0) {
-    title = 'Chaque victoire capture'; pct = (c.counted / r.capture.placementGames) * 100;
+    title = 'Chaque victoire lance la roulette'; pct = (c.counted / r.capture.placementGames) * 100;
     center = `<b>${left}</b><span>partie${left > 1 ? 's' : ''}</span>`;
     sub = `Phase de placement : encore ${left} partie${left > 1 ? 's' : ''} où chaque victoire lance la roue.`;
     dots = Array.from({ length: r.capture.placementGames }, (_, i) => `<i class="${i < c.counted ? 'on' : ''}"></i>`).join('');
@@ -490,7 +539,7 @@ function captureCard(run, l) {
     dots = Array.from({ length: 5 }, (_, i) => `<i class="${i < (c.captureMilestone % 5) ? 'on' : ''}"></i>`).join('');
   } else {
     const n = r.capture.winsStep; const w = c.winsSinceCapture || 0;
-    pct = (w / n) * 100; title = `${n} victoires = 1 capture`; center = `<b>${n - w}</b><span>victoire${n - w > 1 ? 's' : ''}</span>`;
+    pct = (w / n) * 100; title = `${n} victoires = 1 roulette`; center = `<b>${n - w}</b><span>victoire${n - w > 1 ? 's' : ''}</span>`;
     sub = `Hors classée : une roue toutes les ${n} victoires.`;
     dots = Array.from({ length: n }, (_, i) => `<i class="${i < w ? 'on' : ''}"></i>`).join('');
   }
@@ -498,7 +547,7 @@ function captureCard(run, l) {
   const wheels = run.pending?.wheels?.length || 0;
   const caught = Object.keys(run.champions).length;
   const boost = run.event?.type === 'superBall' ? 'Drops ×2 (Super Ball)' : run.event?.type === 'tallGrass' ? '+3 % par kill (Hautes herbes)' : null;
-  return `<div class="adv-card capcard"><h4>${ico('wheel')} Prochaine capture</h4>
+  return `<div class="adv-card capcard"><h4>${ico('wheel')} Prochaine roulette</h4>
     <div class="caprow"><div class="capring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="${R0}"/><circle class="fg" cx="50" cy="50" r="${R0}" stroke-dasharray="${C0}" stroke-dashoffset="${C0 * (1 - pct / 100)}"/></svg><div>${center}</div></div>
       <div class="grow"><div class="captitle">${esc(title)}</div><div class="capdots">${dots}</div><div class="muted small">${esc(sub)}</div></div></div>
     <div class="capchips">
@@ -512,9 +561,9 @@ function rivalsCard(run, mine, others) {
   const fr = run.friendRivals || [];
   const row = (name, lad, rank, cls = '') => {
     const tier = rank ? rank.tier : lad != null ? TIERS[Math.min(7, Math.floor(lad / 400))] : null;
-    const diff = mine == null || lad == null ? null : ALT(lad) - ALT(mine);
+    const diff = mine == null || lad == null ? null : lad - mine;
     return `<div class="rvrow ${cls}" style="--c:${tier ? TIER_COLORS[tier] : '#64748b'}"><i></i><div class="grow"><b>${esc(name)}</b><span>${tier ? `${esc(S.tiers[tier] || tier)}${rank?.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(rank.tier) ? ' ' + esc(rank.division) : ''}${rank ? ` · ${rank.leaguePoints} LP` : ''}` : 'Pas classé'}</span></div>
-      <em class="${diff == null ? '' : diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff == null ? '—' : diff > 0 ? `+${diff} m` : diff < 0 ? `${diff} m` : 'égalité'}</em></div>`;
+      <em class="${diff == null ? '' : diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff == null ? '—' : diff > 0 ? `+${diff} LP` : diff < 0 ? `${diff} LP` : 'égalité'}</em></div>`;
   };
   return `<div class="adv-card rivals"><h4>${ico('swords')} Rivaux <span class="grow"></span><button class="small" data-action="rivalPick">${fr.length ? 'Changer' : 'Choisir'}</button></h4>
     ${fr.map((f) => row(f.name, f.ladder, f.rank, 'friend')).join('')}
@@ -564,6 +613,11 @@ async function rivalPicker() {
   };
   rivalPicker.list = list; rivalPicker.draw = draw; draw();
 }
+const loadArt = (c) => `${DD}/img/champion/loading/${encodeURIComponent(c.key)}_${c.skin ?? skinFor(c.key, c.stage)?.num ?? 0}.jpg`;
+function favArt(run) {
+  const c = run.favorite && run.champions[run.favorite]; if (!c) return null;
+  return { src: loadArt(c), shiny: c.shiny };
+}
 async function mountVoxel() {
   const slot = $('#voxSlot'); if (!slot) return;
   voxel ||= import('/voxel.js').then((m) => m.createVoxelMountain());
@@ -581,7 +635,8 @@ async function mountVoxel() {
   const divisions = [];
   for (let t = 0; t < 7; t++) ['IV', 'III', 'II', 'I'].forEach((d, k) => { if (k) divisions.push({ t: ladderT(t * 400 + k * 100), label: `${S.tiers[TIERS[t]]} ${d}`, color: TIER_COLORS[TIERS[t]], reached: l != null && l >= t * 400 + k * 100 }); });
   const ev = run.event ? { ...run.event, name: run.event.key ? (run.champions[run.event.key]?.nickname || cname(run.event.key)) : null } : null;
-  vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best || (l != null && l >= i * 400), next: i === nextT, label: `${S.tiers[t]}${i === 7 ? ' +' : ''}` })), markers, divisions, event: ev });
+  vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best || (l != null && l >= i * 400), next: i === nextT, label: `${S.tiers[t]}${i === 7 ? ' +' : ''}` })), markers, divisions, event: ev, fav: favArt(run) });
+  if (zoomMeNext) { zoomMeNext = false; vx.zoomMe(); }
 }
 
 function multiView() {
@@ -750,10 +805,10 @@ function renderDetail() {
       <button class="skinbtn" data-action="skinMenu" data-key="${esc(c.key)}" title="Choisir le skin">${ico('palette')}${c.skinTickets ? `<i>${c.skinTickets}</i>` : ''}</button>
       <button class="close" data-action="closeDetail" aria-label="Fermer">✕</button>
       <div class="lvring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" pathLength="100" style="stroke-dasharray:${pct} 100"/></svg><div class="lvin"><small>Niv.</small><b>${c.level}</b></div></div>
-      <div class="dtitle grow"><div class="dname">${c.shiny ? PLAT : ''}<span>${esc(c.nickname || cname(c.key))}</span><button class="pen" data-action="nick" data-key="${esc(c.key)}" title="Changer le surnom">${ico('pencil')}</button></div>
+      <div class="dtitle grow"><div class="dname">${c.shiny ? PLAT : ''}<span>${esc(c.nickname || cname(c.key))}</span><button class="pen" data-action="nick" data-key="${esc(c.key)}" title="Changer le surnom">${ico('pencil')}</button><button class="favbtn ${run.favorite === c.key ? 'on' : ''}" data-action="favorite" data-key="${esc(c.key)}" title="${run.favorite === c.key ? 'Ton champion favori (clique pour retirer)' : 'En faire ton champion favori : photo de profil et perso sur la montagne'}">${ico('star')}</button></div>
         <div class="dsub">${c.nickname ? `<b>${esc(cname(c.key))}</b> · ` : ''}${esc(ch.title || '')}${c.stage ? ` <span class="gold">${'★'.repeat(c.stage)}</span>` : ''}</div>
         <div class="row" style="margin-top:10px;gap:6px"><span class="stpill st-${esc(c.status)}">${esc(STATUS_FR[c.status])}</span>${(ch.tags || []).map((t) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(ROLE_FR[t] || t)}</span>`).join('')}
-        <span class="tag">${esc(SOURCES[c.source] || c.source)} · partie ${c.caughtGame}</span>${c.shiny ? '<span class="tag shiny">Shiny</span>' : ''}${c.legendary ? '<span class="tag legend">🌟 Légendaire</span>' : ''}${skinFor(c.key, c.stage) ? `<span class="tag gold">🎨 ${esc(skinFor(c.key, c.stage).name)}</span>` : ''}${run.rules.multiplayer.soulLink ? `<span class="tag">Lien d'âme n°${c.link + 1}</span>` : ''}</div></div>
+        <span class="tag">${esc(SOURCES[c.source] || c.source)} · partie ${c.caughtGame}</span>${c.legendary ? '<span class="tag legend">🌟 Légendaire</span>' : ''}${skinFor(c.key, c.stage) ? `<span class="tag gold">🎨 ${esc(skinFor(c.key, c.stage).name)}</span>` : ''}${run.rules.multiplayer.soulLink ? `<span class="tag">Lien d'âme n°${c.link + 1}</span>` : ''}</div></div>
     </div>
     <div class="dbody">
       <div class="dxp"><b>${c.level >= maxLv ? 'Niveau max' : `${c.xp} / ${S.xpTable[c.level - 1]} XP`}</b><div class="xp"><div style="width:${pct}%"></div></div><b>${c.level >= maxLv ? '🏆' : `Niv. ${c.level + 1}`}</b></div>
@@ -1085,12 +1140,13 @@ function trainerView() {
   const alive = Object.values(run.champions).filter((c) => c.level).sort((a, b) => b.level - a.level);
   const need = (run.rules.legendary?.badgesRequired ?? 3) + (S.season?.legendaryBadges || 0);
   const open = run.rules.legendary?.enabled && run.badges.length >= need;
-  return `<div class="panel trainer-hero"><div class="th-left"><div class="th-ring" style="--p:${T.pct}"><div><small>Niveau total</small><b>${T.total}</b><small>de tous tes champions</small></div></div></div>
+  return `<div class="panel trainer-hero"><div class="th-left"><div class="th-ring" style="--p:${T.pct}"><div><small>Niveau total</small><small class="thsub">de tous tes champions</small><b>${T.total}</b></div></div></div>
       <div class="grow"><div class="th-title"><span class="priv">${esc(run.trainer)}</span>, <span class="gold">${esc(T.title)}</span></div>
       <div class="th-bar"><div style="width:${T.pct}%"></div></div>
       <div class="th-legend"><span>${T.from ? `Palier ${T.from}` : 'Départ'}</span><span class="grow">${T.next ? `Plus que <b>${T.next.at - T.total}</b> niveau${T.next.at - T.total > 1 ? 'x' : ''} pour devenir <b class="gold">${esc(T.next.title)}</b>` : '<b class="gold">Progression terminée, Légende !</b>'}</span><span>${T.next ? `Palier ${T.next.at}` : ''}</span></div></div></div>
-    <div class="panel superball"><h2>Récompenses de dresseur</h2>${trainerSteps(T, R)}</div>
-    <div class="panel"><h2>Tes champions</h2><div class="tcontrib">${alive.map((c) => `<span class="tc ${['dead', 'gone'].includes(c.status) ? 'dead' : ''}" data-action="detail" data-key="${esc(c.key)}"><img src="${img(c.key)}" alt=""><b>${c.level}</b></span>`).join('')}</div></div>
+    ${casuPanel(run)}
+    <div class="panel"><h2>Récompenses de dresseur</h2>${trainerSteps(T, R)}</div>
+    <div class="panel superball"><h2>Champions obtenus</h2><div class="tcontrib">${alive.map((c) => `<span class="tc ${['dead', 'gone'].includes(c.status) ? 'dead' : ''}" data-action="detail" data-key="${esc(c.key)}"><img src="${img(c.key)}" alt=""><b>${c.level}</b></span>`).join('')}</div></div>
     ${run.rules.legendary?.enabled ? `<div class="panel legend"><h2>Légendaires 🌟 <span class="muted sub">${open ? 'Débloqués : ils peuvent tomber et apparaître sur la roue (drops deux fois plus rares).' : `Verrouillés : il te faut ${need} badge${need > 1 ? 's' : ''} (tu en as ${run.badges.length}).`}</span></h2>
       <div class="tcontrib">${(S.legendaries || []).filter((k) => champs[k]).map((k) => `<span class="tc lg ${run.champions[k] ? 'owned' : open ? '' : 'locked'}" title="${esc(cname(k))}"><img src="${img(k)}" alt="">${run.champions[k] ? '<b>✓</b>' : open ? '' : '<b>🔒</b>'}</span>`).join('')}</div></div>` : ''}
     <div class="resetcorner"><div id="resetZone">${resetStep === 0 ? '<button class="reset-btn" data-action="reset">Reset la run</button>' : resetBox()}</div></div>`;
@@ -1109,13 +1165,15 @@ function trainerSteps(T, R) {
 }
 
 // ---------- mode Casu ----------
+let casuAnim = false;
 function casuPanel(run) {
   const on = !!run.rules.casu?.enabled;
   const sw = `<label class="switch" title="Pour les nouveaux comptes qui montent au niveau 30"><input type="checkbox" id="casuOn" ${on ? 'checked' : ''}><span></span><b>Mode Casu</b></label>`;
   if (!on) return `<div class="casu-off">${sw}</div>`;
   const lv = run.account?.level || 0; const steps = S.casuSteps || [];
   const doneSet = new Set(run.casuDone || []);
-  return `<div class="panel casu"><h2>${ico('mountain')} Montée au niveau 30 <span class="grow"></span>${sw}</h2>
+  const anim = casuAnim; casuAnim = false;
+  return `<div class="panel casu ${anim ? 'appear' : ''}"><h2>${ico('mountain')} Montée au niveau 30 <span class="grow"></span>${sw}</h2>
     <div class="casu-lv"><b>${lv || '?'}</b><div class="grow"><div class="th-bar"><div style="width:${Math.min(100, (lv / 30) * 100)}%"></div></div></div><span>30</span></div>
     <div class="casu-steps">${steps.map((st, i) => { const ok = doneSet.has(st.lv); const lvOk = lv >= st.lv; const gOk = st.progress >= st.goal.n; const cur = !ok && steps.slice(0, i).every((p) => doneSet.has(p.lv)); return `<div class="cstep ${ok ? 'got' : cur ? 'next' : ''}">
       <div class="sdot">${ok ? ico('check') : `<b>${i + 1}</b>`}</div><div class="grow"><b>${esc(st.name)}</b>
@@ -1123,7 +1181,7 @@ function casuPanel(run) {
       <div class="cgoal ${gOk ? 'ok' : ''}">${gOk ? ico('check') : '○'} ${esc(st.goal.text)} <em>${st.progress}/${st.goal.n}</em></div></div>
       <div class="cit">${itemIco(st.item, '')}<span>${esc(S.items[st.item]?.name || '')}</span></div></div>`; }).join('')}</div></div>`;
 }
-document.addEventListener('change', (e) => { if (e.target.id === 'casuOn') api('/api/run/casu', { on: e.target.checked }).catch(() => {}); });
+document.addEventListener('change', (e) => { if (e.target.id === 'casuOn') { if (e.target.checked) { casuAnim = true; sfx.casu(); } else sfx.close(); api('/api/run/casu', { on: e.target.checked }).catch(() => {}); } });
 
 // Illustration de skin introuvable : on retombe sur le skin classique.
 addEventListener('error', (e) => {
@@ -1191,6 +1249,14 @@ setInterval(() => {
 
 function wheelTabs() { $('#tabs')?.querySelectorAll('button').forEach((b) => { b.style.transform = ''; b.style.opacity = ''; }); }
 function centerTab() {}
+
+// petit son de survol (boutons du haut et onglets), façon menus de console
+let hoverEl = null; let hoverAt = 0;
+document.addEventListener('pointerover', (e) => {
+  const b = e.target.closest?.('header .hb, #tabs button'); if (!b || b === hoverEl) return;
+  hoverEl = b; const t = performance.now(); if (t - hoverAt > 60) { hoverAt = t; sfx.hover(); }
+});
+document.addEventListener('pointerout', (e) => { if (hoverEl && !hoverEl.contains(e.relatedTarget)) hoverEl = null; });
 
 // ---------- bulle d'info des objets (après 1 s de survol) ----------
 let tipTimer = null; let tipEl = null;
@@ -1439,7 +1505,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'closePc') await api('/api/run/close-pc');
     else if (a === 'useItem') await api('/api/run/item', { item: el.dataset.item });
     else if (a === 'reset') { resetStep = 1; sfx.danger(1); setHTML($('#resetZone'), resetBox()); }
-    else if (a === 'resetNo') { resetStep = 0; sfx.close(); render(); }
+    else if (a === 'resetNo') { resetStep = 0; sfx.phew(); setHTML($('#resetZone'), '<button class="reset-btn" data-action="reset">Reset la run</button>'); }
     else if (a === 'resetYes') {
       if (resetStep < 3) { resetStep++; sfx.danger(resetStep); setHTML($('#resetZone'), resetBox()); }
       else { resetStep = 0; sfx.danger(4); await api('/api/run/abandon'); toast('Run effacée', null, 'death', 'Une nouvelle aventure commence.'); tab = 'mountain'; location.hash = 'mountain'; render(); }
@@ -1460,6 +1526,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rivalToggle') { const p = el.dataset.p; if (rivalSel.has(p)) rivalSel.delete(p); else if (rivalSel.size < 2) rivalSel.add(p); else { sfx.warn(); toast('Deux rivaux maximum', null, 'death'); } sfx.click(); const q = $('#rivalSearch')?.value; rivalPicker.draw(); if (q) { $('#rivalSearch').value = q; $('#rivalSearch').dispatchEvent(new Event('input')); } }
     else if (a === 'rivalSave') { const list = (rivalPicker.list || []).filter((f) => rivalSel.has(f.puuid)); await api('/api/run/rivals', { list }); $('#rivalModal')?.remove(); sfx.item(); toast(list.length ? `Rival${list.length > 1 ? 's' : ''} : ${list.map((f) => f.name.split('#')[0]).join(' et ')}` : 'Plus de rival ami', null, 'gold', 'Ils grimpent la montagne avec toi.'); }
     else if (a === 'devMin') { const d = $('#devPanel'); d.classList.toggle('mini'); devSave(d); renderDev(); }
+    else if (a === 'rankZoom') { zoomMeNext = true; tab = 'mountain'; location.hash = tab; render(); sfx.open(); }
+    else if (a === 'favorite') { const was = S.run.favorite === key; await api('/api/run/favorite', { key }); sfx.shling(); toast(was ? 'Ce n\'est plus ton favori' : `${cname(key)} devient ton champion favori`, key, 'gold', 'Photo de profil et perso sur la montagne.'); }
     else if (a === 'goTab') { tab = el.dataset.t; location.hash = tab; render(); }
     else if (a === 'displayMenu') displayPop().classList.toggle('hidden');
     else if (a === 'displayClose') $('#displayPop')?.classList.add('hidden');

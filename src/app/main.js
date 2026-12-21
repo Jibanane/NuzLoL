@@ -346,6 +346,7 @@ async function route(req, res, url) {
       return json(res, 200, { friends: friends || null });
     }
     case '/api/run/rivals': await apply((s) => E.setFriendRivals(s, b.list)); refreshFriendRanks().catch(() => null); break;
+    case '/api/run/favorite': await apply((s) => E.setFavorite(s, b.key ?? null)); break;
     case '/api/run/skin': await apply((s) => E.setSkin(s, b.key, b.num)); break;
     case '/api/dev': {
       if (!store.run) throw new E.RuleError('Lance d\'abord une run.');
