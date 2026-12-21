@@ -115,7 +115,7 @@ export function createVoxelMountain() {
   const clouds = Array.from({ length: 7 }, (_, i) => ({ a: i * 0.9 + Math.random() * 0.5, r: 17 + Math.random() * 9, h: MAXH * (0.55 + Math.random() * 0.6), w: 22 + Math.random() * 26 }));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let flashT = 0;
-  let focusId = null; let hits = []; const appear = new Map(); let down = null;
+  let focusId = null; let hits = []; const appear = new Map(), leaving = new Map(), lastLbl = new Map(); let down = null;
   let aim = null;
   // zoome sur un joueur et tourne la montagne pour qu'il soit face à toi
   const focusOn = (id) => {
@@ -449,13 +449,19 @@ export function createVoxelMountain() {
       if (X > w || X + pw < 0 || Y > h || Y + ph < 0) return;
       if (opt.id) hits.push({ x: X, y: Y, w: pw, h: ph, id: opt.id }, { x: ox + x * s - 3 - 12 * s * zoom / 2, y: Y + ph, w: 12 * s * zoom, h: 20 * s * zoom, id: opt.id });
       // petit « bump » d'apparition : l'étiquette pop (0.55 → 1.1 → 1) quand elle redevient visible
-      const key = opt.key || opt.id || text; shown.add(key);
-      if (!appear.has(key)) appear.set(key, reduce.matches ? now - 1e4 : now);
-      const a = Math.min(1, (now - appear.get(key)) / 260);
-      const bump = a >= 1 ? 1 : (a < 0.6 ? 0.55 + 0.55 * (a / 0.6) : 1.1 - 0.1 * ((a - 0.6) / 0.4));
+      const key = opt.key || opt.id || text;
+      let a, bump;
+      if (opt.out != null) { a = 1 - opt.out; bump = 1 - 0.4 * opt.out; } // sortie : rétrécit et s'efface
+      else {
+        shown.add(key); leaving.delete(key);
+        if (!appear.has(key)) appear.set(key, reduce.matches ? now - 1e4 : now);
+        a = Math.min(1, (now - appear.get(key)) / 260);
+        bump = a >= 1 ? 1 : (a < 0.6 ? 0.55 + 0.55 * (a / 0.6) : 1.1 - 0.1 * ((a - 0.6) / 0.4));
+        lastLbl.set(key, [x, y, text, color, { ...opt, id: undefined, key }]);
+      }
       o.save();
       if (bump !== 1) { const cxp = X + pw / 2, cyp = Y + ph; o.translate(cxp, cyp); o.scale(bump, bump); o.translate(-cxp, -cyp); }
-      o.globalAlpha = (opt.dim ? 0.55 : 1) * (opt.fade ?? 1) * Math.min(1, a * 2.5);
+      o.globalAlpha = (opt.dim ? 0.55 : 1) * (opt.fade ?? 1) * (opt.out != null ? a : Math.min(1, a * 2.5));
       o.fillStyle = 'rgba(8,12,26,.82)'; o.strokeStyle = color; o.lineWidth = opt.bold ? 2 : 1.2;
       o.beginPath(); o.roundRect(X, Y, pw, ph, ph / 2); o.fill(); o.stroke();
       o.fillStyle = opt.text || '#fff'; o.textBaseline = 'middle'; o.fillText(text, X + 7, Y + ph / 2 + 0.5);
@@ -463,11 +469,17 @@ export function createVoxelMountain() {
     };
     const k = Math.max(1, zoom * 1.15);
     for (const c of state.camps) { const [X, Y, dz] = at(c.t); if (dz < -1) continue; chip(X + 4 * k, Y - 17 * k, c.label, c.color, { dim: !c.reached && !c.next, bold: c.next, size: zoom > 1.6 ? 13 : 11, fade: Math.min(1, (dz + 1) / 4), key: 'c:' + c.label }); }
-    for (const m of state.markers) { if (!m.label) continue; const [X, Y, dz] = at(m.t); if (!m.me && m.id !== focusId && dz < -2) continue; const av = m.me || m.avatar; chip(X + 3, Y - (av ? 21 : 20) * Math.max(1, zoom * (av ? 1.1 : 0.9)), m.label, m.color, { bold: m.me || (focusId && m.id === focusId), size: m.me || m.id === focusId ? 13 : 11, id: m.id }); }
+    for (const m of state.markers) { if (!m.label) continue; const [X, Y, dz] = at(m.t); if (!m.me && m.id !== focusId && dz < -1) continue; const av = m.me || m.avatar; chip(X + 3, Y - (av ? 21 : 20) * Math.max(1, zoom * (av ? 1.1 : 0.9)), m.label, m.color, { bold: m.me || (focusId && m.id === focusId), size: m.me || m.id === focusId ? 13 : 11, id: m.id }); }
     if (zoom >= 1.9) for (const gr of state.graves) { if (!gr.cell) continue; const [X, Y, dz] = project(gr.cell[0] - cx, gr.cell[1] - cx, H[gr.cell[0]][gr.cell[1]]); if (dz < 0) continue; chip(X, Y - 9 * zoom, `✝ ${gr.label}`, '#94a3b8', { size: 10, dim: true, key: 'g:' + gr.label }); }
     if (climb && me) { const [X, Y] = at(me.t); const p = climb.p || 0; chip(X + 24 * zoom * 0.4, Y - 30 * zoom - p * 14, `${climb.meters > 0 ? '+' : '−'}${Math.abs(climb.meters).toLocaleString('fr-FR')} m`, climb.down ? '#ef4444' : '#34d399', { bold: true, size: 15, text: climb.down ? '#fecaca' : '#bbf7d0', key: 'alt' }); }
     for (const l of extra) chip(l.x, l.y, l.text, l.color, { bold: true, size: 12 });
-    for (const key of appear.keys()) if (!shown.has(key)) appear.delete(key);
+    // étiquettes qui viennent de disparaître : petite animation de sortie (180 ms) à leur dernière place
+    for (const key of appear.keys()) if (!shown.has(key)) { appear.delete(key); if (lastLbl.has(key) && !reduce.matches) leaving.set(key, now); }
+    for (const [key, t0] of leaving) {
+      const q = (now - t0) / 180; const l = lastLbl.get(key);
+      if (q >= 1 || !l) { leaving.delete(key); lastLbl.delete(key); continue; }
+      chip(l[0], l[1], l[2], l[3], { ...l[4], out: q });
+    }
   }
 
   function loop(t) {
