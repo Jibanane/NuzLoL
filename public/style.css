@@ -1606,8 +1606,8 @@ body.fxtrans img:not(.ld):not(.pbimg) { background: linear-gradient(90deg, #1b24
 .tomb:hover .tpen { opacity: 1; }
 .tomb .mound { width: 150px; height: 12px; margin-top: -2px; background: linear-gradient(#4a3826 0 4px, #3a2c1d 4px); clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%); }
 .tomb .candle { position: absolute; bottom: 30px; right: -4px; width: 8px; height: 16px; background: #f5f0e1; box-shadow: inset -2px 0 0 #d6ceb5; }
-.tomb .candle i { position: absolute; left: 1px; top: -10px; width: 6px; height: 9px; background: #fbbf24; box-shadow: 0 0 10px 4px #fbbf2466; clip-path: polygon(50% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%); animation: flick .9s steps(3) infinite; animation-delay: var(--d); }
-@keyframes flick { 33% { transform: scale(.85, 1.1) translateX(-1px); background: #f59e0b; } 66% { transform: scale(1.05, .9) translateX(1px); background: #fde68a; } }
+.tomb .candle i { position: absolute; left: 1px; top: -10px; width: 6px; height: 9px; background: #fbbf24; box-shadow: 0 0 10px 4px #fbbf2466; clip-path: polygon(50% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%); animation: candleflick .9s steps(3) infinite; animation-delay: var(--d); }
+@keyframes candleflick { 33% { transform: scale(.85, 1.1) translateX(-1px); background: #f59e0b; } 66% { transform: scale(1.05, .9) translateX(1px); background: #fde68a; } }
 .tomb .tcause { position: absolute; top: calc(100% + 12px); white-space: nowrap; font-size: 11px; color: #c7d2fe; text-shadow: 0 1px 0 #000; font-weight: 600; text-align: center; position: relative; z-index: 1; }
 .cm-empty { position: relative; display: flex; flex-direction: column; align-items: center; padding: 20px 0 10px; color: #a5b4fc; }
 .tomb.ghost { opacity: .35; cursor: default; } .tomb.ghost .stone { min-height: 110px; justify-content: center; }
@@ -1799,3 +1799,4 @@ body.fxtrans img:not(.ld):not(.pbimg) { background: linear-gradient(90deg, #1b24
 .tslot.empty .pball { width: 30px; height: 30px; opacity: .35; filter: grayscale(.3); }
 /* halos des anneaux : ne plus les couper au bord du SVG */
 .capring svg, .th-ring2 svg, .th-ring2, .sr-wr svg, .lvring svg, .mountain svg { overflow: visible; }
+.wc i.wc-kill { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 4px; border-radius: 99px; background: #dc2626; color: #fff !important; font-weight: 800; } .wc i.wc-kill .ic { width: 12px; height: 12px; }

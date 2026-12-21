@@ -1174,7 +1174,11 @@ function showWheel(cands, result) {
         else { b.fillStyle = '#fff'; b.font = `bold ${sz * 0.42}px system-ui`; b.textAlign = 'center'; b.textBaseline = 'middle'; b.fillText(cname(sg.key).slice(0, 2), 0, 2); }
         b.restore();
         b.beginPath(); b.arc(0, 0, sz / 2, 0, Math.PI * 2); b.lineWidth = sg.killed ? 6 : 4; b.strokeStyle = sg.killed ? '#fde68a' : '#0b1020'; b.stroke();
-        if (sg.killed) { b.font = 'bold 26px system-ui'; b.textAlign = 'center'; b.fillText('⚔', sz / 2 - 4, -sz / 2 + 10); }
+        if (sg.killed) { // pastille « tué » : viseur blanc dans un rond rouge
+          const bx = sz / 2 - 8, by = -sz / 2 + 8, br = 19; b.beginPath(); b.arc(bx, by, br, 0, Math.PI * 2); b.fillStyle = '#dc2626'; b.fill(); b.lineWidth = 3; b.strokeStyle = '#0b1020'; b.stroke();
+          b.strokeStyle = '#fff'; b.lineWidth = 3.2; b.beginPath(); b.arc(bx, by, 9.5, 0, Math.PI * 2); b.stroke();
+          b.beginPath(); b.moveTo(bx - 15, by); b.lineTo(bx - 4, by); b.moveTo(bx + 4, by); b.lineTo(bx + 15, by); b.moveTo(bx, by - 15); b.lineTo(bx, by - 4); b.moveTo(bx, by + 4); b.lineTo(bx, by + 15); b.stroke();
+          b.fillStyle = '#fff'; b.beginPath(); b.arc(bx, by, 2.6, 0, Math.PI * 2); b.fill(); }
         b.restore();
         b.save(); b.rotate(mid); b.textAlign = 'right'; b.textBaseline = 'middle'; b.fillStyle = '#fff'; b.shadowColor = '#000'; b.shadowBlur = 6;
         b.font = `800 ${span > 0.5 ? 26 : 21}px system-ui`;
@@ -1356,7 +1360,7 @@ function wheelView() {
   if (w) {
     const tot = w.candidates.reduce((t, c) => t + c.weight, 0);
     cur = `<div class="panel wheelnext ${honorMode && run.bag.honorBall > 0 ? 'honormode' : ''}"><h2 class="wn-head"><span class="wn-title">Roue disponible</span>${run.pending.wheels.length > 1 ? `<span class="wn-count">${run.pending.wheels.length} roues en attente</span>` : ''}<span class="grow"></span><span class="wn-hint">Appuie sur <kbd>Espace</kbd> pour la lancer</span><button class="spinbtn big" data-action="wheel"><span class="sb-ball"></span><span class="sb-txt">Lancer la roue</span></button></h2>
-      <div class="wcands">${w.candidates.map((c) => `<div class="wc ${c.killed ? 'killed' : ''}" ${run.bag.honorBall > 0 ? `data-action="honor" data-key="${esc(c.key)}"` : ''}><em class="wc-pick">${itemIco('honorBall', '')}Choisir</em><img src="${img(c.key)}" alt=""><b>${esc(cname(c.key))}</b><span>${Math.round((100 * c.weight) / tot)} %</span>${c.killed ? '<i>⚔ tué</i>' : ''}</div>`).join('')}</div>
+      <div class="wcands">${w.candidates.map((c) => `<div class="wc ${c.killed ? 'killed' : ''}" ${run.bag.honorBall > 0 ? `data-action="honor" data-key="${esc(c.key)}"` : ''}><em class="wc-pick">${itemIco('honorBall', '')}Choisir</em><img src="${img(c.key)}" alt=""><b>${esc(cname(c.key))}</b><span>${Math.round((100 * c.weight) / tot)} %</span>${c.killed ? `<i class="wc-kill">${ico('kills')} tué</i>` : ''}</div>`).join('')}</div>
       ${run.bag.honorBall > 0 ? `<div class="wn-honor">${itemIco('honorBall', '')}<span><b>Honor Ball × ${run.bag.honorBall}</b> · prends le champion que tu veux, sans tourner la roue.</span><span class="grow"></span><button class="hb-use" data-action="honorMode">${honorMode ? 'Annuler' : 'Utiliser une Honor Ball'}</button></div>` : ''}</div>`;
   } else cur = `<div class="panel hero"><div class="ball big spin-slow"></div><h2>Pas de roue en attente</h2><p class="muted">${esc(nextCapture(run).replace('🎯 ', ''))}.</p></div>`;
   return `${cur}
