@@ -837,6 +837,12 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
     }
     case 'remove': need(); delete s.champions[p.key]; if (s.favorite === p.key) s.favorite = null; break;
     case 'shiny': need().shiny = !c.shiny; break;
+    case 'ticket': { const x = need(); x.skinTickets = (x.skinTickets || 0) + Math.max(1, Math.min(10, p.n || 1)); break; }
+    case 'giveSkin': {
+      const x = need(); const n = Number(p.n);
+      if (!Number.isInteger(n) || n < 0 || n > 500) throw new RuleError('Skin invalide.');
+      x.skins ||= []; if (n > 0 && !x.skins.includes(n)) x.skins.push(n); x.skin = n; break;
+    }
     case 'rank': {
       const cur = ladder(s.lastRank) ?? 1200;
       const next = fromLadder(cur + (Number(p.lp) || 0));

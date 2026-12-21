@@ -978,7 +978,8 @@ function renderDev() {
       <div class="muted small">Après une simu « en partie », Victoire ou Défaite reprend les kills faits en direct.</div></section>
     <section><h4>Champion</h4><select id="devChamp">${mine.map((c) => `<option value="${esc(c.key)}" ${c.key === sel ? 'selected' : ''}>${esc(cname(c.key))} · ${esc(STATUS_FR[c.status])} · niv. ${c.level}</option>`).join('')}</select>
       <div class="row"><button class="small" data-action="devC" data-a="kill">☠ Tuer</button><button class="small" data-action="devC" data-a="revive">✚ Ressusciter</button><button class="small" data-action="devC" data-a="levelUp">⬆ +1 niveau</button><button class="small" data-action="devC" data-a="xp" data-n="60">+60 XP</button>
-      <button class="small" data-action="devC" data-a="shiny">✨ Shiny</button><button class="small" data-action="devC" data-a="neglect">😠 Négliger</button><button class="small" data-action="devC" data-a="rest">😴 Fatigue</button><button class="small" data-action="devC" data-a="remove">🗑 Retirer</button><button class="small" data-action="devPick">🎯 Le sélectionner</button></div></section>
+      <button class="small" data-action="devC" data-a="shiny">✨ Shiny</button><button class="small" data-action="devC" data-a="neglect">😠 Négliger</button><button class="small" data-action="devC" data-a="rest">😴 Fatigue</button><button class="small" data-action="devC" data-a="remove">🗑 Retirer</button><button class="small" data-action="devPick">🎯 Le sélectionner</button></div>
+      <div class="row"><button class="small" data-action="devC" data-a="ticket">🎟 +1 Ticket skin</button>${(() => { const k = sel || mine[0]?.key; const sk = k ? skinCache[k] : null; if (k && !sk) loadSkins(k); return !sk ? '<span class="muted small">Skins en chargement…</span>' : !sk.length ? '<span class="muted small">Liste de skins indisponible</span>' : `<select id="devSkin">${sk.map((x) => `<option value="${x.num}">${esc(x.name)}${run.champions[k]?.skins?.includes(x.num) ? ' ✓' : ''}</option>`).join('')}</select><button class="small" data-action="devSkin">🎨 Donner ce skin</button>`; })()}</div></section>
     <section><h4>Ajouter un champion</h4><div class="row"><select id="devAdd">${others.map((c) => `<option value="${esc(c.key)}" ${c.key === selAdd ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><button class="small" data-action="devAdd">Ajouter</button><button class="small" data-action="devAdd" data-shiny="1">Ajouter ✨</button></div></section>
     <section><h4>Rang</h4><div class="row"><button class="small" data-action="devRank" data-lp="-400">−1 rang</button><button class="small" data-action="devRank" data-lp="-100">−100 LP</button><button class="small" data-action="devRank" data-lp="100">+100 LP</button><button class="small" data-action="devRank" data-lp="400">+1 rang</button></div></section>
     <section><h4>Events</h4><div class="row">${Object.entries(S.events).map(([k, n]) => `<button class="small" data-action="devEvent" data-type="${k}">${esc(n)}</button>`).join('')}<button class="small" data-action="devD" data-a="clearEvent">Annuler l'event</button></div></section>
@@ -1679,6 +1680,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'updCheck') { await api('/api/update/check'); toast('Vérification faite'); }
     // console dev
     else if (a === 'devGame') await api('/api/dev/game', { win: el.dataset.win === '1', ...(S.lol.fake ? {} : { kills: Number(devVal('devKills')) || 0 }), champion: S.lol.pick && S.run.champions[S.lol.pick]?.status === 'team' ? S.lol.pick : undefined });
+    else if (a === 'devSkin') { await api('/api/dev', { action: 'giveSkin', key: devVal('devChamp'), n: Number($('#devSkin').value) }); sfx.item(); }
     else if (a === 'devC') await api('/api/dev', { action: el.dataset.a, key: devVal('devChamp'), n: el.dataset.n ? Number(el.dataset.n) : undefined });
     else if (a === 'devAdd') await api('/api/dev', { action: 'add', key: devVal('devAdd'), shiny: !!el.dataset.shiny });
     else if (a === 'devRank') await api('/api/dev', { action: 'rank', lp: Number(el.dataset.lp) });
@@ -1733,3 +1735,5 @@ document.addEventListener('submit', async (ev) => {
 
 window.addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'mountain'; render(); });
 boot();
+// console dev : changer de champion recharge la liste de ses skins
+document.addEventListener('change', (e) => { if (e.target.id === 'devChamp') { e.target.blur(); renderDev(); } });
