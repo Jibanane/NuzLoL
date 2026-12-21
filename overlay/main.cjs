@@ -10,6 +10,8 @@ let tray = null;
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+// NuzLoL relancé alors que l'overlay tourne déjà : on le recharge simplement
+app.on('second-instance', () => { if (win) { win.showInactive(); load(); } });
 
 // écran choisi (mémorisé) : utile si LoL tourne sur un 2e écran
 const prefFile = () => path.join(app.getPath('userData'), 'overlay.json');

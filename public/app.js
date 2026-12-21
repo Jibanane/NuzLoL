@@ -243,6 +243,10 @@ function render() {
   $('#lolStatus').innerHTML = l.demo
     ? '<span class="dot warn"></span>Mode démo'
     : `<span class="dot ${l.connected ? 'on' : ''}"></span>${l.connected ? `LoL connecté · ${esc(PHASES[l.phase] || l.phase || '')}` : l.fake ? 'Partie simulée' : 'LoL non détecté'}`;
+  const tb = $('#trackBtn');
+  tb.classList.toggle('off', !S.tracking);
+  tb.innerHTML = S.tracking ? '<span class="dot on"></span>Suivi ON' : '⏸ Suivi OFF';
+  tb.dataset.tip = tipInfo(S.tracking ? 'Suivi des parties activé' : 'Suivi en pause', S.tracking ? 'NuzLoL compte tes parties classées. Clique pour mettre en pause : les parties jouées pendant la pause ne compteront pas, même en fond.' : 'Aucune partie n\'est suivie, même en fond. Clique pour reprendre.');
   const rs = $('#roomStatus');
   if (S.room) { rs.classList.remove('hidden'); rs.innerHTML = `<span class="dot ${S.room.online ? 'on' : 'warn'}"></span>Salon ${esc(S.room.code)} · ${(S.room.players || []).length} joueur(s)`; }
   else rs.classList.add('hidden');
@@ -313,6 +317,9 @@ function nextCapture(run) {
 
 function banners() {
   const run = S.run; const out = [];
+  if (!S.tracking) out.push(`<div class="banner warn"><b>⏸ Suivi en pause</b><span class="muted">Tes parties ne sont pas comptées tant que le suivi est sur OFF.</span><span class="grow"></span><button class="primary small" data-action="toggleTracking">Reprendre le suivi</button></div>`);
+  if (S.lol.overlayStatus === 'installing') out.push(`<div class="banner"><b>🖥 Installation de l'overlay en jeu…</b><span class="muted">Première fois seulement, ça prend environ une minute.</span></div>`);
+  else if (S.lol.overlayStatus === 'error' && !S.lol.overlay) out.push(`<div class="banner warn"><b>🖥 L'overlay en jeu n'a pas pu démarrer.</b><span class="muted">${esc(S.lol.overlayError || '')}</span><span class="grow"></span><button class="primary small" data-action="overlayStart">Réessayer</button></div>`);
   // overlay lancé mais LoL en plein écran exclusif : rien ne peut s'afficher par-dessus
   if (S.lol.overlay && S.lol.windowMode === 0 && !sessionStorage.getItem('nuzlol-fsok')) out.push(`<div class="banner warn"><b>🖥 LoL est en plein écran : l'overlay ne peut pas s'afficher par-dessus le jeu.</b><span class="muted">Le mode « Sans bordure » rend pareil (plein écran, même résolution) et laisse l'overlay passer.</span><span class="grow"></span><button class="primary small" data-action="borderless">Passer LoL en Sans bordure</button><button class="small" data-action="fsDismiss">Plus tard</button></div>`);
   if (S.lol.pickWarning) out.push(`<div class="banner warn pulse"><b>⚠ ${esc(S.lol.pickWarning)}</b></div>`);
@@ -1670,7 +1677,7 @@ document.addEventListener('change', (e) => {
 });
 const TUTO = [
   { t: 'Installation 1/3 · Ton compte LoL', setup: 'lol', x: 'Rien à configurer : garde cette fenêtre ouverte et lance le client League of Legends. NuzLoL le trouve tout seul et lit ton compte, tes parties et tes kills.', tab: null },
-  { t: 'Installation 2/3 · Overlay en jeu', x: 'Double-clique sur Lancer_Overlay.bat (dossier NuzLoL) : une petite bulle « Overlay NuzLoL actif » apparaît en haut de l\'écran. Ton équipe, tes kills et les pop-ups s\'affichent par-dessus le client et le jeu. En jeu, LoL doit être en mode « Sans bordure » (l\'appli te propose de le régler toute seule). Ctrl+Maj+O pour le masquer, Ctrl+Maj+P pour changer d\'écran.', tab: null },
+  { t: 'Installation 2/3 · Overlay en jeu', x: 'L\'overlay démarre tout seul avec NuzLoL (la première fois, il s\'installe en une minute). Ton équipe, tes kills et les pop-ups s\'affichent par-dessus le client et le jeu. En jeu, LoL doit être en mode « Sans bordure » (l\'appli te propose de le régler toute seule). Ctrl+Maj+O pour le masquer, Ctrl+Maj+P pour changer d\'écran.', tab: null },
   { t: 'Installation 3/3 · Overlay pour le stream', x: 'Dans OBS : ajoute une source « Navigateur » avec l\'adresse http://localhost:3456/overlay (1920 × 1080). L\'outil de test (console dev, F2) permet de tout essayer sans lancer de partie.', tab: null },
   { t: 'Bienvenue dans NuzLoL', x: 'Le Nuzlocke de Splinter, branché sur ton client League of Legends. Laisse l\'app ouverte pendant que tu joues : elle suit tout toute seule.', tab: null },
   { t: 'Ton équipe', x: 'Tu ne peux jouer que les champions de ton équipe. Une défaite = le champion meurt (sauf s\'il tient une Ceinture Force).', tab: 'team' },
@@ -1849,6 +1856,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'devMin') { const d = $('#devPanel'); d.classList.toggle('mini'); devSave(d); renderDev(); }
     else if (a === 'devIntro') startIntro(true);
     else if (a === 'devDexReset') { if (dexArm && Date.now() - dexArm < 4000) { dexArm = 0; await api('/api/dex/reset'); toast('Pokédex remis à zéro', null, 'death', 'Seulement le tien : ceux des autres ne bougent pas.'); } else { dexArm = Date.now(); toast('Reset du Pokédex', null, 'warn', 'Clique encore dans les 4 s pour confirmer.'); } }
+    else if (a === 'toggleTracking') { const on = !S.tracking; await api('/api/tracking', { on }); toast(on ? 'Suivi repris' : 'Suivi en pause', null, on ? 'gold' : '', on ? 'Tes prochaines parties compteront de nouveau.' : 'Les parties jouées maintenant ne compteront pas.'); }
+    else if (a === 'overlayStart') { await api('/api/overlay/start', {}); toast('Overlay relancé', null, 'gold', 'Il apparaît par-dessus le client dans quelques secondes.'); }
     else if (a === 'devProfile') { const to = el.dataset.p; const r = await api('/api/profile', { profile: to }); if (r?.ok) toast(to === 'admin' ? 'Sauvegarde admin' : 'Sauvegarde normale', null, 'gold', to === 'admin' ? 'Tu joues sur une copie de test : ta vraie run ne bouge pas.' : 'Retour sur ta vraie run.'); }
     else if (a === 'devSession') showSession(JSON.parse(localStorage.getItem('nuzlol-session') || 'null') || bootSnap || sessSnap(), true);
     else if (a === 'closeSession') { const m = $('#sessModal'); m?.classList.add('closing'); setTimeout(() => m?.remove(), 260); }

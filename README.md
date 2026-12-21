@@ -27,7 +27,7 @@ Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://lo
 - **Tout est automatique** : morts, XP, level up et roue de capture (qui tourne seule après 4 s).
 - **Fiches champion** : clique sur un champion pour voir son niveau, ses stats, ses rubans, son build hérité et ses récompenses à venir.
 - **Console dev** : touche **F2** (ou ²) pour tuer, ressusciter, level up, rank up, simuler une victoire ou une défaite, déclencher un event, donner des objets…
-- **Overlay en jeu** : **`Lancer_Overlay.bat`** affiche ton équipe, les kills qui peuvent donner une capture et les alertes par-dessus LoL (mets le jeu en *Fenêtre sans bordure*). Ctrl+Maj+O pour le masquer. La première fois, il installe Electron (une minute).
+- **Overlay en jeu** : il démarre tout seul avec NuzLoL (`Lancer_Overlay.bat` reste là en secours) et affiche ton équipe, les kills qui peuvent donner une capture et les alertes par-dessus LoL (mets le jeu en *Fenêtre sans bordure*). Ctrl+Maj+O pour le masquer. La première fois, il installe Electron (une minute).
 - **Tester l'overlay sans lancer LoL** : ouvre http://localhost:3456/overlay-test et clique sur les boutons (partie simulée, kills, level up, Team Rocket, victoire…).
 - **Sons et animations** : bouton 🔊 en haut pour couper le son.
 

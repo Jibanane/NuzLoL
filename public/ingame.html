@@ -234,7 +234,7 @@ function render() {
   const run = S?.run;
   const inGame = ALWAYS || ['InProgress', 'GameStart', 'Reconnect'].includes(S?.lol?.phase);
   // run finie ou absente : on cache les panneaux mais on laisse passer les cinématiques et alertes en cours
-  document.body.classList.toggle('off', !(run && run.status === 'active'));
+  document.body.classList.toggle('off', !(run && run.status === 'active') || S.tracking === false);
   if (!run) return;
   const team = Object.values(run.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => a.link - b.link);
   const xpTo = (l) => S.xpTable[l - 1] || 1;

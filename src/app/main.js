@@ -12,6 +12,7 @@ import { checkAchievements, ACH, publicAchievements } from '../engine/achievemen
 import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './updater.js';
 import { loadData } from '../data/champions.js';
 import { Watcher } from '../lol/watcher.js';
+import { startOverlay } from './overlay.js';
 import { RoomClient } from '../sync/client.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -50,7 +51,8 @@ const ctx = () => ({ champions: catalog.champions, names: catalog.names, exclude
 const name = (k) => catalog.names[k] || k;
 
 // ---------- état en direct ----------
-const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, liveEnemies: null, demo: DEMO, fake: false, windowMode: DEMO ? 0 : null, overlay: false };
+const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, liveEnemies: null, demo: DEMO, fake: false, windowMode: DEMO ? 0 : null, overlay: false, overlayStatus: null };
+const tracking = () => store.settings?.tracking !== false;
 const overlayClients = new Set();
 async function refreshWindowMode() { if (DEMO || !watcher) return; const m = await watcher.windowMode().catch(() => null); if (m !== lol.windowMode) { lol.windowMode = m; push(); } }
 const update = { status: 'unknown', version: await currentVersion(root), latest: null, error: null, hasToken: false, repo: null };
@@ -88,6 +90,7 @@ function snapshot() {
     profile,
     dex: store.dex,
     presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { name: v.name, text: v.text }])),
+    tracking: tracking(),
     settings: { discord: store.settings?.discord ? store.settings.discord.replace(/\/[\w-]+$/, '/••••') : '' },
   };
 }
@@ -261,6 +264,9 @@ async function processGame(game) {
 
 // ---------- rivaux amis ----------
 let watcher = null;
+function runOverlay() {
+  startOverlay({ root, port: PORT, onStatus: (st, err) => { lol.overlayStatus = st; lol.overlayError = err || null; push(); } });
+}
 const DEMO_FRIENDS = ['Splintou#EUW', 'Kaïros#0001', 'MiraLaFolle#EUW', 'Sven le Jungler#FR1', 'Nova#2024', 'LysaMid#EUW', 'Ryo#KR1', 'BaguetteTop#FR1']
   .map((name, i) => ({ puuid: 'demo-' + i, name, icon: 4000 + i, online: i % 3 !== 0, ladder: 300 + i * 290 }));
 const demoRank = (f) => { f.ladder = Math.max(0, f.ladder + Math.round(Math.random() * 60 - 25)); return fromLadder(f.ladder); };
@@ -282,12 +288,13 @@ if (!DEMO) {
     push();
   });
   watcher.on('pick', ({ champion }) => {
+    if (!tracking()) champion = null;
     lol.pick = champion;
     lol.pickWarning = champion && store.run ? E.checkPick(store.run, champion, ctx()) : null;
     push();
   });
-  watcher.on('live', ({ kills, enemies }) => { if (!lol.fake) { lol.liveKills = kills; lol.liveEnemies = enemies; push(); } });
-  watcher.on('game', (g) => { lol.liveKills = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
+  watcher.on('live', ({ kills, enemies }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveEnemies = enemies; push(); } });
+  watcher.on('game', (g) => { if (!tracking()) { console.log('Partie terminée ignorée : suivi en pause.'); return; } lol.liveKills = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
   watcher.start();
 }
 
@@ -439,6 +446,16 @@ async function routeAction(p, b, c, res) {
       if (url && !DISCORD_RE.test(url)) throw new E.RuleError('Adresse de webhook Discord invalide (https://discord.com/api/webhooks/…).');
       store.settings = { ...store.settings, discord: url };
       await saveStore(); push();
+      break;
+    }
+    case '/api/tracking': {
+      store.settings = { ...store.settings, tracking: !!b.on };
+      if (!b.on) { lol.pick = lol.pickWarning = null; lol.liveKills = lol.liveEnemies = null; }
+      await saveStore(); push();
+      break;
+    }
+    case '/api/overlay/start': {
+      runOverlay();
       break;
     }
     case '/api/discord/test': {
@@ -605,7 +622,9 @@ server.listen(PORT, '127.0.0.1', () => {
   const url = `http://localhost:${PORT}`;
   console.log(`NuzLoL ${DEMO ? '(mode démo) ' : ''}prêt : ${url}`);
   console.log(`Overlay pour OBS : ${url}/overlay`);
-  console.log(`Overlay en jeu : Lancer_Overlay.bat · Outil de test : ${url}/overlay-test`);
+  console.log(`Outil de test de l'overlay : ${url}/overlay-test`);
+  // l'overlay en jeu démarre tout seul avec l'appli (Windows et macOS)
+  if (!process.env.NUZLOL_NO_OVERLAY && !args.includes('--no-overlay') && (process.platform === 'win32' || process.platform === 'darwin')) runOverlay();
   if (!args.includes('--no-open') && !process.env.NUZLOL_NO_OPEN) {
     const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open ${url}` : `xdg-open ${url}`;
     exec(cmd, () => {});
