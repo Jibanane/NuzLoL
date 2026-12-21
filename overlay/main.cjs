@@ -7,11 +7,20 @@ const path = require('node:path');
 const URL = process.env.NUZLOL_URL || `http://localhost:${process.env.PORT || 3456}/ingame?sound=1`;
 let win = null;
 let tray = null;
+let userHidden = false;   // masqué à la main (Ctrl+Maj+O)
+let follow = null;        // dernier état de la fenêtre au premier plan (Windows)
+let lolRunning = false;
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 // NuzLoL relancé alors que l'overlay tourne déjà : on le recharge simplement
-app.on('second-instance', () => { if (win) { win.showInactive(); load(); } });
+const bootStamp = (() => { try { return fs.statSync(__filename).mtimeMs; } catch { return 0; } })();
+app.on('second-instance', () => {
+  // overlay mis à jour depuis son lancement : on redémarre pour prendre le nouveau code
+  let now = bootStamp; try { now = fs.statSync(__filename).mtimeMs; } catch { /* fichier introuvable */ }
+  if (now !== bootStamp) { app.relaunch(); app.exit(0); return; }
+  if (win) load();
+});
 
 // écran choisi (mémorisé) : utile si LoL tourne sur un 2e écran
 const prefFile = () => path.join(app.getPath('userData'), 'overlay.json');
@@ -37,6 +46,7 @@ function create() {
     focusable: false,
     hasShadow: false,
     backgroundColor: '#00000000',
+    show: process.platform !== 'win32', // sous Windows, il n'apparaît que quand LoL est au premier plan
     webPreferences: { backgroundThrottling: false },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
@@ -47,13 +57,79 @@ function create() {
   let retry = null;
   win.webContents.on('did-fail-load', (_e, code) => { if (code === -3) return; clearTimeout(retry); retry = setTimeout(load, 3000); });
   // si la résolution ou l'écran change (LoL qui passe en plein écran…), on recale l'overlay
-  const fit = () => { if (win) win.setBounds(target().bounds); buildMenu(); };
+  const fit = () => { if (win && !follow) win.setBounds(target().bounds); buildMenu(); };
   screen.on('display-metrics-changed', fit); screen.on('display-added', fit); screen.on('display-removed', fit);
   win.on('closed', () => { win = null; });
 }
 
 function load() { if (win) win.loadURL(URL).catch(() => {}); }
-function toggle() { if (!win) return; win.isVisible() ? win.hide() : win.showInactive(); }
+function toggle() { if (!win) return; userHidden = !userHidden; if (userHidden) win.hide(); else if (!follow || follow.lol) win.showInactive(); }
+
+// ---------- Windows : n'afficher l'overlay que quand LoL (client ou jeu) est au premier plan ----------
+// Un petit PowerShell lit la fenêtre au premier plan (nom du programme + position) toutes les 400 ms.
+const LOL_PROCS = ['LeagueClientUx', 'League of Legends'];
+const PS = `
+Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class NzW {
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+  public struct RECT { public int L, T, R, B; }
+}
+"@
+[NzW]::SetProcessDPIAware() | Out-Null
+$i = 0; $lol = 0
+while ($true) {
+  $h = [NzW]::GetForegroundWindow(); $p = 0; [NzW]::GetWindowThreadProcessId($h, [ref]$p) | Out-Null
+  $n = ''; try { $n = (Get-Process -Id $p -ErrorAction Stop).ProcessName } catch {}
+  $r = New-Object NzW+RECT; [NzW]::GetWindowRect($h, [ref]$r) | Out-Null
+  if ($i % 5 -eq 0) { $lol = @(Get-Process -Name 'LeagueClientUx','League of Legends' -ErrorAction SilentlyContinue).Count }
+  $min = [int][NzW]::IsIconic($h)
+  [Console]::Out.WriteLine("$n|$($r.L)|$($r.T)|$($r.R)|$($r.B)|$min|$lol"); [Console]::Out.Flush()
+  $i++; Start-Sleep -Milliseconds 400
+}`;
+function startFollow() {
+  if (process.platform !== 'win32') return;
+  const { spawn } = require('node:child_process');
+  let ps;
+  try { ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(PS, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return; }
+  let buf = '';
+  ps.stdout.on('data', (d) => {
+    buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop();
+    for (const l of lines) onForeground(l);
+  });
+  ps.on('error', () => { follow = null; });
+  ps.on('exit', () => { follow = null; if (win && !userHidden) win.showInactive(); setTimeout(startFollow, 5000); });
+  app.on('will-quit', () => { try { ps.kill(); } catch { /* déjà fermé */ } });
+}
+let lastBounds = '';
+function onForeground(line) {
+  const [name, l, t, r, b, min, lol] = line.split('|');
+  if (lol == null || !win) return;
+  lolRunning = Number(lol) > 0;
+  const isLol = LOL_PROCS.includes(name) && min !== '1';
+  follow = { lol: isLol };
+  if (!isLol || userHidden) { if (win.isVisible()) win.hide(); return; }
+  // on se cale exactement sur la fenêtre du client (ou du jeu)
+  let rect = { x: +l, y: +t, width: +r - +l, height: +b - +t };
+  if (rect.width < 200 || rect.height < 150) return;
+  try { rect = screen.screenToDipRect(null, rect); } catch { /* pas de mise à l'échelle */ }
+  rect = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
+  const key = JSON.stringify(rect);
+  if (key !== lastBounds) { lastBounds = key; win.setBounds(rect); }
+  if (!win.isVisible()) win.showInactive();
+  win.setAlwaysOnTop(true, 'screen-saver');
+}
+
+// ---------- fermeture auto : NuzLoL fermé ET LoL fermé ----------
+let serverDown = 0;
+async function checkAlive() {
+  try { const r = await fetch(URL.replace(/\/ingame.*$/, '/api/version'), { signal: AbortSignal.timeout(3000) }); serverDown = r.ok || r.status < 500 ? 0 : serverDown + 1; } catch { serverDown++; }
+  if (serverDown >= 3 && !lolRunning) app.quit();
+}
 
 app.whenReady().then(() => {
   create();
@@ -61,6 +137,8 @@ app.whenReady().then(() => {
   globalShortcut.register('CommandOrControl+Shift+P', nextDisplay);
   // l'overlay repasse au premier plan régulièrement (certains jeux/launchers le recouvrent)
   setInterval(() => { if (win && win.isVisible()) win.setAlwaysOnTop(true, 'screen-saver'); }, 5000);
+  startFollow();
+  setInterval(checkAlive, 5000);
   const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAZklEQVR4nGNgoDYQERH5jw8TpfmRjQ1WjNcQfBqxGUSSzQRdgkszPoMJGgAS+/DhAxjjkscb8jDNyIbgjBGqGIBNAzY2shheA5BtxSWH4QVsCvEZjJEWSDEAb1ImyWZchpCVmcgBAB6zlTzfL5nlAAAAAElFTkSuQmCC');
   tray = new Tray(icon);
   tray.setToolTip('Overlay NuzLoL (Ctrl+Maj+O pour masquer)');
