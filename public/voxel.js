@@ -76,11 +76,26 @@ const DECO_AT = new Map(DECO.map((d) => [d[0] * N + d[1], d]));
 const grass = [];
 for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (H[i][j] > 0 && H[i][j] < 9 && !onPath.has(i * N + j) && C[i][j] > 0.62) grass.push([i, j]);
 
-// petit Claude animé (avatar par défaut) : une étincelle orange avec deux yeux
-const CLAUDE = [
-  ['....o....', '.o..o..o.', '..o.o.o..', '...ooo...', 'ooookoooo', '...ooo...', '..o.o.o..', '.o..o..o.', '....o....'],
-  ['.........', '..o...o..', '...oko...', '.oooooooo', '...okk...', 'oooooooo.', '...oko...', '..o...o..', '.........'],
+// petit Claude en chibi (avatar par défaut) : une étincelle orange en guise de cheveux, grosse tête, petits pieds qui marchent
+const CLAUDE_HEAD = [
+  '....o.o....',
+  '.o..ooo..o.',
+  '..ooooooo..',
+  'ooo.ooo.ooo',
+  '..ooooooo..',
+  '.cccccccc..',
+  'ccccccccccc',
+  'cckcccckccc',
+  'cckcccckccc',
+  'ccccpcpcccc',
+  '.ccccccccc.',
+  '..ccccccc..',
 ];
+const CLAUDE_BODY = [
+  ['...ooooo...', '..ooooooo..', '.c.ooooo.c.', '...ooooo...', '...b...b...', '..bb...bb..'],
+  ['...ooooo...', '..ooooooo..', '.c.ooooo.c.', '...ooooo...', '....b.b....', '...bb.bb...'],
+];
+const CLAUDE_PAL = { o: '#d97757', c: '#f4e4d2', k: '#1f1e1d', p: '#e8998d', b: '#7a3e24' };
 function colorFor(h, v, isPath) {
   if (isPath) return shade([176, 138, 90], v);
   if (h <= 0) return null;
@@ -224,9 +239,10 @@ export function createVoxelMountain() {
     g.fillStyle = 'rgba(0,0,0,.35)'; R(X - 4 * k, Y - 0.5 * k, 8 * k, 1.5 * k);
     const f = state.fav;
     if (!f) {
-      const fr = CLAUDE[Math.floor(t / 420) % 2];
-      R(X - 2 * k, Y - 2 * k, k, 2 * k, '#b4532a'); R(X + k, Y - 2 * k, k, 2 * k, '#b4532a');
-      sprite(X, Y - 2 * k, k, fr, { o: '#d97757', k: '#1f1e1d' });
+      const step = reduce.matches ? 0 : Math.floor(t / 260) % 2; const kk = Math.max(1, zoom * 0.8);
+      const blink = !reduce.matches && (t % 3200) < 140;
+      sprite(X, Y, kk, CLAUDE_BODY[step], CLAUDE_PAL);
+      sprite(X, Y - 6 * kk + (step ? -kk * 0.5 : 0), kk, blink ? CLAUDE_HEAD.map((r) => r.replace(/k/g, 'c')) : CLAUDE_HEAD, CLAUDE_PAL);
       return true;
     }
     if (favSrc !== f.icon) { favSrc = f.icon; favImg = new Image(); favImg.src = f.icon; }
