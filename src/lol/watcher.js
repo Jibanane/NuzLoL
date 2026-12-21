@@ -135,6 +135,17 @@ export class Watcher extends EventEmitter {
       const id = me?.championId || me?.championPickIntent;
       const key = id ? this.idToKey(id) : null;
       if (key !== this.lastPick) { this.lastPick = key; this.emit('pick', { champion: key, locked: !!me?.championId }); }
+      // bans et champions déjà verrouillés par les autres (pour la roue joker)
+      if (cs && me) {
+        this.game.selId ||= `${Date.now()}`;
+        const acts = (cs.actions || []).flat().filter((x) => x.completed && x.championId);
+        const toKey = (i) => (i ? this.idToKey(i) : null);
+        const bans = [...acts.filter((x) => x.type === 'ban').map((x) => x.championId), ...(cs.bans?.myTeamBans || []), ...(cs.bans?.theirTeamBans || [])].map(toKey).filter(Boolean);
+        const taken = acts.filter((x) => x.type === 'pick' && x.actorCellId !== cs.localPlayerCellId).map((x) => toKey(x.championId)).filter(Boolean);
+        const sel = { selId: this.game.selId, position: me.assignedPosition || '', bans: [...new Set(bans)], taken: [...new Set(taken)], locked: acts.some((x) => x.type === 'pick' && x.actorCellId === cs.localPlayerCellId) };
+        const sig = JSON.stringify(sel);
+        if (sig !== this.lastSel) { this.lastSel = sig; this.emit('select', sel); }
+      }
       if (!this.game.ranked) this.game.ranked = await this.lcu.ranked().catch(() => null);
     } else if (phase === 'InProgress' || phase === 'GameStart' || phase === 'Reconnect') {
       if (!this.game || this.game.stage === 'done') this.game = { events: new Map() };

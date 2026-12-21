@@ -1793,3 +1793,4 @@ body.fxtrans img:not(.ld):not(.pbimg) { background: linear-gradient(90deg, #1b24
 .trackbtn { cursor: pointer; color: inherit; font: inherit; font-size: 13px; }
 .trackbtn:hover { border-color: #4ade80; }
 .trackbtn.off { border-color: #f59e0b; color: #fbbf24; background: #78350f55; }
+.banner .bimg { width: 34px; height: 34px; border-radius: 8px; border: 2px solid #000; }

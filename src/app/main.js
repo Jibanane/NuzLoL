@@ -13,6 +13,7 @@ import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './u
 import { loadData } from '../data/champions.js';
 import { Watcher } from '../lol/watcher.js';
 import { startOverlay } from './overlay.js';
+import { fitsRole } from '../data/roles.js';
 import { RoomClient } from '../sync/client.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -264,6 +265,21 @@ async function processGame(game) {
 
 // ---------- rivaux amis ----------
 let watcher = null;
+// Roue joker : en sélection, si tous les champions jouables de l'équipe sont bannis ou déjà pris,
+// on tire un champion du bon poste que le joueur pourra jouer pour cette partie.
+async function onSelect(sel) {
+  const run = store.run;
+  if (!tracking() || !run || run.status !== 'active' || sel.locked) return;
+  if (run.joker && run.joker.selId === sel.selId) return;
+  const usable = Object.values(run.champions).filter((c) => c.status === 'team' && !c.resting).map((c) => c.key);
+  if (!usable.length) return;
+  const blocked = new Set([...sel.bans, ...sel.taken]);
+  if (!usable.every((k) => blocked.has(k))) return;
+  const others = new Set(run.rules.multiplayer?.exclusive ? room.othersChampions() : []);
+  const pool = catalog.champions.filter((c) => fitsRole(c, sel.position) && !blocked.has(c.key) && !run.champions[c.key] && !others.has(c.key)).map((c) => c.key);
+  await apply((s) => E.spinJoker(s, { pool, position: sel.position, selId: sel.selId, ctx: ctx() }));
+  if (lol.pick) { lol.pickWarning = E.checkPick(store.run, lol.pick, ctx()); push(); }
+}
 function runOverlay() {
   startOverlay({ root, port: PORT, onStatus: (st, err) => { lol.overlayStatus = st; lol.overlayError = err || null; push(); } });
 }
@@ -293,6 +309,7 @@ if (!DEMO) {
     lol.pickWarning = champion && store.run ? E.checkPick(store.run, champion, ctx()) : null;
     push();
   });
+  watcher.on('select', (sel) => onSelect(sel).catch((e) => console.error(e)));
   watcher.on('live', ({ kills, enemies }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveEnemies = enemies; push(); } });
   watcher.on('game', (g) => { if (!tracking()) { console.log('Partie terminée ignorée : suivi en pause.'); return; } lol.liveKills = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
   watcher.start();
@@ -391,6 +408,14 @@ async function routeAction(p, b, c, res) {
     case '/api/dev': {
       if (!store.run) throw new E.RuleError('Lance d\'abord une run.');
       await apply((s) => E.dev(s, String(b.action), b, { ctx: c }));
+      break;
+    }
+    case '/api/dev/joker': {
+      // simule une sélection où tous tes champions sont bannis
+      if (!store.run || store.run.status !== 'active') throw new E.RuleError('Pas de run active.');
+      const bans = Object.values(store.run.champions).filter((c) => c.status === 'team').map((c) => c.key);
+      store.run.joker = null;
+      await onSelect({ selId: `dev${Date.now()}`, position: ['top', 'jungle', 'middle', 'bottom', 'utility'][Math.floor(Math.random() * 5)], bans, taken: [], locked: false });
       break;
     }
     case '/api/dev/game': {

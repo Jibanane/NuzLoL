@@ -243,6 +243,7 @@ export function checkPick(state, key, ctx) {
   if (state.status !== 'active') return null;
   const c = state.champions[key];
   const n = nameOf(ctx, key);
+  if (!c && state.joker?.key === key) return null; // champion joker tiré à la sélection
   if (!c) return `${n} n'est pas dans ton équipe : partie à vide.`;
   if (c.status === 'dead') return `${n} est mort : partie à vide.`;
   if (c.status === 'kidnapped') return `${n} est kidnappé par la Team One : partie à vide.`;
@@ -277,7 +278,10 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   }
   if (game.rankAfter) trackRank(s, game.rankAfter, now, effects, true);
 
+  // Joker : champion prêté par la roue de la sélection (tous les tiens étaient bannis ou pris)
+  const joker = s.joker && s.joker.key === game.champion && !s.champions[game.champion] ? s.joker : null;
   const warn = checkPick(s, game.champion, ctx);
+  s.joker = null;
   if (warn) {
     s.counters.voided++;
     log(s, now, 'void', `Partie à vide : ${warn}`);
@@ -290,7 +294,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
     return { state: s, effects };
   }
 
-  const me = s.champions[game.champion];
+  // le joker n'est qu'un prêt : il ne gagne pas d'XP, ne meurt pas et ne rejoint pas l'équipe
+  const me = s.champions[game.champion] || { key: game.champion, level: 1, xp: 0, games: 0, wins: 0, kills: 0, status: 'joker', inARow: 0 };
   s.counters.counted++;
   const n = s.counters.counted;
   const ev = s.event;
@@ -317,11 +322,11 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   const totalKills = Object.values(game.kills || {}).reduce((a, b) => a + b, 0);
   me.kills += totalKills;
   effects.push({ type: 'result', win, key: me.key, kills: totalKills });
-  for (const c of team(s)) {
+  for (const c of joker ? [] : team(s)) {
     if (c.key === me.key) { c.sinceLastPlayed = 0; c.mood = 'ok'; c.inARow++; }
     else { c.sinceLastPlayed++; c.inARow = 0; c.resting = false; }
   }
-  log(s, now, win ? 'win' : 'loss', `Partie ${n} : ${win ? 'victoire' : 'défaite'} avec ${champName} (${totalKills} kill${totalKills > 1 ? 's' : ''}).`, { key: me.key, gameId: game.gameId, ...(game.kda ? { kda: game.kda } : {}) });
+  log(s, now, win ? 'win' : 'loss', `Partie ${n} : ${win ? 'victoire' : 'défaite'} avec ${champName}${joker ? ' (joker)' : ''} (${totalKills} kill${totalKills > 1 ? 's' : ''}).`, { key: me.key, gameId: game.gameId, ...(game.kda ? { kda: game.kda } : {}) });
 
   // --- partie de capture ? ---
   let captureGame = false;
@@ -398,7 +403,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   }
 
   // --- XP et build imposé ---
-  if (win || !r.death.onDefeat) {
+  if (!joker && (win || !r.death.onDefeat)) {
     let xp = (win ? r.levels.xpWin : r.levels.xpLoss) + totalKills * r.levels.xpPerKill;
     if (me.build && !me.buildFirstGameDone && r.build.forcedFirstGame > 0 && game.items) {
       const need = (me.build.items || []).filter((i) => i.legendary !== false).slice(0, r.build.forcedFirstGame).map((i) => i.id);
@@ -417,7 +422,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   if (me.build) me.buildFirstGameDone = true;
 
   // --- mort ---
-  if (!win && r.death.onDefeat) {
+  if (!win && r.death.onDefeat && joker) log(s, now, 'void', `${champName} n'était qu'un joker : personne ne meurt.`);
+  else if (!win && r.death.onDefeat) {
     if (me.held === 'focusSash') {
       me.held = null;
       log(s, now, 'item', `${champName} tient bon grâce à sa Ceinture Force ! La ceinture se brise.`, { key: me.key });
@@ -557,6 +563,24 @@ function triggerEvent(s, type, now, ctx, effects) {
   s.event = ev;
   log(s, now, 'event', `${def.name} : ${text}`);
   effects.push({ type: 'event', event: ev });
+}
+
+/**
+ * Roue joker de la sélection : tous les champions jouables de l'équipe sont bannis ou déjà pris.
+ * pool = clés des champions autorisés (bon poste, ni bannis, ni pris, pas déjà dans la run).
+ * Le champion tiré peut être joué pour cette partie uniquement.
+ */
+export function spinJoker(state, { pool, position = '', selId = null, now = Date.now(), ctx = {}, size = 10 } = {}) {
+  const s = clone(state);
+  if (s.status !== 'active') throw new RuleError('Pas de run en cours.');
+  const left = (pool || []).filter((k) => !s.champions[k]);
+  if (!left.length) throw new RuleError('Aucun champion disponible pour la roue joker.');
+  const candidates = [];
+  while (candidates.length < size && left.length) candidates.push(left.splice(Math.floor(rand(s) * left.length), 1)[0]);
+  const key = pick(s, candidates);
+  s.joker = { key, position, selId, at: now };
+  log(s, now, 'event', `Roue joker : tous tes champions sont bannis ou pris. ${nameOf(ctx, key)} te dépanne pour cette partie.`, { key });
+  return { state: s, effects: [{ type: 'joker', key, candidates, position }] };
 }
 
 export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } = {}) {
@@ -886,6 +910,7 @@ export function normalize(state) {
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
+  if (s.joker && Date.now() - (s.joker.at || 0) > 3 * 3600e3) s.joker = null; // joker oublié (partie jamais jouée)
   if (s.event?.type === 'teamRocket') { s.event.name = 'Team One'; if (typeof s.event.text === 'string') s.event.text = s.event.text.replace(/Team (Rocket|Jailbreak)/g, 'Team One'); }
   { const size = s.rules?.team?.size || 6; const over = Object.values(s.champions || {}).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => (b.status === 'kidnapped') - (a.status === 'kidnapped') || a.link - b.link);
     over.slice(size).forEach((c) => { if (c.status === 'team') c.status = 'pc'; }); } // jamais plus de 6 dans l'équipe

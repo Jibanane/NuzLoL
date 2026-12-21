@@ -23,6 +23,7 @@ const img = (key) => `${DD}/${version}/img/champion/${encodeURIComponent(key)}.p
 const splash = (key, stage = 0) => `${DD}/img/champion/splash/${encodeURIComponent(key)}_${skinFor(key, stage)?.num ?? 0}.jpg`;
 const itemImg = (id) => `${DD}/${version}/img/item/${id}.png`;
 const cname = (key) => champs[key]?.name || key;
+const POS_FR = { top: 'Top', jungle: 'Jungle', middle: 'Mid', bottom: 'ADC', utility: 'Support' };
 const SOURCES = { starter: 'Starter', drop: 'Drop', wheel: 'Roue', egg: 'Œuf', trade: 'Échange' };
 const QUEUES = { 400: 'Draft normale', 420: 'Classée Solo/Duo', 440: 'Classée Flex', 490: 'Partie rapide', 450: 'ARAM', 1700: 'Arena' };
 const PHASES = { None: 'Accueil', Lobby: 'Salon', Matchmaking: 'Recherche', ReadyCheck: 'Partie trouvée', ChampSelect: 'Sélection', GameStart: 'Chargement', InProgress: 'En partie', WaitingForStats: 'Fin de partie', PreEndOfGame: 'Fin de partie', EndOfGame: 'Fin de partie' };
@@ -196,6 +197,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function onFx(effects) {
   for (const e of effects) {
     if (e.type === 'wheelSpun') queueCine(() => showWheel(e.candidates, e.result));
+    else if (e.type === 'joker') queueCine(() => showWheel(e.candidates.map((key) => ({ key, weight: 1 })), e.key, { title: 'Roue joker', sub: `Tous tes champions sont bannis ou pris${POS_FR[e.position] ? ` · poste ${POS_FR[e.position]}` : ''}`, label: 'Joue pour cette partie' }));
     else if (e.type === 'capture') queueCine(async () => { while (document.getElementById('intro')) await new Promise((r) => setTimeout(r, 200)); return catchAnim(e.key, e.shiny, e.source); });
     else if (e.type === 'death') queueCine(() => deathAnim(e.key, e.reason));
     else if (e.type === 'levelUp') queueCine(() => levelAnim(e.key, e.level, e.reward));
@@ -317,6 +319,7 @@ function nextCapture(run) {
 
 function banners() {
   const run = S.run; const out = [];
+  if (S.run?.joker && S.run.status === 'active') out.push(`<div class="banner"><img class="bimg" src="${img(S.run.joker.key)}" alt=""><b>🃏 Joker : ${esc(cname(S.run.joker.key))}</b><span class="muted">Tous tes champions étaient bannis ou pris. Joue-le pour cette partie : la partie compte, mais il ne gagne pas d'XP, ne meurt pas et ne rejoint pas l'équipe.</span></div>`);
   if (!S.tracking) out.push(`<div class="banner warn"><b>⏸ Suivi en pause</b><span class="muted">Tes parties ne sont pas comptées tant que le suivi est sur OFF.</span><span class="grow"></span><button class="primary small" data-action="toggleTracking">Reprendre le suivi</button></div>`);
   if (S.lol.overlayStatus === 'installing') out.push(`<div class="banner"><b>🖥 Installation de l'overlay en jeu…</b><span class="muted">Première fois seulement, ça prend environ une minute.</span></div>`);
   else if (S.lol.overlayStatus === 'error' && !S.lol.overlay) out.push(`<div class="banner warn"><b>🖥 L'overlay en jeu n'a pas pu démarrer.</b><span class="muted">${esc(S.lol.overlayError || '')}</span><span class="grow"></span><button class="primary small" data-action="overlayStart">Réessayer</button></div>`);
@@ -1144,19 +1147,19 @@ function renderDev() {
     <section><h4>Rang</h4><div class="row"><button class="small" data-action="devRank" data-lp="-400">−1 rang</button><button class="small" data-action="devRank" data-lp="-100">−100 LP</button><button class="small" data-action="devRank" data-lp="100">+100 LP</button><button class="small" data-action="devRank" data-lp="400">+1 rang</button></div></section>
     <section><h4>Events</h4><div class="row">${Object.entries(S.events).map(([k, n]) => `<button class="small" data-action="devEvent" data-type="${k}">${esc(n)}</button>`).join('')}<button class="small" data-action="devD" data-a="clearEvent">Annuler l'event</button></div></section>
     <section><h4>Objets</h4><div class="row">${Object.entries(S.items).map(([k, it]) => `<button class="small" data-action="devGive" data-item="${k}">${itemIco(k, it.icon)} +1 ${esc(it.name)}</button>`).join('')}</div></section>
-    <section><h4>Divers</h4><div class="row"><button class="small" data-action="devD" data-a="wheel">🎡 Roue de test</button><button class="small" data-action="devD" data-a="pc">🏥 Ouvrir/fermer le PC</button><button class="small" data-action="devD" data-a="arenaWin">🏟 Valider l'arène</button><button class="small" data-action="devRival" data-lp="200">🏃 Rival +200</button><button class="small" data-action="devRival" data-lp="-200">Rival −200</button><a class="small btnlink" href="/overlay-test" target="_blank">🖥 Outil overlay</a><button class="small" data-action="devIntro">🎬 Lancer l'intro</button><button class="small" data-action="devDexReset">📕 Reset mon Pokédex</button><button class="small" data-action="devSession">🌙 Bilan de la soirée</button></div></section>`;
+    <section><h4>Divers</h4><div class="row"><button class="small" data-action="devD" data-a="wheel">🎡 Roue de test</button><button class="small" data-action="devD" data-a="pc">🏥 Ouvrir/fermer le PC</button><button class="small" data-action="devD" data-a="arenaWin">🏟 Valider l'arène</button><button class="small" data-action="devRival" data-lp="200">🏃 Rival +200</button><button class="small" data-action="devRival" data-lp="-200">Rival −200</button><a class="small btnlink" href="/overlay-test" target="_blank">🖥 Outil overlay</a><button class="small" data-action="devIntro">🎬 Lancer l'intro</button><button class="small" data-action="devJoker">🃏 Roue joker</button><button class="small" data-action="devDexReset">📕 Reset mon Pokédex</button><button class="small" data-action="devSession">🌙 Bilan de la soirée</button></div></section>`;
 }
 
 // ---------- animations ----------
 const COLORS = ['#ef4444', '#3b82f6', '#f59e0b', '#10b981', '#8b5cf6', '#ec4899', '#14b8a6', '#f97316', '#6366f1', '#84cc16', '#e11d48', '#0ea5e9'];
 // Roulette de capture façon Splinter : 12 champions, ceux que tu as tués pèsent plus lourd.
-function showWheel(cands, result) {
+function showWheel(cands, result, opts = {}) {
   return new Promise((done) => {
     wheelOpen = true;
     const total = cands.reduce((t, c) => t + c.weight, 0);
     const m = document.createElement('div');
     m.className = 'modal wheelmodal';
-    m.innerHTML = `<div class="box wheelbox"><div class="wtitle"><span class="ball spin"></span><div><b>Roulette de capture</b><small>${cands.length} champions · ${cands.filter((c) => c.killed).length} tués par toi (chances bonus)</small></div></div>
+    m.innerHTML = `<div class="box wheelbox"><div class="wtitle"><span class="ball spin"></span><div><b>${esc(opts.title || 'Roulette de capture')}</b><small>${esc(opts.sub || `${cands.length} champions · ${cands.filter((c) => c.killed).length} tués par toi (chances bonus)`)}</small></div></div>
       <div class="wheelwrap"><div class="wlights"></div><div class="pointer"></div><canvas width="900" height="900"></canvas></div>
       <div class="wnow"><img alt=""><span>…</span></div><div class="result"></div></div>`;
     document.body.append(m);
@@ -1241,7 +1244,7 @@ function showWheel(cands, result) {
         else {
           m.classList.add('won');
           lights.classList.add('won');
-          m.querySelector('.result').innerHTML = `<div class="wwin" style="--splash:url('${splash(result)}')"><img src="${img(result)}" alt=""><div><small>La roue a choisi</small><b>${esc(cname(result))}</b></div></div>`;
+          m.querySelector('.result').innerHTML = `<div class="wwin" style="--splash:url('${splash(result)}')"><img src="${img(result)}" alt=""><div><small>${esc(opts.label || 'La roue a choisi')}</small><b>${esc(cname(result))}</b></div></div>`;
           sfx.win();
           burst({ y: innerHeight / 2, n: 120 });
           setTimeout(() => { m.classList.add('out'); setTimeout(() => { m.remove(); wheelOpen = false; done(); }, 350); }, 2200);
@@ -1838,6 +1841,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rivalSave') { const list = (rivalPicker.list || []).filter((f) => rivalSel.has(f.puuid)); await api('/api/run/rivals', { list }); $('#rivalModal')?.remove(); sfx.item(); toast(list.length ? `Rival${list.length > 1 ? 's' : ''} : ${list.map((f) => f.name.split('#')[0]).join(' et ')}` : 'Plus de rival ami', null, 'gold', 'Ils grimpent la montagne avec toi.'); }
     else if (a === 'devMin') { const d = $('#devPanel'); d.classList.toggle('mini'); devSave(d); renderDev(); }
     else if (a === 'devIntro') startIntro(true);
+    else if (a === 'devJoker') await api('/api/dev/joker', {});
     else if (a === 'devDexReset') { if (dexArm && Date.now() - dexArm < 4000) { dexArm = 0; await api('/api/dex/reset'); toast('Pokédex remis à zéro', null, 'death', 'Seulement le tien : ceux des autres ne bougent pas.'); } else { dexArm = Date.now(); toast('Reset du Pokédex', null, 'warn', 'Clique encore dans les 4 s pour confirmer.'); } }
     else if (a === 'toggleTracking') { const on = !S.tracking; await api('/api/tracking', { on }); toast(on ? 'Suivi repris' : 'Suivi en pause', null, on ? 'gold' : '', on ? 'Tes prochaines parties compteront de nouveau.' : 'Les parties jouées maintenant ne compteront pas.'); }
     else if (a === 'overlayStart') { await api('/api/overlay/start', {}); toast('Overlay relancé', null, 'gold', 'Il apparaît par-dessus le client dans quelques secondes.'); }

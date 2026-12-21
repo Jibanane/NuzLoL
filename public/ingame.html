@@ -85,6 +85,12 @@
 </style>
 </head>
 <style>#hello { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: #0b1020e6; border: 2px solid #d97757; color: #fff; font: 700 14px system-ui, sans-serif; box-shadow: 0 6px 20px #0008; animation: hin .5s cubic-bezier(.2,1.6,.4,1); transition: opacity .8s; z-index: 99; } #hello.out { opacity: 0; } @keyframes hin { from { transform: translate(-50%, -30px); opacity: 0; } }
+#joker { position: fixed; inset: 0; display: none; place-items: center; pointer-events: none; z-index: 60; background: radial-gradient(circle, rgba(10,14,30,.55), transparent 65%); }
+#joker.on { display: grid; animation: cfade .35s ease-out; } #joker.out { opacity: 0; transition: opacity .4s; }
+#joker .jbox { text-align: center; } #joker h2 { margin: 0 0 4px; font-size: 30px; font-weight: 900; text-shadow: 0 3px 10px #000; letter-spacing: .04em; } #joker p { margin: 0 0 12px; color: #cbd5e1; text-shadow: 0 2px 6px #000; }
+#joker .jw { position: relative; width: 440px; height: 440px; margin: 0 auto; } #joker canvas { width: 440px; height: 440px; filter: drop-shadow(0 12px 30px rgba(0,0,0,.6)); }
+#joker .jptr { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); width: 0; height: 0; border: 16px solid transparent; border-top: 30px solid #f5c542; filter: drop-shadow(0 3px 4px #000); }
+#joker .jres { margin-top: 14px; font-size: 26px; font-weight: 900; color: #f5c542; text-shadow: 0 3px 10px #000; min-height: 34px; }
 body.off #team, body.off #info, body.off #capture, body.off #event, body.off #warn, body.off #pick, body.off #kills { display: none !important; }</style>
 <style>
 #recap { position: fixed; top: 112px; left: 50%; transform: translateX(-50%); min-width: 380px; padding: 12px 16px 14px; border-radius: 16px; background: #0b1020ee; border: 2px solid #3b4a8a; color: #fff; font: 600 13px system-ui, sans-serif; box-shadow: 0 10px 30px #000a; z-index: 98; animation: rin .45s cubic-bezier(.2,1.5,.4,1); transition: opacity .6s, transform .6s; }
@@ -106,6 +112,7 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #wa
 <div id="warn"></div>
 <div id="side"><div class="panel" id="pick"><div id="pixbox"></div><div id="pickinfo"></div></div><div class="panel hidden" id="kills"></div><div id="alert"></div></div>
 <div id="cine"></div>
+<div id="joker"></div>
 <script type="module">
 import { sfx, burst } from '/fx.js';
 import { createPixelChamp } from '/pixelchamp.js';
@@ -187,7 +194,48 @@ function nextBig() {
   setTimeout(() => el.classList.add('out'), 3200);
   setTimeout(() => { el.className = ''; el.innerHTML = ''; nextBig(); }, 3600);
 }
+// Roue joker : tirée en sélection quand tous tes champions sont bannis ou pris
+const POS_FR = { top: 'Top', jungle: 'Jungle', middle: 'Mid', bottom: 'ADC', utility: 'Support' };
+function jokerWheel(f) {
+  const el = $('joker');
+  el.className = 'on';
+  el.innerHTML = `<div class="jbox"><h2>🃏 ROUE JOKER</h2><p>Tous tes champions sont bannis ou pris${POS_FR[f.position] ? ` · poste ${POS_FR[f.position]}` : ''}</p><div class="jw"><canvas width="880" height="880"></canvas><div class="jptr"></div></div><div class="jres"></div></div>`;
+  const cv = el.querySelector('canvas'); const g = cv.getContext('2d');
+  const n = f.candidates.length; const seg = (Math.PI * 2) / n; const R = 430;
+  const pics = f.candidates.map((k) => { const im = new Image(); im.src = img(k); return im; });
+  const cols = ['#7c3aed', '#2563eb', '#db2777', '#0891b2', '#ca8a04', '#16a34a', '#dc2626', '#9333ea', '#0d9488', '#ea580c'];
+  const win = Math.max(0, f.candidates.indexOf(f.key));
+  // l'aiguille est en haut (-90°) : on s'arrête au milieu du segment gagnant, après 6 tours
+  const end = Math.PI * 12 + (-Math.PI / 2 - (win + 0.5) * seg) - (-Math.PI / 2) + (Math.random() - 0.5) * seg * 0.6;
+  const T = 5200; const t0 = performance.now(); let lastSeg = -1;
+  const draw = (a) => {
+    g.clearRect(0, 0, 880, 880); g.save(); g.translate(440, 440); g.rotate(a);
+    for (let i = 0; i < n; i++) {
+      g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R, -Math.PI / 2 + i * seg, -Math.PI / 2 + (i + 1) * seg); g.closePath();
+      g.fillStyle = cols[i % cols.length]; g.fill(); g.strokeStyle = '#0b1022'; g.lineWidth = 6; g.stroke();
+      g.save(); g.rotate(-Math.PI / 2 + (i + 0.5) * seg); g.translate(R * 0.7, 0); g.rotate(Math.PI / 2);
+      if (pics[i].complete && pics[i].naturalWidth) { g.save(); g.beginPath(); g.arc(0, 0, 50, 0, Math.PI * 2); g.clip(); g.drawImage(pics[i], -50, -50, 100, 100); g.restore(); }
+      g.beginPath(); g.arc(0, 0, 50, 0, Math.PI * 2); g.lineWidth = 6; g.strokeStyle = '#0b1022'; g.stroke();
+      g.restore();
+    }
+    g.restore();
+    g.beginPath(); g.arc(440, 440, 60, 0, Math.PI * 2); g.fillStyle = '#0b1022'; g.fill(); g.lineWidth = 8; g.strokeStyle = '#f5c542'; g.stroke();
+  };
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / T); const e = 1 - Math.pow(1 - p, 4); const a = end * e;
+    draw(a);
+    const cur = Math.floor((((-a) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / seg);
+    if (cur !== lastSeg) { lastSeg = cur; if (p < 1) play('click3'); }
+    if (p < 1) return requestAnimationFrame(step);
+    el.querySelector('.jres').textContent = `${names[f.key] || f.key} : joue-le pour cette partie !`;
+    play('levelUp');
+    setTimeout(() => el.classList.add('out'), 4200);
+    setTimeout(() => { el.className = ''; el.innerHTML = ''; }, 4700);
+  };
+  requestAnimationFrame(step);
+}
 function handleFx(list) {
+  for (const f of list) if (f.type === 'joker') jokerWheel(f);
   const res = list.find((f) => f.type === 'result');
   if (res) bigCine(res.win ? 'win' : 'loss', res.win ? 'VICTOIRE' : 'DÉFAITE', res.key, `${res.kills} kill${res.kills > 1 ? 's' : ''}`);
   const rest = [];
