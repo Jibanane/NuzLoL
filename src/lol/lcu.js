@@ -84,6 +84,9 @@ export class Lcu {
   friends() { return this.get('/lol-chat/v1/friends'); }
   rankedOf(puuid) { return this.get(`/lol-ranked/v1/ranked-stats/${encodeURIComponent(puuid)}`); }
   champions() { return this.get('/lol-game-data/assets/v1/champion-summary.json'); }
+  // réglages vidéo du jeu (ceux de Paramètres > Vidéo) : WindowMode 0 = plein écran, 1 = fenêtré, 2 = sans bordure
+  gameSettings() { return this.get('/lol-game-settings/v1/game-settings'); }
+  setWindowMode(mode) { return localRequest({ ...this.creds, path: '/lol-game-settings/v1/game-settings', method: 'PATCH', body: { General: { WindowMode: mode } } }); }
 }
 
 export const live = {

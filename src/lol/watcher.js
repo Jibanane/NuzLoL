@@ -71,6 +71,16 @@ export class Watcher extends EventEmitter {
     try { const s = await this.lcu.summoner(); this.summoner = s && { name: s.gameName ? `${s.gameName}#${s.tagLine}` : s.displayName, puuid: s.puuid, level: s.summonerLevel ?? null }; } catch { /* client en démarrage */ }
   }
   // liste d'amis du client (pour choisir 1 ou 2 rivaux)
+  async windowMode() {
+    if (!this.lcu) return null;
+    const g = await this.lcu.gameSettings().catch(() => null);
+    return Number.isInteger(g?.General?.WindowMode) ? g.General.WindowMode : null;
+  }
+  async setBorderless() {
+    if (!this.lcu) throw new Error('Client LoL introuvable : lance-le puis réessaie.');
+    await this.lcu.setWindowMode(2);
+    return this.windowMode();
+  }
   async friendsList() {
     if (!this.lcu) return null;
     const list = await this.lcu.friends().catch(() => null);

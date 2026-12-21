@@ -212,6 +212,8 @@ function nextCapture(run) {
 
 function banners() {
   const run = S.run; const out = [];
+  // overlay lancé mais LoL en plein écran exclusif : rien ne peut s'afficher par-dessus
+  if (S.lol.overlay && S.lol.windowMode === 0 && !sessionStorage.getItem('nuzlol-fsok')) out.push(`<div class="banner warn"><b>🖥 LoL est en plein écran : l'overlay ne peut pas s'afficher par-dessus le jeu.</b><span class="muted">Le mode « Sans bordure » rend pareil (plein écran, même résolution) et laisse l'overlay passer.</span><span class="grow"></span><button class="primary small" data-action="borderless">Passer LoL en Sans bordure</button><button class="small" data-action="fsDismiss">Plus tard</button></div>`);
   if (S.lol.pickWarning) out.push(`<div class="banner warn pulse"><b>⚠ ${esc(S.lol.pickWarning)}</b></div>`);
   if (S.lol.liveKills && run) {
     const k = Object.entries(S.lol.liveKills);
@@ -1482,7 +1484,7 @@ document.addEventListener('change', (e) => {
 });
 const TUTO = [
   { t: 'Installation 1/3 · Ton compte LoL', setup: 'lol', x: 'Rien à configurer : garde cette fenêtre ouverte et lance le client League of Legends. NuzLoL le trouve tout seul et lit ton compte, tes parties et tes kills.', tab: null },
-  { t: 'Installation 2/3 · Overlay en jeu', x: 'Dans LoL : Paramètres › Vidéo › Mode fenêtre « Sans bordure ». Puis double-clique sur Lancer_Overlay.bat (dossier NuzLoL). Ton équipe, tes kills et les pop-ups s\'affichent par-dessus le jeu et le client. Ctrl+Maj+O pour le masquer.', tab: null },
+  { t: 'Installation 2/3 · Overlay en jeu', x: 'Double-clique sur Lancer_Overlay.bat (dossier NuzLoL) : une petite bulle « Overlay NuzLoL actif » apparaît en haut de l\'écran. Ton équipe, tes kills et les pop-ups s\'affichent par-dessus le client et le jeu. En jeu, LoL doit être en mode « Sans bordure » (l\'appli te propose de le régler toute seule). Ctrl+Maj+O pour le masquer, Ctrl+Maj+P pour changer d\'écran.', tab: null },
   { t: 'Installation 3/3 · Overlay pour le stream', x: 'Dans OBS : ajoute une source « Navigateur » avec l\'adresse http://localhost:3456/overlay (1920 × 1080). L\'outil de test (console dev, F2) permet de tout essayer sans lancer de partie.', tab: null },
   { t: 'Bienvenue dans NuzLoL', x: 'Le Nuzlocke de Splinter, branché sur ton client League of Legends. Laisse l\'app ouverte pendant que tu joues : elle suit tout toute seule.', tab: null },
   { t: 'Ton équipe', x: 'Tu ne peux jouer que les champions de ton équipe. Une défaite = le champion meurt (sauf s\'il tient une Ceinture Force).', tab: 'team' },
@@ -1651,6 +1653,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rivalSave') { const list = (rivalPicker.list || []).filter((f) => rivalSel.has(f.puuid)); await api('/api/run/rivals', { list }); $('#rivalModal')?.remove(); sfx.item(); toast(list.length ? `Rival${list.length > 1 ? 's' : ''} : ${list.map((f) => f.name.split('#')[0]).join(' et ')}` : 'Plus de rival ami', null, 'gold', 'Ils grimpent la montagne avec toi.'); }
     else if (a === 'devMin') { const d = $('#devPanel'); d.classList.toggle('mini'); devSave(d); renderDev(); }
     else if (a === 'devIntro') startIntro(true);
+    else if (a === 'borderless') { await api('/api/lol/borderless'); sfx.item(); toast('LoL passe en Sans bordure', null, 'gold', 'Pris en compte à la prochaine partie (ou relance la partie en cours).'); }
+    else if (a === 'fsDismiss') { sessionStorage.setItem('nuzlol-fsok', '1'); render(); }
     else if (a === 'voxFocus') { const vx = await voxel; vx?.focus(el.dataset.id); sfx.open(); $('#voxSlot')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (a === 'rankZoom') { zoomMeNext = true; tab = 'mountain'; location.hash = tab; render(); sfx.open(); }
     else if (a === 'favorite') { const was = S.run.favorite === key; await api('/api/run/favorite', { key }); if (was) sfx.unstar(); else sfx.shling(); toast(was ? 'Ce n\'est plus ton favori' : `${cname(key)} devient ton champion favori`, key, 'gold', 'Photo de profil et perso sur la montagne.'); }

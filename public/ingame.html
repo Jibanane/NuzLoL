@@ -84,7 +84,8 @@
   @keyframes cpop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 </style>
 </head>
-<style>body.off #team, body.off #info, body.off #capture, body.off #event, body.off #warn, body.off #pick, body.off #kills { display: none !important; }</style>
+<style>#hello { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: #0b1020e6; border: 2px solid #d97757; color: #fff; font: 700 14px system-ui, sans-serif; box-shadow: 0 6px 20px #0008; animation: hin .5s cubic-bezier(.2,1.6,.4,1); transition: opacity .8s; z-index: 99; } #hello.out { opacity: 0; } @keyframes hin { from { transform: translate(-50%, -30px); opacity: 0; } }
+body.off #team, body.off #info, body.off #capture, body.off #event, body.off #warn, body.off #pick, body.off #kills { display: none !important; }</style>
 <body>
 <div class="panel" id="team"></div>
 <div class="panel" id="info"></div>
@@ -108,7 +109,9 @@ const $ = (id) => document.getElementById(id);
 let S = null; let lastKills = {};
 const play = (n) => { if (SOUND) sfx[n]?.(); };
 
-const es = new EventSource('/api/stream');
+const es = new EventSource('/api/stream' + (new URLSearchParams(location.search).get('sound') === '1' ? '?overlay=1' : ''));
+// petite bulle au lancement : on voit tout de suite que l'overlay tourne
+setTimeout(() => { const h = document.createElement('div'); h.id = 'hello'; h.textContent = 'Overlay NuzLoL actif · Ctrl+Maj+O pour masquer'; document.body.append(h); setTimeout(() => h.classList.add('out'), 5000); setTimeout(() => h.remove(), 5800); }, 400);
 es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); phaseTick(); });
 // Les résultats de partie sont joués en grand quand on revient au salon :
 // 3 s après la fermeture du jeu (pas du client).

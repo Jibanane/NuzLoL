@@ -43,7 +43,9 @@ const ctx = () => ({ champions: catalog.champions, names: catalog.names, exclude
 const name = (k) => catalog.names[k] || k;
 
 // ---------- état en direct ----------
-const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, liveEnemies: null, demo: DEMO, fake: false };
+const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, liveEnemies: null, demo: DEMO, fake: false, windowMode: DEMO ? 0 : null, overlay: false };
+const overlayClients = new Set();
+async function refreshWindowMode() { if (DEMO || !watcher) return; const m = await watcher.windowMode().catch(() => null); if (m !== lol.windowMode) { lol.windowMode = m; push(); } }
 const update = { status: 'unknown', version: await currentVersion(root), latest: null, error: null, hasToken: false, repo: null };
 let trades = { incoming: [], outgoing: [] };
 let pendingGame = null; // partie dont les kills sont à saisir
@@ -266,7 +268,7 @@ if (!DEMO) {
   watcher.on('connected', () => setTimeout(() => refreshFriendRanks().catch(() => null), 3000));
   watcher.on('status', (st) => {
     Object.assign(lol, { connected: st.connected, phase: st.phase, summoner: st.summoner });
-    if (!st.connected) lol.pick = lol.pickWarning = null;
+    if (!st.connected) { lol.pick = lol.pickWarning = null; lol.windowMode = null; } else if (lol.windowMode == null || st.phase === 'Lobby' || st.phase === 'ChampSelect') refreshWindowMode();
     const lv = st.summoner?.level;
     if (lv && store.run && store.run.account?.level !== lv) apply((s) => E.setAccountLevel(s, lv)).catch(() => null);
     push();
@@ -319,8 +321,11 @@ async function route(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write(`event: state\ndata: ${JSON.stringify(snapshot())}\n\n`);
     uiClients.add(res);
+    // l'overlay en jeu se signale : l'appli peut alors vérifier que LoL est bien en « sans bordure »
+    const isOverlay = url.searchParams.get('overlay') === '1';
+    if (isOverlay) { overlayClients.add(res); if (!lol.overlay) { lol.overlay = true; push(); } }
     const ping = setInterval(() => res.write(': ping\n\n'), 25000);
-    req.on('close', () => { clearInterval(ping); uiClients.delete(res); });
+    req.on('close', () => { clearInterval(ping); uiClients.delete(res); if (isOverlay) { overlayClients.delete(res); if (!overlayClients.size) { lol.overlay = false; push(); } } });
     return;
   }
   if (req.method !== 'POST') return json(res, 404, { error: 'Introuvable' });
@@ -341,6 +346,10 @@ async function route(req, res, url) {
     case '/api/run/reroll': await apply((s) => E.rerollStarters(s, { champions: catalog.champions, excluded: c.excluded })); break;
     case '/api/run/wheel': clearTimeout(spinTimer); spinTimer = null; await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
     case '/api/run/item': await apply((s) => E.useItem(s, b.item, { key: b.key, skins: b.skins, ctx: c })); break;
+    case '/api/lol/borderless': {
+      if (DEMO) { lol.windowMode = 2; push(); break; }
+      lol.windowMode = await watcher.setBorderless(); push(); break;
+    }
     case '/api/friends': {
       const friends = DEMO ? DEMO_FRIENDS.map(({ ladder, ...f }) => f) : await watcher?.friendsList();
       return json(res, 200, { friends: friends || null });
