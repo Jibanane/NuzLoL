@@ -1072,7 +1072,7 @@ function trainerView() {
     <div class="panel"><h2>Tes champions</h2><div class="tcontrib">${alive.map((c) => `<span class="tc ${['dead', 'gone'].includes(c.status) ? 'dead' : ''}" data-action="detail" data-key="${esc(c.key)}"><img src="${img(c.key)}" alt=""><b>${c.level}</b></span>`).join('')}</div></div>
     ${run.rules.legendary?.enabled ? `<div class="panel legend"><h2>Légendaires 🌟 <span class="muted sub">${open ? 'Débloqués : ils peuvent tomber et apparaître sur la roue (drops deux fois plus rares).' : `Verrouillés : il te faut ${need} badge${need > 1 ? 's' : ''} (tu en as ${run.badges.length}).`}</span></h2>
       <div class="tcontrib">${(S.legendaries || []).filter((k) => champs[k]).map((k) => `<span class="tc lg ${run.champions[k] ? 'owned' : open ? '' : 'locked'}" title="${esc(cname(k))}"><img src="${img(k)}" alt="">${run.champions[k] ? '<b>✓</b>' : open ? '' : '<b>🔒</b>'}</span>`).join('')}</div></div>` : ''}
-    <div class="panel danger-zone"><h2>Recommencer à zéro</h2><div id="resetZone">${resetStep === 0 ? '<button class="reset-btn" data-action="reset">Reset ma run</button>' : resetBox()}</div></div>`;
+    <div class="resetcorner"><div id="resetZone">${resetStep === 0 ? '<button class="reset-btn" data-action="reset">Reset la run</button>' : resetBox()}</div></div>`;
 }
 
 function trainerSteps(T, R) {
