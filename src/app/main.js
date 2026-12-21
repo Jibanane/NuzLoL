@@ -331,6 +331,22 @@ async function route(req, res, url) {
   if (req.method !== 'POST') return json(res, 404, { error: 'Introuvable' });
   const b = await readBody(req);
   const c = ctx();
+  // Ctrl+Z : on garde l'état d'avant la dernière action « de clic » pendant 10 s
+  if (p === '/api/undo') {
+    if (!lastUndo || Date.now() - lastUndo.at > 10000 || !store.run || store.run.createdAt !== lastUndo.run.createdAt) throw new E.RuleError('Rien à annuler (10 s maximum après l\'action).');
+    store.run = lastUndo.run; lastUndo = null; await saveStore(); push();
+    return json(res, 200, { ok: true });
+  }
+  const snap = UNDOABLE.has(p) && store.run ? { run: structuredClone(store.run), at: Date.now() } : null;
+  const counted = store.run?.counters?.counted;
+  const out = await routeAction(p, b, c, res);
+  // une partie enregistrée entre-temps rend l'annulation impossible
+  if (snap && store.run && store.run.counters.counted === counted) lastUndo = snap;
+  return out;
+}
+const UNDOABLE = new Set(['/api/run/item', '/api/run/favorite', '/api/run/skin', '/api/run/move', '/api/run/text', '/api/run/close-pc']);
+let lastUndo = null;
+async function routeAction(p, b, c, res) {
   switch (p) {
     case '/api/run/new': {
       const trainer = String(b.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur').slice(0, 30);

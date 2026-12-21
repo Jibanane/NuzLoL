@@ -109,12 +109,13 @@ export function createVoxelMountain() {
   let fs = 1; const ease = (k) => 1 - Math.pow(1 - k, fs);
   const FH = 3; // hauteur du point visé en vue globale (centre la montagne)
   let zoom = 1, zTarget = 1, focus = [0, 0, FH];
-  let state = { camps: [], markers: [], divisions: [], event: null };
+  let state = { camps: [], markers: [], divisions: [], event: null, graves: [] };
+  let climb = null; // { from, to, start, dur, down, meters, onEnd }
   const snow = Array.from({ length: 80 }, () => ({ x: Math.random() * LW, y: Math.random() * LH, s: 0.2 + Math.random() * 0.5 }));
   const clouds = Array.from({ length: 7 }, (_, i) => ({ a: i * 0.9 + Math.random() * 0.5, r: 17 + Math.random() * 9, h: MAXH * (0.55 + Math.random() * 0.6), w: 22 + Math.random() * 26 }));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let flashT = 0;
-  let focusId = null; let hits = []; let down = null;
+  let focusId = null; let hits = []; const appear = new Map(); let down = null;
   let aim = null;
   // zoome sur un joueur et tourne la montagne pour qu'il soit face à toi
   const focusOn = (id) => {
@@ -301,6 +302,21 @@ export function createVoxelMountain() {
       if (c % 2) { g.fillStyle = 'rgba(0,0,0,.14)'; R(X + k + c * k, Ytop + dy, k, hh * k); }
     }
   }
+  // tombes des champions morts, plantées à côté du chemin là où ils sont tombés
+  function graveCell([i, j], n) {
+    const opts = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [0, 2]];
+    for (let q = 0; q < opts.length; q++) { const [di, dj] = opts[(q + n * 3) % opts.length]; const a = i + di, b = j + dj; if (H[a]?.[b] > 0 && !onPath.has(a * N + b)) return [a, b]; }
+    return groundNear(i, j);
+  }
+  function drawGrave(i, j, gr, t) {
+    const [X0, Y0] = project(i - cx, j - cx, H[i][j]); const k = Math.max(0.8, zoom * 0.9); const X = X0, Y = Y0 + 1;
+    g.fillStyle = 'rgba(0,0,0,.3)'; R(X - 3 * k, Y - 0.5 * k, 6 * k, k);
+    R(X - 2 * k, Y - 6 * k, 4 * k, 6 * k, '#8b93a7'); R(X - 1.5 * k, Y - 7 * k, 3 * k, k, '#8b93a7'); R(X - 2 * k, Y - 6 * k, k, 6 * k, '#a8b0c4');
+    R(X - 0.5 * k, Y - 5 * k, k, 3 * k, '#4b5263'); R(X - 1.5 * k, Y - 4.2 * k, 3 * k, k, '#4b5263');
+    if (gr.shiny) R(X + 1.2 * k, Y - 7.5 * k, k * 0.8, k * 0.8, '#fde68a');
+    // petite flamme de bougie qui vacille
+    if (!reduce.matches && zoom > 1.6) { const f = Math.sin(t / 120 + i) > 0; R(X + 2.6 * k, Y - 1.6 * k, k * 0.7, k * 1.4, '#e2e8f0'); R(X + 2.6 * k, Y - (f ? 2.8 : 2.5) * k, k * 0.7, k, f ? '#fbbf24' : '#f97316'); }
+  }
   function drawMarker(m, t) {
     if ((m.me || m.avatar) && drawAvatar(m, t)) return;
     const bob = reduce.matches ? 0 : Math.round(Math.sin(t / 300 + (m.me ? 0 : 2)) * zoom);
@@ -372,6 +388,13 @@ export function createVoxelMountain() {
     cs = Math.cos(angle); sn = Math.sin(angle);
     // point suivi : centre de la montagne, puis ton drapeau quand on zoome
     const me = state.markers.find((m) => m.me);
+    // l'avatar marche de son ancienne position vers la nouvelle (ou glisse en arrière)
+    if (climb && me) {
+      const p = Math.min(1, (performance.now() - climb.start) / climb.dur);
+      const e = climb.down ? p * p : (p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2);
+      climb.p = p; me.t = climb.from + (climb.to - climb.from) * e;
+      if (p >= 1) { const cb = climb.onEnd; climb = null; me.t = me.t; cb?.(); }
+    }
     const foc = (focusId && state.markers.find((m) => m.id === focusId)) || me;
     const k = Math.min(1, (zoom - 1) / 0.9);
     let target = [0, 0, FH];
@@ -394,6 +417,7 @@ export function createVoxelMountain() {
     for (const p of PROPS) anchor(p.cell[0], p.cell[1], () => drawProp(p, t));
     if (zoom >= 1.45) for (const d of state.divisions) { const [i, j] = atCell(d.t); anchor(i, j, () => drawDivision(d)); }
     for (const m of state.markers) { const [i, j] = atCell(m.t); anchor(i, j, () => drawMarker(m, t)); }
+    state.graves.forEach((gr, n) => { const [i, j] = graveCell(atCell(gr.t), n); gr.cell = [i, j]; anchor(i, j, () => drawGrave(i, j, gr, t)); });
     if (ev === 'role' && me) { const [i, j] = groundNear(...atCell(me.t)); anchor(i, j, () => labels.push(signpost(i, j, state.event.role))); }
     if (ev === 'pc') { const [i, j] = groundNear(...atCell(0.012)); anchor(i, j, () => labels.push(pcBuilding(i, j))); }
     if ((ev === 'gift' || ev === 'candy') && me) { const [i, j] = groundNear(...atCell(me.t)); anchor(i, j, () => gift(t, i, j)); }
@@ -417,22 +441,33 @@ export function createVoxelMountain() {
     // le canvas pixel est affiché en « contain » : même échelle et même décalage pour les étiquettes
     const s = Math.min(w / LW, h / LH); const ox = (w - LW * s) / 2, oy = (h - LH * s) / 2;
     hits = [];
+    const now = performance.now(), shown = new Set();
     const chip = (x, y, text, color, opt = {}) => {
       o.font = `${opt.bold ? 800 : 600} ${opt.size || 12}px Inter, system-ui, sans-serif`;
       const tw = o.measureText(text).width; const pw = tw + 14, ph = (opt.size || 12) + 9;
       const X = Math.round(ox + x * s - pw / 2), Y = Math.round(oy + y * s - ph);
       if (X > w || X + pw < 0 || Y > h || Y + ph < 0) return;
       if (opt.id) hits.push({ x: X, y: Y, w: pw, h: ph, id: opt.id }, { x: ox + x * s - 3 - 12 * s * zoom / 2, y: Y + ph, w: 12 * s * zoom, h: 20 * s * zoom, id: opt.id });
-      o.globalAlpha = (opt.dim ? 0.55 : 1) * (opt.fade ?? 1);
+      // petit « bump » d'apparition : l'étiquette pop (0.55 → 1.1 → 1) quand elle redevient visible
+      const key = opt.key || opt.id || text; shown.add(key);
+      if (!appear.has(key)) appear.set(key, reduce.matches ? now - 1e4 : now);
+      const a = Math.min(1, (now - appear.get(key)) / 260);
+      const bump = a >= 1 ? 1 : (a < 0.6 ? 0.55 + 0.55 * (a / 0.6) : 1.1 - 0.1 * ((a - 0.6) / 0.4));
+      o.save();
+      if (bump !== 1) { const cxp = X + pw / 2, cyp = Y + ph; o.translate(cxp, cyp); o.scale(bump, bump); o.translate(-cxp, -cyp); }
+      o.globalAlpha = (opt.dim ? 0.55 : 1) * (opt.fade ?? 1) * Math.min(1, a * 2.5);
       o.fillStyle = 'rgba(8,12,26,.82)'; o.strokeStyle = color; o.lineWidth = opt.bold ? 2 : 1.2;
       o.beginPath(); o.roundRect(X, Y, pw, ph, ph / 2); o.fill(); o.stroke();
       o.fillStyle = opt.text || '#fff'; o.textBaseline = 'middle'; o.fillText(text, X + 7, Y + ph / 2 + 0.5);
-      o.globalAlpha = 1;
+      o.restore();
     };
     const k = Math.max(1, zoom * 1.15);
-    for (const c of state.camps) { const [X, Y, dz] = at(c.t); if (dz < -1) continue; chip(X + 4 * k, Y - 17 * k, c.label, c.color, { dim: !c.reached && !c.next, bold: c.next, size: zoom > 1.6 ? 13 : 11, fade: Math.min(1, (dz + 1) / 4) }); }
+    for (const c of state.camps) { const [X, Y, dz] = at(c.t); if (dz < -1) continue; chip(X + 4 * k, Y - 17 * k, c.label, c.color, { dim: !c.reached && !c.next, bold: c.next, size: zoom > 1.6 ? 13 : 11, fade: Math.min(1, (dz + 1) / 4), key: 'c:' + c.label }); }
     for (const m of state.markers) { if (!m.label) continue; const [X, Y, dz] = at(m.t); if (!m.me && m.id !== focusId && dz < -2) continue; const av = m.me || m.avatar; chip(X + 3, Y - (av ? 21 : 20) * Math.max(1, zoom * (av ? 1.1 : 0.9)), m.label, m.color, { bold: m.me || (focusId && m.id === focusId), size: m.me || m.id === focusId ? 13 : 11, id: m.id }); }
+    if (zoom >= 1.9) for (const gr of state.graves) { if (!gr.cell) continue; const [X, Y, dz] = project(gr.cell[0] - cx, gr.cell[1] - cx, H[gr.cell[0]][gr.cell[1]]); if (dz < 0) continue; chip(X, Y - 9 * zoom, `✝ ${gr.label}`, '#94a3b8', { size: 10, dim: true, key: 'g:' + gr.label }); }
+    if (climb && me) { const [X, Y] = at(me.t); const p = climb.p || 0; chip(X + 24 * zoom * 0.4, Y - 30 * zoom - p * 14, `${climb.meters > 0 ? '+' : '−'}${Math.abs(climb.meters).toLocaleString('fr-FR')} m`, climb.down ? '#ef4444' : '#34d399', { bold: true, size: 15, text: climb.down ? '#fecaca' : '#bbf7d0', key: 'alt' }); }
     for (const l of extra) chip(l.x, l.y, l.text, l.color, { bold: true, size: 12 });
+    for (const key of appear.keys()) if (!shown.has(key)) appear.delete(key);
   }
 
   function loop(t) {
@@ -448,7 +483,13 @@ export function createVoxelMountain() {
     canvas: wrap,
     zoomMe() { focusId = null; zTarget = 2.8; },
     focus(id) { focusOn(id); },
-    update(s) { state = { camps: [], markers: [], divisions: [], event: null, ...s }; if (reduce.matches) draw(performance.now()); },
+    // fait marcher l'avatar (montée) ou glisser (descente) ; tierUp : zoom sur le nouveau camp à l'arrivée
+    climb(from, to, { meters = 0, tierUp = false, onEnd } = {}) {
+      if (reduce.matches || from === to) { onEnd?.(); return; }
+      const down = to < from; focusId = null; aim = null; zTarget = Math.max(zTarget, 2.5);
+      climb = { from, to, start: performance.now() + 500, dur: down ? 1100 : Math.min(3600, 1400 + Math.abs(to - from) * 9000), down, meters, onEnd: () => { if (tierUp) { zTarget = 3.4; setTimeout(() => { zTarget = 2.6; }, 1600); } onEnd?.(); } };
+    },
+    update(s) { state = { camps: [], markers: [], divisions: [], event: null, graves: [], ...s }; if (reduce.matches) draw(performance.now()); },
   };
   return api;
 }

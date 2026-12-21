@@ -170,11 +170,9 @@ export function runIntro(opts) {
         const r = b.getBoundingClientRect(); burst({ x: r.left + r.width / 2, y: r.top + r.height / 2, n: 70, star: true });
         root.classList.add('flash'); setTimeout(() => root.classList.remove('flash'), 450); sfx.capture?.();
         // la ball laisse place au champion : sprite 2.5D (ou portrait pixelisé) devant le splash de son skin
-        const sp = spriteUrl(k); const tags = c.tags || [];
-        const beats = [...new Set(tags.flatMap((t) => classBeats[t] || []))].map((t) => classFr[t] || t);
+        const sp = spriteUrl(k);
         b.classList.add('opened'); opened.add(i);
-        b.innerHTML = `<span class="in-tile" style="--sp:url('${splashArt(k, sk.num)}')">${sp ? `<img class="in-sprite" src="${sp}" alt="">` : `<img class="in-sprite pixfb" src="${img(k)}" alt="">`}</span>
-          <span class="in-tip"><b>${esc(c.name)}</b><small>${esc(c.title || '')}</small><span>Classe : ${esc(tags.map((t) => classFr[t] || t).join(', ') || '?')}</span>${beats.length ? `<span>Super efficace contre : ${esc(beats.join(', '))}</span>` : ''}<span>Skin : ${esc(sk.name)}</span><em>Clique pour le revoir</em></span>`;
+        b.innerHTML = `<span class="in-tile" style="--sp:url('${splashArt(k, sk.num)}')">${sp ? `<img class="in-sprite" src="${sp}" alt="">` : `<img class="in-sprite pixfb" src="${img(k)}" alt="">`}</span><span class="in-nm">${esc(c.name)}</span>`;
       } else sfx.open();
       reveal.innerHTML = `<div class="in-card" style="--art:url('${loadArt(k, sk.num)}')"><div class="in-art"></div>
         <div class="in-info"><img src="${img(k)}" alt=""><div><b>${esc(c.name)}</b><span>${esc(c.title || '')}</span><em>Skin : ${esc(sk.name)}</em></div></div>

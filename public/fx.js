@@ -23,7 +23,7 @@ function bell(n, start, { dur = 1.2, vol = 0.12, ratio = 3.5, index = 2.2, pan =
   mod.connect(mg).connect(car.frequency);
   env(g, t, 0.006, vol, dur);
   const p = c.createStereoPanner(); p.pan.value = pan;
-  car.connect(g).connect(p).connect(bus('sfx'));
+  car.connect(g).connect(p).connect(bus(OUT));
   car.start(t); mod.start(t); car.stop(t + dur + 0.1); mod.stop(t + dur + 0.1);
 }
 // pluck : triangle + scie à travers un filtre qui se referme
@@ -35,7 +35,7 @@ function pluck(n, start, { dur = 0.35, vol = 0.1, bright = 3800, type = 'triangl
   f.type = 'lowpass'; f.Q.value = 2; f.frequency.setValueAtTime(bright, t); f.frequency.exponentialRampToValueAtTime(300, t + dur);
   env(g, t, 0.004, vol, dur);
   const p = c.createStereoPanner(); p.pan.value = pan;
-  o.connect(f); o2.connect(g2).connect(f); f.connect(g).connect(p).connect(bus('sfx'));
+  o.connect(f); o2.connect(g2).connect(f); f.connect(g).connect(p).connect(bus(OUT));
   o.start(t); o2.start(t); o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05);
 }
 // nappe : scies désaccordées, attaque lente
@@ -43,7 +43,7 @@ function pad(notes, start, { dur = 1.6, vol = 0.05, cutoff = 1800, attack = 0.25
   const c = ac(); const t = now() + start;
   const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(cutoff * 0.4, t); f.frequency.linearRampToValueAtTime(cutoff, t + attack + 0.3);
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.setValueAtTime(vol, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  f.connect(g).connect(bus('sfx'));
+  f.connect(g).connect(bus(OUT));
   for (const n of notes) for (const d of [-6, 6]) {
     const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = N(n); o.detune.value = d;
     o.connect(f); o.start(t); o.stop(t + dur + 0.05);
@@ -56,20 +56,22 @@ function whoosh(start, { dur = 0.5, from = 400, to = 4000, vol = 0.08, q = 1.2 }
   const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q;
   f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.5); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f).connect(g).connect(bus('sfx')); s.start(t); s.stop(t + dur + 0.05);
+  s.connect(f).connect(g).connect(bus(OUT)); s.start(t); s.stop(t + dur + 0.05);
 }
 // coup sourd
 function thump(start, { vol = 0.25, from = 140, to = 45, dur = 0.22 } = {}) {
   const c = ac(); const t = now() + start;
   const o = c.createOscillator(); const g = c.createGain();
   o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur);
-  env(g, t, 0.003, vol, dur); o.connect(g).connect(bus('sfx')); o.start(t); o.stop(t + dur + 0.05);
+  env(g, t, 0.003, vol, dur); o.connect(g).connect(bus(OUT)); o.start(t); o.stop(t + dur + 0.05);
 }
 function sparkle(start, base = 84, n = 7, step = 0.045) {
   const sc = [0, 2, 4, 7, 9, 12, 14, 16, 19];
   for (let i = 0; i < n; i++) bell(base + sc[Math.floor(Math.random() * sc.length)], start + i * step, { dur: 0.6, vol: 0.035, ratio: 4.1, index: 1.2, pan: Math.random() * 1.4 - 0.7 });
 }
-const play = (fn) => () => { if (!muted) try { fn(); } catch { /* audio indisponible */ } };
+let OUT = 'sfx';
+// play(fn, 'cine') : le son passe par le volume « Cinématiques » au lieu de « Interface »
+const play = (fn, b = 'sfx') => () => { if (muted) return; OUT = b; try { fn(); } catch { /* audio indisponible */ } finally { OUT = 'sfx'; } };
 
 export const sfx = {
   click: play(() => pluck(79, 0, { dur: 0.12, vol: 0.05, bright: 2500 })),
@@ -84,7 +86,7 @@ export const sfx = {
     const o = c.createOscillator(); const g = c.createGain(); const f = c.createBiquadFilter();
     o.type = 'sine'; o.frequency.setValueAtTime(N(67), t); o.frequency.exponentialRampToValueAtTime(N(86), t + 0.09);
     f.type = 'lowpass'; f.frequency.value = 3200;
-    env(g, t, 0.01, 0.06, 0.16); o.connect(f).connect(g).connect(bus('sfx')); o.start(t); o.stop(t + 0.22);
+    env(g, t, 0.01, 0.06, 0.16); o.connect(f).connect(g).connect(bus(OUT)); o.start(t); o.stop(t + 0.22);
     whoosh(0, { dur: 0.12, from: 1200, to: 6000, vol: 0.018, q: 0.7 });
     bell(91, 0.07, { dur: 0.25, vol: 0.025, ratio: 2, index: 0.5 });
   }),
@@ -93,14 +95,14 @@ export const sfx = {
   shake: play(() => {
     whoosh(0, { dur: 0.35, from: 600, to: 3000, vol: 0.06 });
     [0.45, 0.95, 1.45].forEach((t, i) => { thump(t, { vol: 0.18 }); pluck(55 + i, t, { dur: 0.1, vol: 0.05, bright: 1200 }); });
-  }),
+  }, 'cine'),
   click3: play(() => { thump(0, { vol: 0.15, from: 200 }); bell(91, 0.02, { dur: 0.5, vol: 0.06 }); }),
   capture: play(() => {
     [72, 76, 79, 84].forEach((n, i) => bell(n, i * 0.08, { dur: 1.4, vol: 0.09, pan: (i - 1.5) * 0.3 }));
     pad([60, 64, 67, 71, 74], 0.05, { dur: 2.2, vol: 0.035, cutoff: 2600 });
     pluck(48, 0, { dur: 0.8, vol: 0.12, bright: 900 });
     sparkle(0.35, 86, 9);
-  }),
+  }, 'cine'),
   // capture shiny : remix plus spectaculaire du son de capture (montée, accord plus large, pluie d'étincelles)
   shinyCapture: play(() => {
     whoosh(0, { dur: 0.6, from: 300, to: 9000, vol: 0.07, q: 0.6 });
@@ -108,9 +110,9 @@ export const sfx = {
     pad([60, 64, 67, 71, 74, 79], 0.1, { dur: 3.2, vol: 0.045, cutoff: 4200, attack: 0.35 });
     pluck(36, 0.12, { dur: 1.2, vol: 0.14, bright: 700 });
     sparkle(0.5, 88, 14, 0.04); sparkle(1.1, 93, 10, 0.05);
-  }),
+  }, 'cine'),
   // suspense avant un shiny : la ball tremble, un souffle monte
-  suspense: play(() => { whoosh(0, { dur: 1.3, from: 200, to: 2400, vol: 0.05, q: 2.5 }); [0, 0.32, 0.6, 0.84, 1.04, 1.2].forEach((t, i) => pluck(60 + i * 2, t, { dur: 0.09, vol: 0.05, bright: 2000 })); }),
+  suspense: play(() => { whoosh(0, { dur: 1.3, from: 200, to: 2400, vol: 0.05, q: 2.5 }); [0, 0.32, 0.6, 0.84, 1.04, 1.2].forEach((t, i) => pluck(60 + i * 2, t, { dur: 0.09, vol: 0.05, bright: 2000 })); }, 'cine'),
   // « shling » d'étoile
   shling: play(() => { whoosh(0, { dur: 0.14, from: 6000, to: 16000, vol: 0.03, q: 4 }); bell(103, 0, { dur: 0.8, vol: 0.05, ratio: 5.2, index: 1.6 }); bell(108, 0.05, { dur: 0.7, vol: 0.04, ratio: 4.1, index: 1.2, pan: 0.3 }); [112, 115, 110, 117].forEach((n, i) => bell(n, 0.1 + i * 0.045, { dur: 0.35, vol: 0.022, ratio: 6.3, index: 0.8, pan: i % 2 ? -0.4 : 0.4 })); }),
   // envoi au PC : petit bip qui descend et se range
@@ -140,41 +142,45 @@ export const sfx = {
     [69, 67, 64, 57].forEach((n, i) => bell(n, i * 0.22, { dur: 1.2, vol: 0.06, ratio: 1.41, index: 1.5 }));
     whoosh(0, { dur: 1.2, from: 3000, to: 200, vol: 0.05 });
     thump(0, { vol: 0.2, from: 90, to: 35, dur: 0.6 });
-  }),
+  }, 'cine'),
   levelUp: play(() => {
     [67, 71, 74, 79, 83].forEach((n, i) => pluck(n, i * 0.065, { dur: 0.4, vol: 0.08, bright: 4500, pan: (i - 2) * 0.25 }));
     bell(86, 0.33, { dur: 1.4, vol: 0.08 });
     pad([55, 59, 62, 66], 0.3, { dur: 1.6, vol: 0.03, cutoff: 3000 });
     sparkle(0.4, 88, 6);
-  }),
+  }, 'cine'),
   evolution: play(() => {
     whoosh(0, { dur: 2.0, from: 200, to: 6000, vol: 0.07, q: 3 });
     for (let i = 0; i < 12; i++) bell(60 + i * 2, i * 0.13, { dur: 0.6, vol: 0.04, pan: Math.sin(i) * 0.6 });
     pad([60, 67, 72, 76, 79], 1.6, { dur: 2.6, vol: 0.045, cutoff: 3200, attack: 0.08 });
     [72, 79, 84, 88].forEach((n, i) => bell(n, 1.6 + i * 0.05, { dur: 2.0, vol: 0.07 }));
     sparkle(1.7, 90, 10);
-  }),
-  event: play(() => { bell(81, 0, { dur: 0.7, vol: 0.08 }); bell(88, 0.12, { dur: 0.9, vol: 0.08 }); }),
+  }, 'cine'),
+  event: play(() => { bell(81, 0, { dur: 0.7, vol: 0.08 }); bell(88, 0.12, { dur: 0.9, vol: 0.08 }); }, 'cine'),
   rocket: play(() => {
     whoosh(0, { dur: 0.6, from: 300, to: 2500, vol: 0.08 });
     [[45, 0], [45, 0.25], [48, 0.5], [44, 0.75]].forEach(([n, t]) => pluck(n, t, { dur: 0.35, vol: 0.12, bright: 1400, type: 'sawtooth' }));
     pad([57, 60, 63], 0, { dur: 1.4, vol: 0.03, cutoff: 1200 });
     bell(75, 0.75, { dur: 1.2, vol: 0.05, ratio: 1.41, index: 3 });
-  }),
+  }, 'cine'),
   badge: play(() => {
     [[72, 0], [76, 0.12], [79, 0.24], [84, 0.42]].forEach(([n, t]) => bell(n, t, { dur: 1.6, vol: 0.09 }));
     pad([60, 64, 67, 72], 0.4, { dur: 2.2, vol: 0.04, cutoff: 3000 });
     thump(0.42, { vol: 0.15 });
     sparkle(0.5, 88, 10);
-  }),
+  }, 'cine'),
   item: play(() => { bell(84, 0, { dur: 0.6, vol: 0.07 }); bell(91, 0.08, { dur: 0.8, vol: 0.07 }); }),
   warn: play(() => { pluck(50, 0, { dur: 0.18, vol: 0.09, bright: 900 }); pluck(50, 0.16, { dur: 0.22, vol: 0.09, bright: 900 }); }),
-  win: play(() => [72, 76, 79, 84].forEach((n, i) => pluck(n, i * 0.06, { dur: 0.35, vol: 0.07 }))),
+  win: play(() => [72, 76, 79, 84].forEach((n, i) => pluck(n, i * 0.06, { dur: 0.35, vol: 0.07 })), 'cine'),
+  // l'avatar grimpe : petits pas qui montent, puis un accord en arrivant
+  climb: play(() => { [0, 0.22, 0.44, 0.66, 0.88, 1.1].forEach((t, i) => pluck(67 + i * 2, t, { dur: 0.12, vol: 0.045, bright: 2200 })); bell(84, 1.35, { dur: 0.9, vol: 0.06 }); bell(88, 1.42, { dur: 0.9, vol: 0.05 }); }),
+  // descente : glissade qui siffle vers le bas puis petit choc
+  fall: play(() => { const c = ac(); const t = now(); const o = c.createOscillator(); const g = c.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(N(84), t); o.frequency.exponentialRampToValueAtTime(N(55), t + 0.55); env(g, t, 0.02, 0.07, 0.6); o.connect(g).connect(bus(OUT)); o.start(t); o.stop(t + 0.7); whoosh(0, { dur: 0.5, from: 3000, to: 300, vol: 0.04 }); thump(0.6, { vol: 0.2 }); pluck(48, 0.62, { dur: 0.25, vol: 0.06, bright: 900 }); }),
   achievement: play(() => {
     [[76, 0], [79, 0.1], [83, 0.2], [88, 0.32]].forEach(([n, t]) => bell(n, t, { dur: 1.5, vol: 0.08, pan: (t - 0.16) * 2 }));
     pad([64, 68, 71, 76], 0.3, { dur: 2, vol: 0.035, cutoff: 3500 });
     sparkle(0.35, 91, 8);
-  }),
+  }, 'cine'),
 };
 
 // Confettis / étincelles sur un canvas plein écran.

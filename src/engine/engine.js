@@ -138,6 +138,8 @@ function kill(s, c, now, ctx, effects, reason) {
   c.status = 'dead';
   c.diedAt = now;
   c.diedGame = s.counters.counted;
+  c.diedLadder = ladder(s.lastRank) ?? 0; // pour sa tombe sur la montagne
+  c.deathReason = reason;
   c.resting = false;
   log(s, now, 'death', `${nameOf(ctx, c.key)} est mort (${reason}).`, { key: c.key });
   effects.push({ type: 'death', key: c.key, link: c.link, reason });

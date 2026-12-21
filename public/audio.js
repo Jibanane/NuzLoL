@@ -2,7 +2,7 @@
 let ctx = null;
 let nodes = null;
 const LS = (k, d) => { const v = localStorage.getItem(k); return v == null ? d : Number(v); };
-export const vol = { sfx: LS('nuzlol-vol-sfx', 0.7), music: LS('nuzlol-vol-music', 0.35) };
+export const vol = { sfx: LS('nuzlol-vol-sfx', 0.7), music: LS('nuzlol-vol-music', 0.35), cine: LS('nuzlol-vol-cine', 0.8) };
 
 export function ac() {
   if (!ctx) {
@@ -17,7 +17,10 @@ export function ac() {
     const music = ctx.createGain(); music.gain.value = vol.music; music.connect(master);
     const sfxVerb = ctx.createGain(); sfxVerb.gain.value = 0.5; sfxVerb.connect(verb); sfx.connect(sfxVerb);
     const musicVerb = ctx.createGain(); musicVerb.gain.value = 0.55; musicVerb.connect(verb); music.connect(musicVerb);
-    nodes = { master, verb, sfx, music };
+    // cinématiques (capture, mort, niveau, évolution…) : leur propre volume
+    const cine = ctx.createGain(); cine.gain.value = vol.cine; cine.connect(master);
+    const cineVerb = ctx.createGain(); cineVerb.gain.value = 0.5; cineVerb.connect(verb); cine.connect(cineVerb);
+    nodes = { master, verb, sfx, music, cine };
   }
   if (ctx.state === 'suspended') ctx.resume();
   return ctx;

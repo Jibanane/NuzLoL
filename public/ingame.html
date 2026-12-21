@@ -86,6 +86,18 @@
 </head>
 <style>#hello { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: #0b1020e6; border: 2px solid #d97757; color: #fff; font: 700 14px system-ui, sans-serif; box-shadow: 0 6px 20px #0008; animation: hin .5s cubic-bezier(.2,1.6,.4,1); transition: opacity .8s; z-index: 99; } #hello.out { opacity: 0; } @keyframes hin { from { transform: translate(-50%, -30px); opacity: 0; } }
 body.off #team, body.off #info, body.off #capture, body.off #event, body.off #warn, body.off #pick, body.off #kills { display: none !important; }</style>
+<style>
+#recap { position: fixed; top: 112px; left: 50%; transform: translateX(-50%); min-width: 380px; padding: 12px 16px 14px; border-radius: 16px; background: #0b1020ee; border: 2px solid #3b4a8a; color: #fff; font: 600 13px system-ui, sans-serif; box-shadow: 0 10px 30px #000a; z-index: 98; animation: rin .45s cubic-bezier(.2,1.5,.4,1); transition: opacity .6s, transform .6s; }
+#recap.out { opacity: 0; transform: translate(-50%, -16px); }
+@keyframes rin { from { transform: translate(-50%, -24px) scale(.92); opacity: 0; } }
+#recap h3 { margin: 0 0 8px; font-size: 15px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+#recap h3 .res { padding: 2px 10px; border-radius: 999px; font-size: 12px; } #recap h3 .res.w { background: #065f46; color: #a7f3d0; } #recap h3 .res.l { background: #7f1d1d; color: #fecaca; }
+#recap .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; } #recap .chips span { background: #ffffff12; border-radius: 999px; padding: 3px 9px; font-size: 12px; } #recap .chips .up { color: #6ee7b7; } #recap .chips .down { color: #fca5a5; }
+#recap .row { display: grid; grid-template-columns: 26px 1fr 70px; gap: 8px; align-items: center; margin: 4px 0; } #recap .row img { width: 26px; height: 26px; border-radius: 6px; }
+#recap .row .bar { height: 7px; border-radius: 99px; background: #ffffff1a; overflow: hidden; } #recap .row .bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #60a5fa, #a78bfa); transition: width 1.4s cubic-bezier(.3,.8,.3,1); }
+#recap .row .lv { text-align: right; font-size: 12px; color: #cbd5e1; } #recap .row .lv b.up { color: #fde68a; } #recap .row.played img { outline: 2px solid #f5c542; }
+#recap .row.dead img { filter: grayscale(1); } #recap .row.dead .lv { color: #f87171; }
+</style>
 <body>
 <div class="panel" id="team"></div>
 <div class="panel" id="info"></div>
@@ -112,7 +124,42 @@ const play = (n) => { if (SOUND) sfx[n]?.(); };
 const es = new EventSource('/api/stream' + (new URLSearchParams(location.search).get('sound') === '1' ? '?overlay=1' : ''));
 // petite bulle au lancement : on voit tout de suite que l'overlay tourne
 setTimeout(() => { const h = document.createElement('div'); h.id = 'hello'; h.textContent = 'Overlay NuzLoL actif · Ctrl+Maj+O pour masquer'; document.body.append(h); setTimeout(() => h.classList.add('out'), 5000); setTimeout(() => h.remove(), 5800); }, 400);
-es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); phaseTick(); });
+es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); phaseTick(); recapTick(); });
+// Récap d'après-partie : quand une partie vient d'être comptée, on montre XP, LP, captures et morts au retour dans le client
+let recapPrev = null;
+const snapRun = (r) => r && { at: r.createdAt, counted: r.counters.counted, wins: r.counters.wins, rank: r.lastRank, champs: Object.fromEntries(Object.values(r.champions).map((c) => [c.key, { st: c.status, level: c.level, xp: c.xp }])) };
+function recapTick() {
+  const r = S?.run; if (!r) { recapPrev = null; return; }
+  const cur = snapRun(r);
+  if (recapPrev && recapPrev.at === cur.at && cur.counted > recapPrev.counted) { const old = recapPrev; setTimeout(() => showRecap(old), Math.max(0, closedAt + 3200 - Date.now())); }
+  recapPrev = cur;
+}
+function ladderOf(x) { if (!x) return null; const T = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER']; const t = T.indexOf(x.tier); if (t < 0) return null; if (t >= 7) return 2800 + x.leaguePoints; return t * 400 + (['IV', 'III', 'II', 'I'].indexOf(x.division)) * 100 + x.leaguePoints; }
+function showRecap(old, tries = 0) {
+  const r = S?.run; if (!r) return;
+  // on attend la fin des cinématiques (victoire, level up…) pour ne pas se marcher dessus
+  if ((cineBusy || cineQ.length) && tries < 40) { setTimeout(() => showRecap(old, tries + 1), 500); return; }
+  const xpTo = (l) => S.xpTable[l - 1] || 1; const max = r.rules.levels.max;
+  const pctOf = (lv, xp) => (lv >= max ? 100 : Math.round(100 * xp / xpTo(lv)));
+  const isWin = r.counters.wins > old.wins;
+  const lpd = old.rank && r.lastRank ? (ladderOf(r.lastRank) ?? 0) - (ladderOf(old.rank) ?? 0) : null;
+  const all = Object.values(r.champions);
+  const caught = all.filter((c) => !old.champs[c.key]);
+  const died = all.filter((c) => c.status === 'dead' && old.champs[c.key] && old.champs[c.key].st !== 'dead');
+  const rows = all.filter((c) => (c.status === 'team' || died.includes(c)) && old.champs[c.key]).sort((a, b) => a.link - b.link);
+  const played = S.lol.pick || null;
+  let el = $('recap'); if (el) el.remove(); el = document.createElement('div'); el.id = 'recap';
+  el.innerHTML = `<h3><span>Récap de la partie</span><span class="res ${isWin ? 'w' : 'l'}">${isWin ? 'Victoire' : 'Défaite'}</span></h3>
+    <div class="chips">${lpd != null ? `<span class="${lpd >= 0 ? 'up' : 'down'}">${lpd >= 0 ? '+' : '−'}${Math.abs(lpd)} LP</span>` : ''}${r.lastRank ? `<span>${esc(S.tiers[r.lastRank.tier] || r.lastRank.tier)} ${esc(r.lastRank.division || '')} · ${r.lastRank.leaguePoints} LP</span>` : ''}${caught.map((c) => `<span class="up">✦ ${esc(names[c.key] || c.key)} capturé</span>`).join('')}${died.map((c) => `<span class="down">✝ ${esc(c.nickname || names[c.key])}</span>`).join('')}</div>
+    ${rows.map((c) => { const o = old.champs[c.key]; const up = c.level > o.level; return `<div class="row ${c.key === played ? 'played' : ''} ${c.status === 'dead' ? 'dead' : ''}"><img src="${img(c.key)}"><div class="bar"><i data-to="${c.status === 'dead' ? 0 : up ? 100 : pctOf(c.level, c.xp)}" data-then="${up ? pctOf(c.level, c.xp) : ''}" style="width:${pctOf(o.level, o.xp)}%"></i></div><span class="lv">${c.status === 'dead' ? 'Mort' : up ? `Niv. ${o.level} → <b class="up">${c.level}</b>` : `Niv. ${c.level}`}</span></div>`; }).join('')}`;
+  document.body.append(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.bar i').forEach((i) => {
+    i.style.width = i.dataset.to + '%';
+    if (i.dataset.then) setTimeout(() => { i.style.transition = 'none'; i.style.width = '0%'; requestAnimationFrame(() => { i.style.transition = ''; i.style.width = i.dataset.then + '%'; }); }, 1450);
+  })));
+  play('levelUp');
+  setTimeout(() => el.classList.add('out'), 9000); setTimeout(() => el.remove(), 9700);
+}
 // Les résultats de partie sont joués en grand quand on revient au salon :
 // 3 s après la fermeture du jeu (pas du client).
 const IN_GAME = ['GameStart', 'InProgress', 'Reconnect'];

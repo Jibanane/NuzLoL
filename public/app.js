@@ -61,6 +61,7 @@ async function boot() {
     if (!firstState && prev && S.lol.pickWarning && S.lol.pickWarning !== prev.lol.pickWarning) sfx.warn();
     const first = firstState; firstState = false;
     render();
+    sessionTrack(prev, first);
     if (first) {
       const fresh = !S.run || S.run.status === 'starter';
       if (!localStorage.getItem('nuzlol-intro') && fresh) setTimeout(() => startIntro(false), 300);
@@ -69,6 +70,57 @@ async function boot() {
   });
   es.addEventListener('fx', (e) => onFx(JSON.parse(e.data)));
   es.addEventListener('error', () => { $('#lolStatus').innerHTML = '<span class="dot warn"></span>App déconnectée…'; });
+}
+
+// ---------- Bilan de la soirée (quand LoL se ferme) ----------
+let bootSnap = null;
+function sessSnap() {
+  const r = S.run; if (!r) return null;
+  return { at: Date.now(), run: r.createdAt, counted: r.counters.counted, wins: r.counters.wins, losses: r.counters.losses, ladder: ladder(r.lastRank), rank: r.lastRank,
+    champs: Object.fromEntries(Object.values(r.champions).map((c) => [c.key, { st: c.status, games: c.games, wins: c.wins, kills: c.kills, level: c.level }])) };
+}
+function sessionTrack(prev, first) {
+  if (!S.run || S.run.status === 'starter') return;
+  if (first) bootSnap = sessSnap();
+  if (S.lol.demo) return;
+  const old = JSON.parse(localStorage.getItem('nuzlol-session') || 'null');
+  const stale = !old || old.run !== S.run.createdAt || Date.now() - old.at > 12 * 3600e3;
+  // LoL vient de s'ouvrir (ou l'app démarre avec LoL déjà ouvert) : photo de départ de la soirée
+  if (S.lol.connected && stale) localStorage.setItem('nuzlol-session', JSON.stringify(sessSnap()));
+  // LoL vient de se fermer : bilan si au moins une partie a compté
+  if (prev?.lol?.connected && !S.lol.connected && old && !stale) {
+    localStorage.removeItem('nuzlol-session');
+    if (S.run.counters.counted > old.counted) showSession(old);
+  }
+}
+function showSession(old, preview = false) {
+  const r = S.run; if (!r || !old) return;
+  const rkName = (x) => (x ? `${S.tiers[x.tier] || x.tier}${x.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(x.tier) ? ' ' + x.division : ''} · ${x.leaguePoints} LP` : 'Pas classé');
+  const games = r.counters.counted - old.counted, wins = r.counters.wins - old.wins, losses = r.counters.losses - old.losses;
+  const lp = (ladder(r.lastRank) ?? 0) - (old.ladder ?? 0);
+  const all = Object.values(r.champions);
+  const caught = all.filter((c) => !old.champs[c.key]);
+  const died = all.filter((c) => c.status === 'dead' && old.champs[c.key] && old.champs[c.key].st !== 'dead');
+  const ups = all.reduce((n, c) => n + Math.max(0, c.level - (old.champs[c.key]?.level ?? 1)), 0);
+  const score = (c) => { const o = old.champs[c.key] || { games: 0, wins: 0, kills: 0 }; return { g: c.games - o.games, w: c.wins - o.wins, k: c.kills - o.kills }; };
+  const mvp = all.map((c) => ({ c, ...score(c) })).filter((x) => x.g > 0).sort((a, b) => (b.w * 3 + b.k * 0.5 + b.g) - (a.w * 3 + a.k * 0.5 + a.g))[0];
+  const nm = (c) => esc(c.nickname || cname(c.key));
+  const mini = (c, cls = '') => `<span class="ss-mini ${cls}" title="${nm(c)}"><img src="${img(c.key)}" alt="">${c.shiny ? '<i>✦</i>' : ''}</span>`;
+  const verdict = games === 0 ? 'Pas de partie comptée ce soir.' : lp >= 100 ? 'Grosse soirée, la montagne a reculé.' : died.length ? 'Soirée rude, on pense aux disparus.' : lp > 0 ? 'Soirée positive, on avance.' : lp === 0 ? 'Soirée à l\'équilibre.' : 'Petite glissade, on remonte demain.';
+  let m = $('#sessModal'); if (!m) { m = document.createElement('div'); m.id = 'sessModal'; m.className = 'modal'; document.body.append(m); }
+  m.innerHTML = `<div class="box sessbox">
+    <div class="ss-moon">🌙</div><h2 class="ss-title">Bilan de la soirée</h2><p class="muted">${verdict}${preview ? ' <em>(aperçu)</em>' : ''}</p>
+    <div class="ss-tiles">
+      <div class="ss-tile"><b>${games}</b><small>partie${games > 1 ? 's' : ''}</small><span class="ss-wl"><em class="w">${wins} V</em> <em class="l">${losses} D</em></span></div>
+      <div class="ss-tile ${lp > 0 ? 'up' : lp < 0 ? 'down' : ''}"><b>${lp > 0 ? '+' : lp < 0 ? '−' : ''}${Math.abs(lp)}</b><small>LP</small><span class="ss-rk">${esc(rkName(old.rank))} → ${esc(rkName(r.lastRank))}</span></div>
+      <div class="ss-tile"><b>${caught.length}</b><small>capture${caught.length > 1 ? 's' : ''}</small><span>${ups} niveau${ups > 1 ? 'x' : ''} gagné${ups > 1 ? 's' : ''}</span></div>
+      <div class="ss-tile ${died.length ? 'down' : ''}"><b>${died.length}</b><small>mort${died.length > 1 ? 's' : ''}</small><span>${died.length ? 'RIP' : 'Aucune perte'}</span></div>
+    </div>
+    ${mvp ? `<div class="ss-mvp"><img src="${img(mvp.c.key)}" alt=""><div><small>MVP de la soirée</small><b>${nm(mvp.c)}</b><span>${mvp.g} partie${mvp.g > 1 ? 's' : ''} · ${mvp.w} victoire${mvp.w > 1 ? 's' : ''} · ${mvp.k} kill${mvp.k > 1 ? 's' : ''}</span></div><span class="ss-crown">👑</span></div>` : ''}
+    ${caught.length ? `<div class="ss-row"><small>Nouveaux</small>${caught.map((c) => mini(c)).join('')}</div>` : ''}
+    ${died.length ? `<div class="ss-row"><small>Tombés</small>${died.map((c) => mini(c, 'dead')).join('')}</div>` : ''}
+    <button class="primary" data-action="closeSession">Bonne nuit !</button></div>`;
+  sfx.badge?.();
 }
 
 // Intro du Professeur Claude (première ouverture, ou rejouée depuis la console dev)
@@ -277,7 +329,7 @@ function card(c, opts = {}) {
     c.status === 'gone' ? '<span class="tag angry">Parti</span>' : '',
   ].join('');
   const dead = c.status === 'dead' || c.status === 'gone';
-  return `<div class="card ${c.shiny ? 'shiny' : ''} ${c.legendary ? 'legendary' : ''} stage${c.stage} ${dead ? 'dead' : ''} ${S.lol.pick === c.key ? 'picked' : ''}" data-action="detail" data-key="${esc(c.key)}" style="--splash:url('${cardSplash(c)}');--load:url('${loadArt(c)}')">
+  return `<div class="card ${c.shiny ? 'shiny' : ''} ${c.legendary ? 'legendary' : ''} stage${c.stage} ${dead ? 'dead' : ''} ${S.lol.pick === c.key ? 'picked' : ''}" ${['team', 'pc', 'pension'].includes(c.status) && run.status === 'active' ? 'draggable="true"' : ''} data-action="detail" data-key="${esc(c.key)}" style="--splash:url('${cardSplash(c)}');--load:url('${loadArt(c)}')">
     <div class="art"></div>
     ${(c.ribbons || []).length ? `<div class="cribbons" data-tip="ribbon:${esc(`Gagnés en montant de niveau : ${c.ribbons.join(', ')}. Un ruban aux niveaux 2 (Bronze), 4 (Argent), 7 (Or) et 9 (Platine).`)}">${c.ribbons.map(() => `<i>${ico('ribbon')}</i>`).join('')}</div>` : ''}
     <div class="top"><div class="pwrap"><img class="portrait" src="${img(c.key)}" alt=""><span class="lvbadge">${c.level}</span></div>
@@ -470,9 +522,49 @@ async function makeRecap() {
 }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 
+// Cimetière en pixel art : une tombe par champion tombé, bougie, épitaphe, nuit étoilée
+const pixCache = new Map();
+function pixelate(url, n = 18) {
+  if (pixCache.has(url)) return pixCache.get(url);
+  pixCache.set(url, null);
+  const im = new Image(); im.crossOrigin = 'anonymous';
+  im.onload = () => {
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = n; const g = c.getContext('2d');
+      g.imageSmoothingEnabled = true; g.drawImage(im, 0, 0, n, n);
+      pixCache.set(url, c.toDataURL());
+      document.querySelectorAll(`img.pxi[data-src="${CSS.escape(url)}"]`).forEach((e) => { e.src = pixCache.get(url); e.classList.add('px'); });
+    } catch { /* image sans CORS : on garde l'originale */ }
+  };
+  im.src = url;
+  return null;
+}
+const pxImg = (url) => { const d = pixelate(url); return `<img class="pxi ${d ? 'px' : ''}" data-src="${esc(url)}" src="${esc(d || url)}" alt="">`; };
 function deadView() {
-  const d = byStatus(['dead', 'gone']);
-  return `<div class="panel grave"><h2>Cimetière <span class="count">${d.length}</span></h2>${d.length ? `<div class="grid">${d.map((c) => card(c)).join('')}</div>` : '<div class="empty">Personne n\'est tombé. Pour l\'instant.</div>'}</div>`;
+  const d = byStatus(['dead', 'gone']).sort((a, b) => (b.diedAt || 0) - (a.diedAt || 0));
+  const reason = (c) => c.status === 'gone' ? 'Parti de la pension' : c.deathReason ? cap(c.deathReason) : 'Tombé au combat';
+  const tomb = (c, i) => {
+    const nm = esc(c.nickname || cname(c.key));
+    const gone = c.status === 'gone';
+    return `<div class="tomb ${gone ? 'gone' : ''} ${c.shiny ? 'shiny' : ''}" data-action="detail" data-key="${esc(c.key)}" style="--d:${(i % 7) * 0.37}s">
+      <div class="stone">
+        <span class="rip">${gone ? 'ADIEU' : 'R.I.P'}</span>
+        <span class="tav">${pxImg(img(c.key))}</span>
+        <b class="tnm">${c.shiny ? '✦ ' : ''}${nm}</b>
+        ${c.nickname ? `<small class="tsub">${esc(cname(c.key))}</small>` : ''}
+        <span class="tmeta">Niv. ${c.level} · ${c.games} partie${c.games > 1 ? 's' : ''}</span>
+        <em class="tep">${c.epitaph ? `« ${esc(c.epitaph)} »` : gone ? '' : '<span class="tadd">graver une épitaphe…</span>'}</em>
+        ${gone ? '' : `<button class="tpen" data-action="epitaph" data-key="${esc(c.key)}" title="Épitaphe">✎</button>`}
+      </div>
+      <div class="mound"></div>
+      ${gone ? '' : '<span class="candle"><i></i></span>'}
+      <div class="tcause">${esc(reason(c))}${c.diedAt ? ` · ${new Date(c.diedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}` : ''}</div>
+    </div>`;
+  };
+  return `<div class="panel cemetery"><div class="cm-sky"><span class="cm-moon"></span><span class="cm-stars"></span><span class="cm-fog"></span></div>
+    <h2 class="cm-title">Cimetière <span class="count">${d.length}</span></h2>
+    ${d.length ? `<div class="cm-yard">${d.map(tomb).join('')}</div>` : '<div class="cm-empty"><div class="tomb ghost"><div class="stone"><span class="rip">ICI</span><span class="tmeta">personne</span></div><div class="mound"></div></div><p>Personne n\'est tombé. Pour l\'instant.</p></div>'}
+    <div class="cm-ground"></div></div>`;
 }
 function bagView() {
   const run = S.run;
@@ -590,7 +682,7 @@ function teamCard(run) {
     const pct = x.level >= maxLv ? 100 : Math.round(100 * x.xp / S.xpTable[x.level - 1]);
     const hue = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'][i % 6];
     return `<div class="tslot ${x.shiny ? 'shiny' : ''}" style="--splash:url('${cardSplash(x)}');--h:${hue}" data-action="detail" data-key="${esc(x.key)}">
-      <span class="tlv">${x.level}</span>${x.held ? `<span class="theld">${itemIco(x.held, S.items[x.held]?.icon || '')}</span>` : ''}
+      <span class="tmeta">${x.level}</span>${x.held ? `<span class="theld">${itemIco(x.held, S.items[x.held]?.icon || '')}</span>` : ''}
       <div class="tname">${x.shiny ? PLAT : ''}${esc(x.nickname || cname(x.key))}</div><div class="txp"><div style="width:${pct}%"></div></div></div>`;
   }).join('')}</div></div>`;
 }
@@ -713,7 +805,17 @@ async function mountVoxel() {
   const divisions = [];
   for (let t = 0; t < 7; t++) ['IV', 'III', 'II', 'I'].forEach((d, k) => { if (k) divisions.push({ t: ladderT(t * 400 + k * 100), label: `${S.tiers[TIERS[t]]} ${d}`, color: TIER_COLORS[TIERS[t]], reached: l != null && l >= t * 400 + k * 100 }); });
   const ev = run.event ? { ...run.event, name: run.event.key ? (run.champions[run.event.key]?.nickname || cname(run.event.key)) : null } : null;
-  vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best || (l != null && l >= i * 400), next: i === nextT, label: `${S.tiers[t]}${i === 7 ? ' +' : ''}` })), markers, divisions, event: ev, fav: favArt(run) });
+  vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best || (l != null && l >= i * 400), next: i === nextT, label: `${S.tiers[t]}${i === 7 ? ' +' : ''}` })), markers, divisions, event: ev, fav: favArt(run),
+    // tombes des champions morts, plantées à l'altitude où ils sont tombés
+    graves: Object.values(run.champions).filter((c) => c.status === 'dead').map((c) => ({ t: ladderT(c.diedLadder ?? 0), label: c.nickname || cname(c.key), shiny: c.shiny })) });
+  // l'avatar grimpe (ou glisse) de l'ancienne position à la nouvelle, avec l'altimètre
+  const L = l ?? 0, lk = `nuzlol-lastL:${run.createdAt}`, prev = localStorage.getItem(lk);
+  if (prev != null && Number(prev) !== L && !document.hidden) {
+    const P = Number(prev), tierUp = Math.floor(L / 400) > Math.floor(P / 400);
+    vx.climb(ladderT(P), ladderT(L), { meters: ALT(L) - ALT(P), tierUp, onEnd: () => { if (tierUp) sfx.badge(); } });
+    setTimeout(() => (L > P ? sfx.climb : sfx.fall)(), 500);
+  }
+  localStorage.setItem(lk, String(L));
   if (zoomMeNext) { zoomMeNext = false; vx.zoomMe(); }
 }
 
@@ -986,7 +1088,7 @@ function renderDev() {
     <section><h4>Rang</h4><div class="row"><button class="small" data-action="devRank" data-lp="-400">−1 rang</button><button class="small" data-action="devRank" data-lp="-100">−100 LP</button><button class="small" data-action="devRank" data-lp="100">+100 LP</button><button class="small" data-action="devRank" data-lp="400">+1 rang</button></div></section>
     <section><h4>Events</h4><div class="row">${Object.entries(S.events).map(([k, n]) => `<button class="small" data-action="devEvent" data-type="${k}">${esc(n)}</button>`).join('')}<button class="small" data-action="devD" data-a="clearEvent">Annuler l'event</button></div></section>
     <section><h4>Objets</h4><div class="row">${Object.entries(S.items).map(([k, it]) => `<button class="small" data-action="devGive" data-item="${k}">${itemIco(k, it.icon)} +1 ${esc(it.name)}</button>`).join('')}</div></section>
-    <section><h4>Divers</h4><div class="row"><button class="small" data-action="devD" data-a="wheel">🎡 Roue de test</button><button class="small" data-action="devD" data-a="pc">🏥 Ouvrir/fermer le PC</button><button class="small" data-action="devD" data-a="arenaWin">🏟 Valider l'arène</button><button class="small" data-action="devRival" data-lp="200">🏃 Rival +200</button><button class="small" data-action="devRival" data-lp="-200">Rival −200</button><a class="small btnlink" href="/overlay-test" target="_blank">🖥 Outil overlay</a><button class="small" data-action="devIntro">🎬 Lancer l'intro</button></div></section>`;
+    <section><h4>Divers</h4><div class="row"><button class="small" data-action="devD" data-a="wheel">🎡 Roue de test</button><button class="small" data-action="devD" data-a="pc">🏥 Ouvrir/fermer le PC</button><button class="small" data-action="devD" data-a="arenaWin">🏟 Valider l'arène</button><button class="small" data-action="devRival" data-lp="200">🏃 Rival +200</button><button class="small" data-action="devRival" data-lp="-200">Rival −200</button><a class="small btnlink" href="/overlay-test" target="_blank">🖥 Outil overlay</a><button class="small" data-action="devIntro">🎬 Lancer l'intro</button><button class="small" data-action="devSession">🌙 Bilan de la soirée</button></div></section>`;
 }
 
 // ---------- animations ----------
@@ -1244,31 +1346,35 @@ function trainerView() {
 
 // des balls de plus en plus prestigieuses le long de la route du dresseur (dessins originaux)
 const BALLS = [
-  { name: 'Poké Ball', id: 'poke-ball', top: '#ef4444' },
-  { name: 'Honor Ball', id: 'premier-ball', top: '#f8fafc', band: '#ef4444' },
-  { name: 'Super Ball', id: 'great-ball', top: '#2563eb', marks: '#ef4444' },
-  { name: 'Filet Ball', id: 'net-ball', top: '#2dd4bf', marks: '#111827' },
-  { name: 'Rapide Ball', id: 'quick-ball', top: '#38bdf8', marks: '#facc15' },
-  { name: 'Sombre Ball', id: 'dusk-ball', top: '#14532d', marks: '#f97316' },
-  { name: 'Chrono Ball', id: 'timer-ball', top: '#f8fafc', marks: '#ef4444', stripes: true },
-  { name: 'Hyper Ball', id: 'ultra-ball', top: '#111827', marks: '#facc15', cap: true },
-  { name: 'Luxe Ball', id: 'luxury-ball', top: '#111827', band: '#facc15', marks: '#ef4444', bottom: '#111827' },
-  { name: 'Master Ball', id: 'master-ball', top: '#7e22ce', marks: '#f472b6', m: true },
+  { name: 'Poké Ball', k: 'poke' }, { name: 'Honor Ball', k: 'premier' }, { name: 'Super Ball', k: 'great' }, { name: 'Filet Ball', k: 'net' },
+  { name: 'Rapide Ball', k: 'quick' }, { name: 'Sombre Ball', k: 'dusk' }, { name: 'Chrono Ball', k: 'timer' }, { name: 'Hyper Ball', k: 'ultra' },
+  { name: 'Luxe Ball', k: 'luxury' }, { name: 'Master Ball', k: 'master' },
 ];
-// vrai sprite de la ball (chargé en direct, comme les images de Riot), le dessin sert de secours
-const ballImg = (i) => { const b = BALLS[Math.max(0, Math.min(BALLS.length - 1, i))]; return `<img class="pbimg" src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/${b.id}.png" alt="${esc(b.name)}">${ballSvg(i)}`; };
-document.addEventListener('error', (e) => { if (e.target?.classList?.contains('pbimg')) e.target.parentElement?.classList.add('pbfail'); }, true);
+// dessins maison fidèles aux vraies balls : moitié haute à motif, bande, bouton, reflet
+const BALL_TOP = {
+  poke: '<rect width="40" height="20" fill="#e5322d"/><path d="M6 17q2-9 12-12" stroke="#ff8a80" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".7"/>',
+  premier: '<rect width="40" height="20" fill="#f8fafc"/><path d="M6 17q2-9 12-12" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+  great: '<rect width="40" height="20" fill="#2f6fd6"/><path d="M3 18q1-9 7-13l5 3q-5 4-6 10z" fill="#e5322d"/><path d="M37 18q-1-9-7-13l-5 3q5 4 6 10z" fill="#e5322d"/>',
+  net: '<rect width="40" height="20" fill="#2bb5b0"/><g stroke="#111827" stroke-width="1.6" fill="none"><path d="M0 8h40M0 14h40M8 0v20M16 0v20M24 0v20M32 0v20"/></g>',
+  quick: '<rect width="40" height="20" fill="#2f78d6"/><g fill="#facc15"><path d="M20 3l3 7-3 3-3-3z"/><path d="M5 15l8-5 3 4-3 5z"/><path d="M35 15l-8-5-3 4 3 5z"/></g>',
+  dusk: '<rect width="40" height="20" fill="#1f2a1f"/><g fill="#22c55e"><path d="M4 14q6-11 16-11v4q-8 0-12 9z"/><path d="M36 14q-6-11-16-11v4q8 0 12 9z"/></g><g fill="#f97316"><rect x="18" y="8" width="4" height="9"/></g>',
+  timer: '<rect width="40" height="20" fill="#f8fafc"/><g fill="#e5322d"><rect x="2" y="15" width="36" height="3"/><rect x="5" y="9" width="30" height="3"/><rect x="10" y="3" width="20" height="3"/></g>',
+  ultra: '<rect width="40" height="20" fill="#16181d"/><g fill="#facc15"><path d="M5 19q0-9 6-15l5 3q-4 5-4 12z"/><path d="M35 19q0-9-6-15l-5 3q4 5 4 12z"/></g>',
+  luxury: '<rect width="40" height="20" fill="#16181d"/><rect y="13" width="40" height="4" fill="#e5322d"/><rect y="12" width="40" height="1.4" fill="#facc15"/><rect x="18" y="3" width="4" height="9" fill="#facc15"/>',
+  master: '<rect width="40" height="20" fill="#7b2fbf"/><circle cx="9" cy="11" r="4" fill="#ec4899"/><circle cx="31" cy="11" r="4" fill="#ec4899"/><path d="M14 15V6l3 4 3-4 3 4 3-4v9" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/>',
+};
+const BALL_BOTTOM = { luxury: '#16181d' };
+let ballUid = 0;
+const ballImg = (i) => ballSvg(i);
 function ballSvg(i) {
-  const b = BALLS[Math.max(0, Math.min(BALLS.length - 1, i))];
-  return `<svg class="pball" viewBox="0 0 40 40" aria-hidden="true">${b.glow ? `<circle cx="20" cy="20" r="19" fill="${b.glow}" opacity=".35"/>` : ''}
-    <path d="M3 20a17 17 0 0 1 34 0z" fill="${b.top}"/><path d="M3 20a17 17 0 0 0 34 0z" fill="${b.bottom || '#f1f5f9'}"/>
-    ${b.marks && !b.cap && !b.m && !b.stripes ? `<path d="M9 13q4-6 9-6l-2 5q-4 1-7 1zM31 13q-4-6-9-6l2 5q4 1 7 1z" fill="${b.marks}"/>` : ''}
-    ${b.cap ? `<path d="M8 11h7l2 4H6zM32 11h-7l-2 4h11z" fill="${b.marks}"/>` : ''}
-    ${b.stripes ? `<path d="M8 15h24v2H8zM11 10h18v2H11z" fill="${b.marks}"/>` : ''}
-    ${b.m ? `<circle cx="11" cy="11" r="3" fill="${b.marks}"/><circle cx="29" cy="11" r="3" fill="${b.marks}"/><path d="M14 16V8l3 4 3-4 3 4 3-4v8" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>` : ''}
-    <path d="M3 20h34" stroke="${b.band || '#111'}" stroke-width="3.2"/><circle cx="20" cy="20" r="17" fill="none" stroke="#111" stroke-width="2"/>
-    <circle cx="20" cy="20" r="5" fill="#f8fafc" stroke="#111" stroke-width="2.4"/><circle cx="20" cy="20" r="2" fill="none" stroke="#cbd5e1" stroke-width="1"/>
-    <path d="M9 9q3-3 7-4" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".45" fill="none"/></svg>`;
+  const b = BALLS[Math.max(0, Math.min(BALLS.length - 1, i))]; const id = `bc${++ballUid}`;
+  const band = b.k === 'premier' ? '#e5322d' : '#16181d';
+  return `<svg class="pball" viewBox="0 0 40 40" aria-hidden="true"><defs><clipPath id="${id}"><circle cx="20" cy="20" r="17"/></clipPath></defs>
+    <g clip-path="url(#${id})"><g transform="translate(0 0)">${BALL_TOP[b.k]}</g><rect y="20" width="40" height="20" fill="${BALL_BOTTOM[b.k] || '#f1f5f9'}"/>
+    <path d="M3 28q8 9 17 9" stroke="${BALL_BOTTOM[b.k] ? '#2a2d36' : '#cbd5e1'}" stroke-width="3" fill="none" opacity=".7"/></g>
+    <path d="M3 20h34" stroke="${band}" stroke-width="3.4"/><circle cx="20" cy="20" r="17" fill="none" stroke="#111" stroke-width="2.2"/>
+    <circle cx="20" cy="20" r="5.4" fill="#f8fafc" stroke="${band}" stroke-width="2.6"/><circle cx="20" cy="20" r="2.2" fill="none" stroke="#cbd5e1" stroke-width="1"/>
+    <path d="M9 10q3-3 6-4" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".55" fill="none"/></svg>`;
 }
 function trainerSteps(T, R) {
   // une vraie route d'étapes : la barre se remplit d'étape en étape
@@ -1589,22 +1695,30 @@ function soundPop() {
   p.innerHTML = `<div class="pophead"><b>🎵 Son</b><button class="small" data-action="soundClose">✕</button></div>
     <label class="sw"><input type="checkbox" id="musicOn" ${musicOn() ? 'checked' : ''}> Musique lofi</label>
     <label class="vol">🎶 Musique <input type="range" id="volMusic" min="0" max="100" value="${Math.round(vol.music * 100)}"><span>${Math.round(vol.music * 100)}</span></label>
-    <label class="vol">🔔 Effets <input type="range" id="volSfx" min="0" max="100" value="${Math.round(vol.sfx * 100)}"><span>${Math.round(vol.sfx * 100)}</span></label>
+    <label class="vol">🔔 Interface <input type="range" id="volSfx" min="0" max="100" value="${Math.round(vol.sfx * 100)}"><span>${Math.round(vol.sfx * 100)}</span></label>
+    <label class="vol">🎬 Cinématiques <input type="range" id="volCine" min="0" max="100" value="${Math.round(vol.cine * 100)}"><span>${Math.round(vol.cine * 100)}</span></label>
+    <label class="switch mini" title="Fondus entre les onglets et silhouettes de chargement (fonction en test)"><input type="checkbox" id="fxTrans" ${localStorage.getItem('nuzlol-fxtrans') === '1' ? 'checked' : ''}><span></span><b>Transitions douces (test)</b></label>
     <button class="small" data-action="mute">${isMuted() ? '🔊 Réactiver tout le son' : '🔇 Couper tout le son'}</button>`;
   return p;
 }
 document.addEventListener('input', (e) => {
-  if (e.target.id === 'volMusic' || e.target.id === 'volSfx') {
-    const v = Number(e.target.value) / 100; setVolume(e.target.id === 'volMusic' ? 'music' : 'sfx', v);
+  if (e.target.id === 'volMusic' || e.target.id === 'volSfx' || e.target.id === 'volCine') {
+    const v = Number(e.target.value) / 100; setVolume({ volMusic: 'music', volSfx: 'sfx', volCine: 'cine' }[e.target.id], v);
     e.target.nextElementSibling.textContent = e.target.value;
     if (e.target.id === 'volSfx') sfx.tick();
+    if (e.target.id === 'volCine') { clearTimeout(window.__cineT); window.__cineT = setTimeout(() => sfx.event(), 250); }
   }
   if (e.target.id === 'musicOn') setMusicOn(e.target.checked);
+  if (e.target.id === 'fxTrans') { localStorage.setItem('nuzlol-fxtrans', e.target.checked ? '1' : '0'); document.body.classList.toggle('fxtrans', e.target.checked); }
 });
+// transitions douces (en test) : fondu entre onglets, silhouettes tant qu'une image charge
+document.body.classList.toggle('fxtrans', localStorage.getItem('nuzlol-fxtrans') === '1');
+function tabAnim() { if (!document.body.classList.contains('fxtrans')) return; const v = $('#view'); v.classList.remove('tabin'); void v.offsetWidth; v.classList.add('tabin'); }
+document.addEventListener('load', (e) => { if (e.target.tagName === 'IMG') e.target.classList.add('ld'); }, true);
 
 document.addEventListener('click', async (ev) => {
   const tb = ev.target.closest('#tabs button');
-  if (tb) { sfx.click(); tab = tb.dataset.tab; location.hash = tab; render(); centerTab(true); return; }
+  if (tb) { sfx.click(); tab = tb.dataset.tab; location.hash = tab; render(); centerTab(true); tabAnim(); return; }
   if (ev.target.id === 'detail') { closeDetail(); return; }
   if (['skinModal', 'dexModal'].includes(ev.target.id)) { sfx.close(); ev.target.remove(); return; }
   const el = ev.target.closest('[data-action]');
@@ -1647,6 +1761,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rivalSave') { const list = (rivalPicker.list || []).filter((f) => rivalSel.has(f.puuid)); await api('/api/run/rivals', { list }); $('#rivalModal')?.remove(); sfx.item(); toast(list.length ? `Rival${list.length > 1 ? 's' : ''} : ${list.map((f) => f.name.split('#')[0]).join(' et ')}` : 'Plus de rival ami', null, 'gold', 'Ils grimpent la montagne avec toi.'); }
     else if (a === 'devMin') { const d = $('#devPanel'); d.classList.toggle('mini'); devSave(d); renderDev(); }
     else if (a === 'devIntro') startIntro(true);
+    else if (a === 'devSession') showSession(JSON.parse(localStorage.getItem('nuzlol-session') || 'null') || bootSnap || sessSnap(), true);
+    else if (a === 'closeSession') { const m = $('#sessModal'); m?.classList.add('closing'); setTimeout(() => m?.remove(), 260); }
     else if (a === 'borderless') { await api('/api/lol/borderless'); sfx.item(); toast('LoL passe en Sans bordure', null, 'gold', 'Pris en compte à la prochaine partie (ou relance la partie en cours).'); }
     else if (a === 'fsDismiss') { sessionStorage.setItem('nuzlol-fsok', '1'); render(); }
     else if (a === 'voxFocus') { const vx = await voxel; vx?.focus(el.dataset.id); sfx.open(); $('#voxSlot')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
@@ -1742,3 +1858,29 @@ window.addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'm
 boot();
 // console dev : changer de champion recharge la liste de ses skins
 document.addEventListener('change', (e) => { if (e.target.id === 'devChamp') { e.target.blur(); renderDev(); } });
+// Ctrl+Z : annule la dernière action de clic (déplacement, objet, favori, skin, surnom) pendant 10 s
+document.addEventListener('keydown', async (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || e.shiftKey) return;
+  if (e.target.closest?.('input,textarea,select,[contenteditable]')) return;
+  e.preventDefault();
+  try { await api('/api/undo'); sfx.phew(); toast('Action annulée', null, 'gold', 'Ctrl+Z marche pendant 10 s après un clic.'); } catch { /* le message d'erreur s'affiche déjà */ }
+});
+
+// glisser-déposer : on attrape une carte et on la lâche sur Équipe, PC ou Pension (barre en bas de l'écran)
+let dragKey = null;
+document.addEventListener('dragstart', (e) => {
+  const card = e.target.closest?.('.card[draggable="true"]'); if (!card) return;
+  dragKey = card.dataset.key; e.dataTransfer.setData('text/plain', dragKey); e.dataTransfer.effectAllowed = 'move';
+  const c = S.run.champions[dragKey]; const r = S.run.rules; const pcOk = r.team.pcAccess === 'always' || S.run.pcOpen;
+  const zone = (to, label, ok) => `<div class="dz ${c.status === to ? 'here' : ok ? '' : 'no'}" data-to="${to}"><b>${label}</b><small>${c.status === to ? 'déjà ici' : ok ? 'lâche ici' : to === 'pc' ? 'PC fermé' : 'impossible'}</small></div>`;
+  const d = document.createElement('div'); d.id = 'dropdock';
+  d.innerHTML = zone('team', `${ico('team')} Équipe`, true) + zone('pc', `${ico('pc')} PC`, pcOk) + (r.pension.enabled ? zone('pension', `${ico('pension')} Pension`, c.status === 'team') : '');
+  document.body.append(d); requestAnimationFrame(() => d.classList.add('on')); card.classList.add('dragged'); sfx.click();
+});
+document.addEventListener('dragover', (e) => { const z = e.target.closest?.('#dropdock .dz'); if (!z || !dragKey) return; e.preventDefault(); document.querySelectorAll('#dropdock .dz').forEach((x) => x.classList.toggle('over', x === z)); });
+document.addEventListener('drop', async (e) => {
+  const z = e.target.closest?.('#dropdock .dz'); if (!z || !dragKey) return; e.preventDefault();
+  const key = dragKey; const to = z.dataset.to;
+  if (S.run.champions[key]?.status !== to) { try { await api('/api/run/move', { key, to }); sfx.pcSend(); toast(`${cname(key)} → ${{ team: 'Équipe', pc: 'PC', pension: 'Pension' }[to]}`, key, 'gold', 'Ctrl+Z pour annuler (10 s).'); } catch { /* message déjà affiché */ } }
+});
+document.addEventListener('dragend', () => { dragKey = null; document.querySelectorAll('.card.dragged').forEach((x) => x.classList.remove('dragged')); const d = $('#dropdock'); if (d) { d.classList.remove('on'); setTimeout(() => d.remove(), 200); } });
