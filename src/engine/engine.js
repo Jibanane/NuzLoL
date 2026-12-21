@@ -698,6 +698,8 @@ export function updateFriendRanks(state, ranks, now = Date.now()) {
   for (const f of s.friendRivals || []) {
     if (!(f.puuid in (ranks || {}))) continue;
     const r = ranks[f.puuid]; const before = f.ladder; const after = r ? ladder(r) : null;
+    const fmt = (x) => (x ? `${x.tier[0] + x.tier.slice(1).toLowerCase()}${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(x.tier) ? '' : ` ${x.division}`} ${x.leaguePoints} LP` : null);
+    if (after != null && before !== after) effects.push({ type: 'friendRank', name: f.name, up: before == null || after > before, from: fmt(f.rank), to: fmt(r) });
     f.rank = r || null; f.ladder = after;
     if (mine != null && before != null && after != null) {
       if (before <= mine && after > mine) { log(s, now, 'event', `${f.name} te dépasse sur la montagne !`); effects.push({ type: 'rival', ahead: true, name: f.name }); }

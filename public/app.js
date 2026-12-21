@@ -89,6 +89,7 @@ function onFx(effects) {
     else if (e.type === 'arena') queueCine(() => arenaAnim(e));
     else if (e.type === 'sash') queueCine(() => sashAnim(e.key));
     else if (e.type === 'effective') toast(`Super efficace ! ×${e.n}`, e.key, 'gold', 'Kills sur des classes faibles face à ton champion : XP bonus.');
+    else if (e.type === 'friendRank') { if (localStorage.getItem('nuzlol-friendnotif') !== '0') { sfx.event(); toast(`${e.name.split('#')[0]} ${e.up ? 'monte' : 'descend'} : ${e.to}`, null, e.up ? 'gold' : '', e.from ? `Avant : ${e.from}` : 'Rang mis à jour'); } }
     else if (e.type === 'rival') { sfx.warn(); toast(e.ahead ? `${e.name || 'Ton rival'} te dépasse !` : `Tu dépasses ${e.name || 'ton rival'} !`, null, e.ahead ? 'death' : 'gold', 'Sur la montagne des rangs.'); }
     else if (e.type === 'tradeOffer') { sfx.event(); toast(`${e.from} te propose un échange`, e.give?.key, 'gold', `${cname(e.give?.key)} contre ton ${cname(e.want)}. Va dans Multijoueur.`); }
     else if (e.type === 'tradeRefused') { sfx.warn(); toast(`${e.from} a refusé ton échange`, null, 'death'); }
@@ -128,7 +129,7 @@ function render() {
   const fav = run?.favorite && run.champions[run.favorite] ? run.favorite : null;
   const evName = run?.event?.name;
   setHTML($('#stats'), run && run.status !== 'starter' ? [
-    `<button class="pill hb trainer" data-action="goTab" data-t="trainer" title="Ton profil de dresseur">${fav ? `<img class="pfp" src="${img(fav)}" alt="">` : `<span class="pfp none">${ico('trainer')}</span>`}<b>${esc(run.trainer)}</b>${run.rules.trainer?.enabled ? `<small>${S.trainerLevel} · ${esc(trainerInfo().title)}</small>` : ''}</button>`,
+    `<button class="pill hb trainer" data-action="goTab" data-t="trainer" title="Ton profil de dresseur">${fav ? `<img class="pfp" src="${img(fav)}" alt="">` : `<span class="pfp none">${ico('trainer')}</span>`}<b>${esc(run.trainer)}</b>${run.rules.trainer?.enabled ? `<small class="lvchip">Niv. ${S.trainerLevel}</small>` : ''}</button>`,
     `<button class="pill hb" data-action="goTab" data-t="log" title="Tes statistiques">Parties ${run.counters.counted} · <b class="w">${run.counters.wins}V</b> <b class="l">${run.counters.losses}D</b></button>`,
     run.lastRank ? `<button class="pill hb" data-action="rankZoom" style="border-color:${TIER_COLORS[run.lastRank.tier]}" title="Voir ton perso sur la montagne">${esc(S.tiers[run.lastRank.tier] || run.lastRank.tier)} ${esc(run.lastRank.division || '')} · ${run.lastRank.leaguePoints} LP</button>` : '',
     evName ? `<button class="pill hb evpill" data-action="goTab" data-t="mountain" title="${esc(run.event.text || '')}">${ico('star')} ${esc(evName)}</button>` : '',
@@ -166,7 +167,7 @@ function eventBg(run) {
   if (el.dataset.t === type) return; el.dataset.t = type; document.body.dataset.event = type;
   const many = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join('');
   el.innerHTML = type === 'teamRocket' ? `<div class="evb-balloon">${BALLOON}</div><div class="evb-balloon far">${BALLOON}</div>`
-    : type === 'superBall' ? many(7, (i) => `<span class="evb-ball" style="left:${8 + i * 13}%;animation-delay:${-i * 2.3}s;--s:${0.6 + (i % 3) * 0.25}"></span>`)
+    : type === 'superBall' ? many(9, (i) => `<span class="evb-glow" style="left:${8 + i * 13}%;animation-delay:${-i * 2.3}s;--s:${0.6 + (i % 3) * 0.25}"></span>`)
     : type === 'tallGrass' ? `<div class="evb-grass"></div>${many(9, (i) => `<span class="evb-leaf" style="left:${5 + i * 11}%;animation-delay:${-i * 1.7}s"></span>`)}`
     : type === 'pc' ? `<div class="evb-pc"></div>${many(6, (i) => `<span class="evb-cross" style="left:${10 + i * 15}%;animation-delay:${-i * 2}s"></span>`)}`
     : type === 'flash' ? '<div class="evb-flash"></div>'
@@ -409,7 +410,7 @@ function deadView() {
 }
 function bagView() {
   const run = S.run;
-  return `<div class="panel"><h2>Sac</h2>
+  return `<div class="panel bagpanel"><h2><span class="hico2 bagico">${ico('backpack')}</span>Sac</h2>
     <div class="bag">${Object.entries(S.items).map(([k, it]) => `<div class="itemcard ${run.bag[k] ? '' : 'empty-item'}"><div class="ico">${itemIco(k, it.icon)}</div><div class="grow"><b>${esc(it.name)}</b> <span class="count">×${run.bag[k] || 0}</span>${it.held ? ' <span class="tag">Tenu</span>' : ''}${it.rarity ? ` <span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(it.rarity)}</span>` : ''}<div class="muted">${esc(it.text)}</div></div>
       ${k === 'superBall' ? `<button class="small" data-action="useItem" data-item="superBall" ${run.bag[k] && !run.boost?.superBall ? '' : 'disabled'}>Utiliser</button>` : ''}
       ${k === 'candy' ? `<select id="candyTarget">${byStatus(['team', 'pc', 'pension']).filter((c) => c.level < run.rules.levels.max).map((c) => `<option value="${esc(c.key)}">${esc(cname(c.key))} (niv. ${c.level})</option>`).join('')}</select><button class="small" data-action="useCandy" ${run.bag[k] ? '' : 'disabled'}>Donner</button>` : ''}
@@ -469,7 +470,7 @@ const ladder = (r) => {
   if (t >= 7) return 2800 + (r.leaguePoints || 0);
   return t * 400 + ({ IV: 0, III: 1, II: 2, I: 3 }[r.division] ?? 0) * 100 + (r.leaguePoints || 0);
 };
-const ALT = (l) => Math.round(2000 + l * 1.24); // altitude en mètres d'après l'échelle de LP
+const ALT = (l) => Math.round(l * 10); // altitude en mètres : LP cumulés depuis le Fer IV × 10
 const ladderT = (l) => Math.max(0, Math.min(1.05, l / 3200));
 let voxel = null; let zoomMeNext = false;
 function mountainView() {
@@ -487,13 +488,13 @@ function mountainView() {
       const from = i * 400 + k * 100; const fill = l == null ? 0 : Math.max(0, Math.min(1, (l - from) / 100));
       return `<span class="dv ${fill >= 1 ? 'full' : fill > 0 ? 'cur' : ''}"><i style="width:${Math.round(fill * 100)}%"></i><b>${d}</b></span>`;
     }).join('') : `<span class="dv wide ${l != null && l >= 2800 ? 'cur' : ''}"><i style="width:${l != null && l >= 2800 ? Math.min(100, ((l - 2800) / 400) * 100) : 0}%"></i><b>${l != null && l >= 2800 ? `${l - 2800} LP` : 'LP illimités'}</b></span>`;
-    return `<div class="stair ${st}" style="--c:${TIER_COLORS[t]}"><div class="stop"><span class="sname">${esc(S.tiers[t])}${i === 7 ? ' +' : ''}</span>${st === 'next' ? '<span class="snext">prochain</span>' : st === 'here' ? '<span class="snext here">tu es ici</span>' : ''}<em>${(i * 400).toLocaleString('fr-FR')} LP</em></div><div class="dvs">${divs}</div></div>`;
+    return `<div class="stair ${st}" style="--c:${TIER_COLORS[t]}"><div class="stop"><span class="sname">${esc(S.tiers[t])}${i === 7 ? ' +' : ''}</span>${st === 'next' ? '<span class="snext">prochain</span>' : st === 'here' ? '<span class="snext here">tu es ici</span>' : ''}<em>${ALT(i * 400).toLocaleString('fr-FR')} m</em></div><div class="dvs">${divs}</div></div>`;
   }).reverse().join('');
   const ev = run.event;
   return `<div class="panel adventure"><h2>Aventure <span class="grow"></span>${ev ? `<span class="evchip">${esc(ev.name)} actif</span>` : ''}</h2>
     <div class="adv">
       <div class="alt">
-        <div class="alt-now">${run.lastRank ? `<small>Ton rang</small><b>${esc(S.tiers[run.lastRank.tier])} ${esc(['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(run.lastRank.tier) ? '' : run.lastRank.division || '')}</b><span>${run.lastRank.leaguePoints} LP · ${l.toLocaleString('fr-FR')} LP depuis le Fer IV</span>` : '<small>Pas encore classé</small><b>Camp de base</b><span>Joue une classée pour grimper</span>'}</div>
+        <div class="alt-now" style="--c:${run.lastRank ? TIER_COLORS[run.lastRank.tier] : '#60a5fa'}">${run.lastRank ? `<small>Ton rang</small><b>${esc(S.tiers[run.lastRank.tier])} ${esc(['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(run.lastRank.tier) ? '' : run.lastRank.division || '')}</b><span>${run.lastRank.leaguePoints} LP · ${ALT(l).toLocaleString('fr-FR')} m</span>` : '<small>Pas encore classé</small><b>Camp de base</b><span>Joue une classée pour grimper</span>'}</div>
         <div class="stairs">${stairs}</div>
       </div>
       <div class="vox" id="voxSlot"></div>
@@ -569,7 +570,7 @@ function rivalsCard(run, mine, others) {
     ${fr.map((f) => row(f.name, f.ladder, f.rank, 'friend')).join('')}
     ${run.rival ? row(`${run.rival.name} (rival fantôme)`, run.rival.ladder, null, 'ghost') : ''}
     ${others.map((p) => row(p.name, ladder(p.rank), p.rank, 'room')).join('')}
-    ${!fr.length ? '<div class="muted small">Choisis 1 ou 2 amis de ta liste LoL : leur rang est suivi sur la montagne.</div>' : ''}
+    ${!fr.length ? '<div class="muted small">Choisis 1 ou 2 amis de ta liste LoL : leur rang est suivi sur la montagne.</div>' : `<label class="switch mini" title="Petite notification dans l'appli quand un ami monte ou descend"><input type="checkbox" id="friendNotif" ${localStorage.getItem('nuzlol-friendnotif') !== '0' ? 'checked' : ''}><span></span><b>Notifs de mes amis en direct</b></label>`}
     ${S.season && run.rules.seasons?.enabled ? `<div class="seasonbox"><b>${S.season.icon} ${esc(S.season.name)}</b><span>${esc(S.season.text)}</span></div>` : ''}</div>`;
 }
 function runStatsCard(run) {
@@ -616,7 +617,7 @@ async function rivalPicker() {
 const loadArt = (c) => `${DD}/img/champion/loading/${encodeURIComponent(c.key)}_${c.skin ?? skinFor(c.key, c.stage)?.num ?? 0}.jpg`;
 function favArt(run) {
   const c = run.favorite && run.champions[run.favorite]; if (!c) return null;
-  return { src: loadArt(c), shiny: c.shiny };
+  return { src: loadArt(c), icon: img(c.key), shiny: c.shiny };
 }
 async function mountVoxel() {
   const slot = $('#voxSlot'); if (!slot) return;
@@ -1181,6 +1182,7 @@ function casuPanel(run) {
       <div class="cgoal ${gOk ? 'ok' : ''}">${gOk ? ico('check') : '○'} ${esc(st.goal.text)} <em>${st.progress}/${st.goal.n}</em></div></div>
       <div class="cit">${itemIco(st.item, '')}<span>${esc(S.items[st.item]?.name || '')}</span></div></div>`; }).join('')}</div></div>`;
 }
+document.addEventListener('change', (e) => { if (e.target.id === 'friendNotif') { localStorage.setItem('nuzlol-friendnotif', e.target.checked ? '1' : '0'); sfx.click(); } });
 document.addEventListener('change', (e) => { if (e.target.id === 'casuOn') { if (e.target.checked) { casuAnim = true; sfx.casu(); } else sfx.close(); api('/api/run/casu', { on: e.target.checked }).catch(() => {}); } });
 
 // Illustration de skin introuvable : on retombe sur le skin classique.
@@ -1199,13 +1201,13 @@ async function skinMenu(key) {
   const evo = skinFor(key, c.stage);
   const cur = c.skin ?? null;
   const tile = (num, name, on) => `<button class="sktile ${on ? 'on' : ''}" data-action="setSkin" data-key="${esc(key)}" data-num="${num}"><img src="${DD}/img/champion/loading/${encodeURIComponent(key)}_${num === '' ? (evo?.num ?? 0) : num}.jpg" alt="" loading="lazy"><span>${esc(name)}</span>${on ? `<i>${ico('check')}</i>` : ''}</button>`;
-  const total = Math.max(0, sk.length - 1); const got = (c.skins || []).length;
+  const total = sk.filter((x) => x.num > 0).length; const got = (c.skins || []).filter((n) => n > 0).length;
   const pctS = total ? Math.round((100 * got) / total) : 0;
   m.innerHTML = `<div class="box skinbox"><button class="close" data-action="skinClose">${ico('close')}</button>
     <div class="skhead"><span class="skico">${ico('palette')}</span><div><h2>Skins de <span class="nickfont">${esc(c.nickname || cname(key))}</span></h2><div class="muted small">${esc(cname(key))}</div></div></div>
     <div class="skcount"><div class="skc-num"><b>${got}</b><span>/ ${total}</span></div><div class="grow"><div class="skc-bar"><div style="width:${pctS}%"></div></div><div class="small muted">${got ? `${pctS} % de la collection` : 'Aucun skin obtenu pour l\'instant'}</div></div>
       <button class="primary" data-action="skinRoll" data-key="${esc(key)}" ${c.skinTickets > 0 && S.run.status === 'active' ? '' : 'disabled'}>${ico('palette')} Ticket skin × ${c.skinTickets || 0}</button></div>
-    <div class="sktiles">${tile('', evo ? evo.name : 'Classique', cur == null || cur === 0, '')}${(c.skins || []).map((n) => tile(n, sk.find((x) => x.num === n)?.name || `Skin ${n}`, cur === n)).join('')}</div>
+    <div class="sktiles">${tile(0, 'Classique', cur === 0 || (cur == null && !evo))}${evo ? tile('', evo.name, cur == null) : ''}${(c.skins || []).filter((n) => n !== 0).map((n) => tile(n, sk.find((x) => x.num === n)?.name || `Skin ${n}`, cur === n)).join('')}</div>
     <div class="muted small" style="text-align:center">Un ticket aux niveaux 3, 6 et 9 de chaque champion.</div></div>`;
 }
 function skinRoulette(key, cands, result) {
@@ -1253,7 +1255,7 @@ function centerTab() {}
 // petit son de survol (boutons du haut et onglets), façon menus de console
 let hoverEl = null; let hoverAt = 0;
 document.addEventListener('pointerover', (e) => {
-  const b = e.target.closest?.('header .hb, #tabs button'); if (!b || b === hoverEl) return;
+  const b = e.target.closest?.('header .hb, #tabs button, .card, .trophy, .tslot:not(.empty)'); if (!b || b === hoverEl) return;
   hoverEl = b; const t = performance.now(); if (t - hoverAt > 60) { hoverAt = t; sfx.hover(); }
 });
 document.addEventListener('pointerout', (e) => { if (hoverEl && !hoverEl.contains(e.relatedTarget)) hoverEl = null; });
@@ -1405,7 +1407,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- interactions ----------
 const devVal = (id) => $(`#${id}`)?.value;
 // ---------- Liquid Glass : une bulle de verre glisse d'un élément à l'autre ----------
-const GLIDE = 'main .panel button:not(.close), main .adv-card button, header .hb'; // verre liquide : seulement sur les boutons (les onglets ont le leur)
+const GLIDE = 'main .panel button:not(.close), main .adv-card button'; // verre liquide : seulement sur les boutons (les onglets ont le leur)
 const glider = document.createElement('div');
 glider.className = 'glider'; glider.setAttribute('aria-hidden', 'true');
 document.body.append(glider);

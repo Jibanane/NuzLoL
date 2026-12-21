@@ -6,6 +6,7 @@ const UI = {
   mountain: '<path d="m8 3 4 8 5-5 5 15H2L8 3z"/><path d="m6.5 8 1.5 2 2-1.5"/>',
   trainer: '<circle cx="12" cy="9" r="6"/><path d="M8.2 13.6 7 22l5-3 5 3-1.2-8.4"/><path d="m12 6 1 2 2 .3-1.5 1.4.4 2.1L12 10.8l-1.9 1 .4-2.1L9 8.3 11 8z"/>',
   pc: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  backpack: '<path d="M8 7V5a4 4 0 0 1 8 0v2"/><rect x="5" y="7" width="14" height="14" rx="4"/><path d="M9 13h6v4H9z"/><path d="M5 12h3M16 12h3"/>',
   bag: '<path d="M6 8h12l1 13H5L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9 13h6"/>',
   grave: '<path d="M6 21V9a6 6 0 0 1 12 0v12"/><path d="M3 21h18"/><path d="M12 8v6M9.5 10.5h5"/>',
   dex: '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-1.5z"/><path d="M4 19.5A2 2 0 0 1 6 17h14"/><circle cx="12" cy="10" r="3"/><path d="M9 10h6"/>',

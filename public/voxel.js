@@ -3,7 +3,7 @@
 // v4.4 : plus grande, zoomable (molette / boutons), camps physiques (tente, feu, bannière),
 // bornes de division visibles en zoom, étiquettes lisibles et décor qui change selon l'event actif.
 const N = 40;                 // cellules par côté
-const LW = 480, LH = 330;     // résolution interne (pixels « réels » du pixel art)
+const LH = 330; let LW = 480; // résolution interne ; la largeur suit le cadre pour ne jamais couper la montagne
 const TILE = 11;               // largeur d'une cellule à l'écran (pixels internes, zoom 1)
 const UNIT = 3.4;             // hauteur d'un cube
 const MAXH = 34;
@@ -37,6 +37,7 @@ for (let k = 0; k <= 600; k++) {
   const key = i * N + j;
   if (!onPath.has(key) && H[i]?.[j] > 0) { onPath.add(key); path.push([i, j]); tree[i][j] = false; }
 }
+const pathIdx = new Map(path.map(([i, j], k) => [i * N + j, k]));
 const pathAt = (t) => path[Math.max(0, Math.min(path.length - 1, Math.round(t * (path.length - 1))))];
 // décors LoL qui apparaissent quand on zoome : une case voisine du sentier, à une hauteur donnée
 const PROPS = [
@@ -63,10 +64,23 @@ const PROPS = [
   tree[best[0]][best[1]] = false;
   return { ...p, cell: best };
 });
+// détails qui apparaissent au zoom : fleurs, buissons, petits sapins
+const DECO = [];
+for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+  if (!(H[i][j] > 0 && H[i][j] < 18) || onPath.has(i * N + j) || tree[i][j]) continue;
+  const r = rnd(); if (r > 0.55) continue;
+  DECO.push([i, j, r < 0.2 ? 'tree' : r < 0.38 ? 'flower' : 'bush', ['#f472b6', '#facc15', '#f8fafc', '#a78bfa', '#fb923c'][Math.floor(rnd() * 5)], rnd()]);
+}
+const DECO_AT = new Map(DECO.map((d) => [d[0] * N + d[1], d]));
 // hautes herbes (event) : quelques cellules basses fixes
 const grass = [];
 for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (H[i][j] > 0 && H[i][j] < 9 && !onPath.has(i * N + j) && C[i][j] > 0.62) grass.push([i, j]);
 
+// petit Claude animé (avatar par défaut) : une étincelle orange avec deux yeux
+const CLAUDE = [
+  ['....o....', '.o..o..o.', '..o.o.o..', '...ooo...', 'ooookoooo', '...ooo...', '..o.o.o..', '.o..o..o.', '....o....'],
+  ['.........', '..o...o..', '...oko...', '.oooooooo', '...okk...', 'oooooooo.', '...oko...', '..o...o..', '.........'],
+];
 function colorFor(h, v, isPath) {
   if (isPath) return shade([176, 138, 90], v);
   if (h <= 0) return null;
@@ -84,6 +98,7 @@ export function createVoxelMountain() {
   const wrap = document.createElement('div'); wrap.className = 'voxwrap';
   const canvas = document.createElement('canvas'); canvas.className = 'voxel';
   canvas.width = LW; canvas.height = LH;
+  const fit = () => { const w = wrap.clientWidth, h = wrap.clientHeight; if (!w || !h) return; const nw = Math.max(320, Math.min(1000, Math.round(LH * w / h))); if (nw !== LW) { LW = nw; canvas.width = LW; } };
   const over = document.createElement('canvas'); over.className = 'voxlabels';
   const hint = document.createElement('div'); hint.className = 'voxhint'; hint.textContent = 'Molette : zoom · double-clic : sur toi · glisser : tourner';
   wrap.append(canvas, over, hint);
@@ -93,7 +108,7 @@ export function createVoxelMountain() {
   let zoom = 1, zTarget = 1, focus = [0, 0, FH];
   let state = { camps: [], markers: [], divisions: [], event: null };
   const snow = Array.from({ length: 80 }, () => ({ x: Math.random() * LW, y: Math.random() * LH, s: 0.2 + Math.random() * 0.5 }));
-  const clouds = Array.from({ length: 5 }, (_, i) => ({ x: Math.random() * LW, y: 18 + i * 16 + Math.random() * 10, w: 30 + Math.random() * 40, s: 0.05 + Math.random() * 0.08 }));
+  const clouds = Array.from({ length: 7 }, (_, i) => ({ a: i * 0.9 + Math.random() * 0.5, r: 17 + Math.random() * 9, h: MAXH * (0.55 + Math.random() * 0.6), w: 22 + Math.random() * 26 }));
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   let flashT = 0;
 
@@ -111,6 +126,8 @@ export function createVoxelMountain() {
   const at = (t, lift = 0) => { const [i, j] = pathAt(Math.min(1, Math.max(0, t))); return project(i - cx, j - cx, H[i][j] + lift); };
   const R = (x, y, w, h, col) => { if (col) g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
 
+  let anchors = new Map(); let meIdx = -1;
+  const anchor = (i, j, fn) => { const k = i * N + j; if (!anchors.has(k)) anchors.set(k, []); anchors.get(k).push(fn); };
   function drawTerrain() {
     const cells = [];
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (H[i][j] > 0) {
@@ -123,9 +140,11 @@ export function createVoxelMountain() {
     for (const [i, j] of cells) {
       const h = H[i][j]; const wx = i - cx, wy = j - cx;
       const ctr = project(wx, wy, h);
-      if (ctr[0] < -m || ctr[0] > LW + m || ctr[1] < -m || ctr[1] > LH + h * UNIT * zoom + m) continue;
+      const fns = anchors.get(i * N + j);
+      if (ctr[0] < -m || ctr[0] > LW + m || ctr[1] < -m || ctr[1] > LH + h * UNIT * zoom + m) { if (fns) for (const f of fns) f(); continue; }
       const isPath = onPath.has(i * N + j);
-      const col = colorFor(h, C[i][j], isPath);
+      // le chemin déjà parcouru s'illumine en doré
+      const col = isPath && pathIdx.get(i * N + j) <= meIdx ? shade([236, 196, 104], C[i][j]) : colorFor(h, C[i][j], isPath);
       const top = corners.map(([a, b]) => project(wx + a, wy + b, h));
       for (let e = 0; e < 4; e++) {
         const [a1, b1] = corners[e], [a2, b2] = corners[(e + 1) % 4];
@@ -149,6 +168,16 @@ export function createVoxelMountain() {
         g.fillStyle = C[i][j] > 0.5 ? '#2f6b35' : '#285c2e';
         R(X - 2 * k, Y - 4 * k, 5 * k, 2 * k); R(X - k, Y - 6 * k, 3 * k, 2 * k); R(X, Y - 8 * k, k, 2 * k);
       }
+      const d = zoom >= 1.4 && DECO_AT.get(i * N + j);
+      if (d) {
+        const X = ctr[0] + (d[4] - 0.5) * TILE * zoom * 0.5, Y = ctr[1]; const k = Math.max(1, zoom * 0.7);
+        g.globalAlpha = Math.min(1, (zoom - 1.4) / 0.4);
+        if (d[2] === 'flower') { R(X, Y - 2 * k, k * 0.6, 2 * k, '#3f7d3a'); R(X - 0.5 * k, Y - 3 * k, 1.5 * k, 1.2 * k, d[3]); }
+        else if (d[2] === 'bush') { R(X - 2 * k, Y - 2 * k, 4 * k, 2 * k, '#2f7a39'); R(X - k, Y - 3 * k, 2 * k, k, '#3f9a4a'); }
+        else { R(X, Y - 1.5 * k, k, 1.5 * k, '#5a3d24'); R(X - 1.5 * k, Y - 3.5 * k, 4 * k, 2 * k, '#2a6a33'); R(X - 0.5 * k, Y - 5.5 * k, 2 * k, 2 * k, '#2f7a39'); }
+        g.globalAlpha = 1;
+      }
+      if (fns) for (const f of fns) f();
     }
   }
 
@@ -166,6 +195,8 @@ export function createVoxelMountain() {
     R(X + 5 * k, Y - 15 * k, k, 13 * k, '#e8ecff');
     const wave = reduce.matches ? 0 : Math.round(Math.sin(t / 260 + c.t * 9) * k);
     R(X + 6 * k, Y - 15 * k, 6 * k, 2 * k, col); R(X + 6 * k, Y - 13 * k + wave * 0.5, 5 * k, 2 * k, col); R(X + 6 * k, Y - 11 * k, 3 * k, k, col);
+    // prochain camp : une colonne de lumière qui indique où grimper
+    if (c.next && !reduce.matches) { g.globalAlpha = 0.18 + 0.1 * Math.sin(t / 300); R(X - 1.5 * k, Y - 60 * k, 3 * k, 58 * k, c.color); g.globalAlpha = 1; }
     // feu de camp si atteint
     if (c.reached) {
       const f = reduce.matches ? 0 : (Math.sin(t / 90 + c.t * 30) > 0 ? 1 : 0);
@@ -178,34 +209,34 @@ export function createVoxelMountain() {
     const w = rows[0].length, h = rows.length;
     for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const ch = rows[r][c]; if (ch !== '.') R(X + (c - w / 2) * k, Y - (h - r) * k, k, k, pal[ch]); }
   }
-  function drawProps(t) {
+  function drawProp(p, t) {
     const a = Math.min(1, (zoom - 1.5) / 0.5); if (a <= 0) return;
-    g.globalAlpha = a;
-    for (const p of PROPS) {
-      const [i, j] = p.cell; const [X, Y] = project(i - cx, j - cx, H[i][j]);
-      if (X < -20 || X > LW + 20 || Y < -20 || Y > LH + 30) continue;
-      const k = Math.max(1, zoom * 0.8); const bob = p.name === 'Poro' && !reduce.matches ? Math.round(Math.abs(Math.sin(t / 250 + p.t * 20)) * -k) : 0;
-      g.fillStyle = 'rgba(0,0,0,.25)'; R(X - 3 * k, Y - 0.5 * k, 6 * k, k);
-      sprite(X, Y + bob, k, p.sp, p.pal);
-    }
-    g.globalAlpha = 1;
+    const [i, j] = p.cell; const [X, Y] = project(i - cx, j - cx, H[i][j]);
+    const k = Math.max(1, zoom * 0.8); const bob = p.name === 'Poro' && !reduce.matches ? Math.round(Math.abs(Math.sin(t / 250 + p.t * 20)) * -k) : 0;
+    g.globalAlpha = a; g.fillStyle = 'rgba(0,0,0,.25)'; R(X - 3 * k, Y - 0.5 * k, 6 * k, k);
+    sprite(X, Y + bob, k, p.sp, p.pal); g.globalAlpha = 1;
   }
-  // ton champion favori : une petite plaque 2,5D (illustration de chargement) qui pivote doucement
+  // ton avatar : le portrait en jeu du champion favori, pixelisé, sur un petit corps qui marche ; sinon un petit Claude
   let favImg = null; let favSrc = null;
-  function drawFav(m, t) {
-    const f = state.fav; if (!f) return false;
-    if (favSrc !== f.src) { favSrc = f.src; favImg = new Image(); favImg.src = f.src; }
-    if (!favImg.complete || !favImg.naturalWidth) return false;
-    const bob = reduce.matches ? 0 : Math.round(Math.sin(t / 300) * zoom);
-    const [X, Y0] = at(m.t); const Y = Y0 + bob; const k = Math.max(1, zoom * 1.1);
-    const w = 9 * k, h = 16 * k; const sw = reduce.matches ? 1 : Math.cos(t / 900); const vw = Math.max(1.5 * k, Math.abs(sw) * w);
-    g.fillStyle = 'rgba(0,0,0,.35)'; R(X - 5 * k, Y - k, 10 * k, 2 * k);
-    R(X - 3 * k, Y - 2 * k, 6 * k, 2 * k, '#334155');
-    const depth = (1 - Math.abs(sw)) * 2.5 * k;
-    R(X - vw / 2 + (sw > 0 ? -depth : vw), Y - 2 * k - h, depth, h, f.shiny ? '#b8860b' : '#1e293b');
-    g.imageSmoothingEnabled = false;
-    g.save(); g.translate(X, 0); if (sw < 0) g.scale(-1, 1); g.drawImage(favImg, 0, 0, favImg.naturalWidth, favImg.naturalWidth * 1.75, -vw / 2, Y - 2 * k - h, vw, h); g.restore();
-    g.strokeStyle = f.shiny ? '#f5c542' : '#e8ecff'; g.lineWidth = 1; g.strokeRect(Math.round(X - vw / 2) + 0.5, Math.round(Y - 2 * k - h) + 0.5, Math.round(vw) - 1, Math.round(h) - 1);
+  function drawAvatar(m, t) {
+    const bob = reduce.matches ? 0 : Math.round(Math.abs(Math.sin(t / 220)) * -zoom);
+    const [X, Y0] = at(m.t); const Y = Y0 + bob; const k = Math.max(1, zoom * 1.05);
+    g.fillStyle = 'rgba(0,0,0,.35)'; R(X - 4 * k, Y - 0.5 * k, 8 * k, 1.5 * k);
+    const f = state.fav;
+    if (!f) {
+      const fr = CLAUDE[Math.floor(t / 420) % 2];
+      R(X - 2 * k, Y - 2 * k, k, 2 * k, '#b4532a'); R(X + k, Y - 2 * k, k, 2 * k, '#b4532a');
+      sprite(X, Y - 2 * k, k, fr, { o: '#d97757', k: '#1f1e1d' });
+      return true;
+    }
+    if (favSrc !== f.icon) { favSrc = f.icon; favImg = new Image(); favImg.src = f.icon; }
+    const step = reduce.matches ? 0 : Math.floor(t / 200) % 2;
+    R(X - 2 * k, Y - (2 + step) * k, k, (2 + step) * k, '#1e293b'); R(X + k, Y - (3 - step) * k, k, (3 - step) * k, '#1e293b');
+    R(X - 3 * k, Y - 7 * k, 6 * k, 4 * k, m.color); R(X - 3 * k, Y - 4 * k, 6 * k, k, '#0b1020');
+    const hs = 9 * k; const hx = X - hs / 2, hy = Y - 7 * k - hs;
+    if (favImg?.complete && favImg.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(favImg, hx, hy, hs, hs); }
+    else R(hx, hy, hs, hs, '#334155');
+    g.strokeStyle = f.shiny ? '#f5c542' : '#0b1020'; g.lineWidth = 1; g.strokeRect(Math.round(hx) + 0.5, Math.round(hy) + 0.5, Math.round(hs) - 1, Math.round(hs) - 1);
     return true;
   }
   function drawDivision(d) {
@@ -214,7 +245,7 @@ export function createVoxelMountain() {
   }
 
   function drawMarker(m, t) {
-    if (m.me && drawFav(m, t)) return;
+    if (m.me && drawAvatar(m, t)) return;
     const bob = reduce.matches ? 0 : Math.round(Math.sin(t / 300 + (m.me ? 0 : 2)) * zoom);
     const [X, Y0] = at(m.t); const Y = Y0 + bob; const k = Math.max(1, zoom * (m.me ? 1.1 : 0.9));
     R(X, Y - 14 * k, k, 14 * k, '#e8ecff');
@@ -262,11 +293,10 @@ export function createVoxelMountain() {
     if (!reduce.matches && Math.sin(t / 200) > 0.6) R(x + 7 * k, Y - 9 * k, k, k, '#fff');
     return null;
   }
-  function signpost(m, role) {
-    if (!m) return null;
-    const [X, Y] = at(m.t); const k = Math.max(1, zoom); const x = X + 9 * k;
-    R(x, Y - 9 * k, k, 9 * k, '#7c4a24'); R(x - 3 * k, Y - 9 * k, 8 * k, 3 * k, '#d6a85c');
-    return { x: x + k, y: Y - 12 * k, text: `Poste imposé${role ? ` : ${role}` : ''}`, color: '#fde68a' };
+  function signpost(i, j, role) {
+    const [X, Y] = project(i - cx + 1.1, j - cx + 0.4, H[i][j]); const k = Math.max(1, zoom);
+    R(X, Y - 9 * k, k, 9 * k, '#7c4a24'); R(X - 3 * k, Y - 9 * k, 8 * k, 3 * k, '#d6a85c'); R(X - 2 * k, Y - 8 * k, 6 * k, k, '#7c4a24');
+    return { x: X + k, y: Y - 12 * k, text: `Poste imposé${role ? ` : ${role}` : ''}`, color: '#fde68a' };
   }
   function lightning(t) {
     if (reduce.matches) return;
@@ -291,25 +321,30 @@ export function createVoxelMountain() {
     focus = focus.map((v, n) => v + (fw[n] - v) * 0.25);
     pf = raw(focus[0], focus[1], focus[2]);
 
-    for (const c of clouds) {
-      c.x = (c.x + c.s) % (LW + c.w); const x = Math.round(c.x - c.w);
-      g.fillStyle = 'rgba(220,226,255,.18)'; g.fillRect(x, c.y, c.w, 3); g.fillRect(x + 5, c.y - 2, c.w - 12, 2);
-    }
     const ev = state.event?.type;
-    drawTerrain();
     const labels = [];
+    meIdx = me ? Math.round(Math.min(1, me.t) * (path.length - 1)) : -1;
+    // nuages accrochés au monde : ils tournent avec la montagne et grossissent au zoom
+    const cl = clouds.map((c) => { if (!reduce.matches) c.a += 0.0012; const p = project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h); return { c, p }; });
+    const cloud = ({ c, p }, alpha) => { const w = c.w * zoom * 0.8, X = p[0] - w / 2, Y = p[1]; g.fillStyle = `rgba(226,232,255,${alpha})`; R(X, Y, w, 3 * zoom); R(X + w * 0.15, Y - 2 * zoom, w * 0.6, 2 * zoom); R(X + w * 0.3, Y - 4 * zoom, w * 0.3, 2 * zoom); };
+    for (const x of cl) if (x.p[2] < 0) cloud(x, 0.16);
+    // tout ce qui est posé sur la montagne est dessiné avec sa case : le relief peut le cacher
+    anchors = new Map();
+    const atCell = (t) => pathAt(Math.min(1, Math.max(0, t)));
+    for (const c of state.camps) { const [i, j] = atCell(c.t); anchor(i, j, () => drawCamp(c, t)); }
+    for (const p of PROPS) anchor(p.cell[0], p.cell[1], () => drawProp(p, t));
+    if (zoom >= 1.45) for (const d of state.divisions) { const [i, j] = atCell(d.t); anchor(i, j, () => drawDivision(d)); }
+    for (const m of state.markers) { const [i, j] = atCell(m.t); anchor(i, j, () => drawMarker(m, t)); }
+    if (ev === 'role' && me) { const [i, j] = atCell(me.t); anchor(i, j, () => labels.push(signpost(i, j, state.event.role))); }
+    if (ev === 'pc') { const [i, j] = atCell(0.012); anchor(i, j, () => labels.push(pcBuilding())); }
+    if ((ev === 'gift' || ev === 'candy') && me) { const [i, j] = atCell(me.t); anchor(i, j, () => gift(t, me)); }
+    drawTerrain();
     if (ev === 'tallGrass') tallGrass(t);
-    if (zoom >= 1.45) for (const d of state.divisions) drawDivision(d);
-    drawProps(t);
-    for (const c of state.camps) drawCamp(c, t);
-    if (ev === 'pc') labels.push(pcBuilding());
-    if (ev === 'gift' || ev === 'candy') gift(t, me);
-    if (ev === 'role') labels.push(signpost(me, state.event.role));
-    for (const m of [...state.markers].sort((a, b) => (a.me ? 1 : 0) - (b.me ? 1 : 0))) drawMarker(m, t);
     if (ev === 'superBall') labels.push(floatingBall(t));
     if (ev === 'teamRocket') labels.push(balloon(t, `Team Rocket${state.event.name ? ` : ${state.event.name} enlevé` : ''}`));
+    for (const x of cl) if (x.p[2] >= 0) cloud(x, 0.12);
     g.fillStyle = 'rgba(255,255,255,.8)';
-    for (const f of snow) { f.y += f.s; f.x += Math.sin((t / 900) + f.y * 0.05) * 0.15; if (f.y > LH) { f.y = -2; f.x = Math.random() * LW; } g.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); }
+    for (const f of snow) { f.y += f.s; f.x += Math.sin((t / 900) + f.y * 0.05) * 0.15; if (f.y > LH) { f.y = -2; f.x = Math.random() * LW; } if (f.x > LW) f.x -= LW; g.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); }
     if (ev === 'flash') lightning(t);
     drawLabels(labels.filter(Boolean), me);
   }
@@ -335,16 +370,14 @@ export function createVoxelMountain() {
     };
     const k = Math.max(1, zoom * 1.15);
     for (const c of state.camps) { const [X, Y, dz] = at(c.t); if (dz < -1) continue; chip(X + 4 * k, Y - 17 * k, c.label, c.color, { dim: !c.reached && !c.next, bold: c.next, size: zoom > 1.6 ? 13 : 11, fade: Math.min(1, (dz + 1) / 4) }); }
-    if (zoom >= 1.6) for (const d of state.divisions) { const [X, Y] = at(d.t); chip(X, Y - 6 * Math.max(1, zoom * 0.9), d.label, d.color, { dim: !d.reached, size: 10 }); }
-    for (const m of state.markers) { if (!m.label) continue; const [X, Y] = at(m.t); chip(X + 3, Y - (m.me && state.fav ? 22 : 20) * Math.max(1, zoom * (m.me ? 1.1 : 0.9)), m.label, m.color, { bold: m.me, size: m.me ? 13 : 11 }); }
-    if (zoom >= 2.3) for (const p of PROPS) { const [i, j] = p.cell; const [X, Y, dz] = project(i - cx, j - cx, H[i][j]); if (dz > 0) chip(X, Y - 8 * zoom * 0.8, p.name, '#94a3b8', { size: 10, dim: true }); }
+    for (const m of state.markers) { if (!m.label) continue; const [X, Y] = at(m.t); chip(X + 3, Y - (m.me ? 21 : 20) * Math.max(1, zoom * (m.me ? 1.1 : 0.9)), m.label, m.color, { bold: m.me, size: m.me ? 13 : 11 }); }
     for (const l of extra) chip(l.x, l.y, l.text, l.color, { bold: true, size: 12 });
   }
 
   function loop(t) {
     raf = requestAnimationFrame(loop);
     if (!wrap.isConnected) return;
-    if (t - last < 40) return; last = t;
+    if (t - last < 40) return; last = t; fit();
     if (!drag && !reduce.matches) angle += vel * 2.4 * (zoom > 1.3 ? 0.35 : 1);
     draw(t);
   }

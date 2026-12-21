@@ -1277,3 +1277,54 @@ header .hb.evpill { background: linear-gradient(90deg, rgba(162,28,175,.45), rgb
 .evb-spark { position: absolute; left: -10%; width: 120px; height: 2px; background: linear-gradient(90deg, transparent, rgba(203,213,225,.6), transparent); animation: sparkrun 6s linear infinite; }
 @keyframes sparkrun { to { transform: translateX(125vw); } }
 @media (prefers-reduced-motion: reduce) { #evbg * { animation: none !important; } }
+
+/* ===================== v4.6 ===================== */
+/* boutons du haut : plus plats, belle police */
+header .hb { font-family: 'Fredoka', system-ui, sans-serif; font-weight: 500; font-size: 14px; padding: 4px 12px; line-height: 1.2; min-height: 0; border-radius: 999px; }
+header .hb.trainer { padding: 2px 12px 2px 2px; }
+header .hb.trainer b { font-size: 15px; }
+.pfp { width: 26px; height: 26px; }
+header .hb.trainer small.lvchip, header .hb .lvchip { font-family: 'Fredoka', system-ui, sans-serif; font-size: 12px; font-weight: 600; color: #1a1205; background: linear-gradient(180deg, #fde68a, #f5c542); padding: 1px 8px; border-radius: 999px; }
+header .stats { align-items: center; }
+
+/* barre latérale plus grande */
+body[data-tabs="side"] nav.tabs { width: 222px; padding: 10px; }
+body[data-tabs="side"] nav.tabs button { font-size: 15.5px; padding: 11px 14px; gap: 12px; }
+body[data-tabs="side"] nav.tabs button i .ic { width: 19px; height: 19px; }
+body[data-tabs="side"] main { padding-left: 256px; padding-right: 256px; }
+@media (max-width: 1460px) { body[data-tabs="side"] main { padding-right: 24px; } }
+
+/* survol des champions et des succès : juste une petite animation */
+.card:not(.dead):hover { transform: translateY(-4px) scale(1.015); box-shadow: 0 12px 26px rgba(0,0,0,.45); }
+.trophy { transition: transform .18s cubic-bezier(.2,1.4,.4,1), box-shadow .18s; }
+.trophy:hover { transform: translateY(-3px) scale(1.03); box-shadow: 0 10px 22px rgba(0,0,0,.4); }
+
+/* Aventure : halo couleur du rang, case équipe ajustée */
+.alt-now { border-color: color-mix(in srgb, var(--c) 70%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 26%, transparent), rgba(13,19,40,.6)); box-shadow: 0 0 22px color-mix(in srgb, var(--c) 40%, transparent), inset 0 0 18px color-mix(in srgb, var(--c) 18%, transparent); }
+.adv-row.adv3 { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); }
+.tgrid { grid-template-columns: repeat(3, 88px); }
+.tslot { height: 112px; }
+
+/* rivaux */
+.rvlist, .modal .box, .sktiles, #devPanel { scrollbar-width: none; }
+.rvlist::-webkit-scrollbar, .modal .box::-webkit-scrollbar, .sktiles::-webkit-scrollbar { display: none; }
+.rvrow.ghost { --c: #64748b !important; background: rgba(100,116,139,.08); border-left-style: dashed; opacity: .6; }
+.rvrow.ghost b { font-weight: 600; font-size: 13px; }
+.switch.mini { margin-top: 10px; font-size: 12.5px; }
+
+/* fond d'event Super Ball : halos bleus au lieu de balls */
+.evb-glow { position: absolute; bottom: -40px; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle, rgba(147,197,253,.9), rgba(59,130,246,0) 70%); opacity: .6; transform: scale(var(--s)); animation: ballrise 16s linear infinite; }
+
+/* sac : cartes plus fines et de taille régulière */
+.bag { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.bag .itemcard { padding: 10px 12px; gap: 10px; align-items: flex-start; min-height: 0; }
+.bag .itemcard .ico .iti { width: 30px; height: 30px; }
+.bag .itemcard .muted { font-size: 12.5px; line-height: 1.35; margin-top: 3px; }
+.bag .itemcard b { font-size: 14px; }
+.bag .itemcard select { max-width: 150px; font-size: 12.5px; }
+.panel.bagpanel > h2::before { display: none; }
+.hico2.bagico { background: linear-gradient(180deg, #f59e0b, #b45309); box-shadow: 0 2px 8px rgba(180,83,9,.5); }
+/* skins : halo non coupé, jauge vide à 0 */
+.sktiles { padding: 8px; margin: 4px -8px; }
+.skc-bar div { min-width: 0 !important; }
+.skc-bar div[style="width:0%"] { box-shadow: none; }
