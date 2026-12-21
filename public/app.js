@@ -627,9 +627,16 @@ function bagView() {
     <div class="panel"><h2>Récompenses de niveau</h2><div class="rewards">${rewardTrack()}</div></div>`;
 }
 function rewardTrack(c, nextLv) {
+  // une carte par niveau, une ligne par gain, avec des mots simples : « Évolution », « Ruban », « Objet », « Ticket skin »
   return Object.entries(S.rewards).map(([lv, r]) => {
-    const got = c && c.level >= Number(lv);
-    return `<div class="reward ${got ? 'got' : ''} ${Number(lv) === nextLv ? 'next' : ''}"><div class="rlv">Niv. ${lv}</div>${r.title ? `<div class="gold">${esc(r.title)}</div>` : ''}${r.ribbon ? `<div>${ico('ribbon')} ${esc(r.ribbon)}</div>` : ''}${r.item ? `<div>${itemIco(r.item, S.items[r.item].icon)} ${esc(S.items[r.item].name)}</div>` : ''}</div>`;
+    const n = Number(lv); const got = c && c.level >= n; const next = n === nextLv;
+    const rows = [
+      r.title ? `<div class="rw rw-evo"><span class="rw-i">★</span><b>${esc(r.title)}</b></div>` : '',
+      r.ribbon ? `<div class="rw" style="--rc:${RIB_COL[r.ribbon.replace('Ruban ', '')] || '#a855f7'}"><span class="rw-i rib">${ico('ribbon')}</span><span>${esc(r.ribbon)}</span></div>` : '',
+      r.item ? `<div class="rw"><span class="rw-i">${itemIco(r.item, S.items[r.item].icon)}</span><span>${esc(S.items[r.item].name)}</span></div>` : '',
+      [3, 6, 9].includes(n) ? `<div class="rw"><span class="rw-i">${ico('palette')}</span><span>Ticket skin</span></div>` : '',
+    ].join('');
+    return `<div class="reward ${got ? 'got' : ''} ${next ? 'next' : ''}"><div class="rlv">Niveau ${lv}${got ? '<i class="rw-ok">✓</i>' : next ? '<i class="rw-nx">prochain</i>' : ''}</div>${rows}</div>`;
   }).join('');
 }
 function statsPanel() {
@@ -1052,8 +1059,8 @@ function renderDetail() {
         ${b.runes?.keystone ? `<div class="runes"><span class="ks">✦ ${esc(b.runes.keystone)}</span><span>${esc(b.runes.primary || '')}</span><span>${esc(b.runes.secondary || '')}</span></div>` : ''}
         <div class="items">${(b.items || []).map((i, n) => `<div class="it ${n < forced && !c.buildFirstGameDone && i.legendary !== false ? 'forced' : ''}" title="${esc(i.name || i.id)}"><img src="${itemImg(i.id)}" alt=""><span>${esc(i.name || i.id)}</span></div>`).join('')}</div>`
         : '<div class="muted">Aucun build hérité (starter, œuf ou partie sans données).</div>'}</div>
-      ${(c.ribbons || []).length ? `<div class="dsec" style="--sc:#f5c542"><h3><em>${ico('ribbon')}</em>Rubans</h3><div class="row">${c.ribbons.map((r) => `<span class="ribbon">🎗 ${esc(r)}</span>`).join('')}</div></div>` : ''}
-      <div class="dsec" style="--sc:#60a5fa"><h3><em>${ico('star')}</em>Récompenses de niveau</h3><div class="rewards">${rewardTrack(c, nextLv)}</div></div>
+      ${(c.ribbons || []).length ? `<div class="dsec" style="--sc:#f5c542"><h3><em>${ico('ribbon')}</em>Rubans</h3><div class="row">${c.ribbons.map((r) => `<span class="ribbon" style="--rc:${RIB_COL[r.replace('Ruban ', '')] || '#a855f7'}">${ico('ribbon')} ${esc(r)}</span>`).join('')}</div></div>` : ''}
+      <div class="dsec" style="--sc:#60a5fa"><h3><em>${ico('star')}</em>Récompenses de niveau</h3><div class="rewards rw5">${rewardTrack(c, nextLv)}</div></div>
       ${c.status === 'dead' ? `<div class="dsec" style="--sc:#ef4444"><h3><em>${ico('grave')}</em>Épitaphe</h3><div>${c.epitaph ? `« ${esc(c.epitaph)} »` : '<span class="muted">Aucune.</span>'}</div></div>` : ''}
       ${moveButtons(c)}<div class="row" style="margin-top:16px">${c.status === 'dead' ? `<button class="small" data-action="epitaph" data-key="${esc(c.key)}">🪦 Épitaphe</button>` : ''}
         ${run.bag.candy > 0 && ['team', 'pc', 'pension'].includes(c.status) && c.level < maxLv ? `<button class="small gold" data-action="candyOn" data-key="${esc(c.key)}">🍬 Super Bonbon (${run.bag.candy})</button>` : ''}</div>
@@ -1546,7 +1553,7 @@ document.addEventListener('pointerover', (e) => {
 document.addEventListener('pointerout', (e) => { if (hoverEl && !hoverEl.contains(e.relatedTarget)) hoverEl = null; });
 
 // bulle des rubans : la liste des 4 rubans, ceux obtenus en couleur, le prochain mis en avant
-const RIB_COL = { Bronze: '#cd7f32', Argent: '#cbd5e1', Or: '#f5c542', Platine: '#67e8f9' };
+const RIB_COL = { Bronze: '#cd7f32', Argent: '#cbd5e1', Or: '#f5c542', Platine: '#67e8f9', 'Médaille de Maître': '#c084fc' };
 function ribbonTip(key) {
   const c = S?.run?.champions?.[key]; if (!c) return null;
   const all = Object.entries(S.rewards).filter(([, r]) => r.ribbon && /^Ruban /.test(r.ribbon)).map(([lv, r]) => ({ lv: Number(lv), name: r.ribbon }));
