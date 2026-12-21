@@ -2,12 +2,12 @@
 // LoL doit être en mode « Fenêtre sans bordure » (Paramètres > Vidéo) pour que l'overlay s'affiche par-dessus.
 const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, screen } = require('electron');
 
-const URL = process.env.NUZLOL_URL || 'http://localhost:3456/ingame?sound=1';
+const URL = process.env.NUZLOL_URL || `http://localhost:${process.env.PORT || 3456}/ingame?sound=1`;
 let win = null;
 let tray = null;
 
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
 function create() {
   const { bounds } = screen.getPrimaryDisplay();
@@ -28,7 +28,11 @@ function create() {
   win.setIgnoreMouseEvents(true);
   load();
   // Si NuzLoL n'est pas encore lancé, on réessaie toutes les 3 s.
-  win.webContents.on('did-fail-load', () => setTimeout(load, 3000));
+  let retry = null;
+  win.webContents.on('did-fail-load', (_e, code) => { if (code === -3) return; clearTimeout(retry); retry = setTimeout(load, 3000); });
+  // si la résolution ou l'écran change (LoL qui passe en plein écran…), on recale l'overlay
+  const fit = () => { if (win) win.setBounds(screen.getPrimaryDisplay().bounds); };
+  screen.on('display-metrics-changed', fit); screen.on('display-added', fit); screen.on('display-removed', fit);
   win.on('closed', () => { win = null; });
 }
 

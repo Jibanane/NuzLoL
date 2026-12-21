@@ -114,8 +114,8 @@ export function createVoxelMountain() {
 
   canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, a: angle }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => { if (drag) angle = drag.a + (e.clientX - drag.x) * 0.01; });
-  canvas.addEventListener('pointerup', () => { drag = null; });
-  canvas.addEventListener('wheel', (e) => { e.preventDefault(); zTarget = Math.max(ZMIN, Math.min(ZMAX, zTarget * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(ev, () => { drag = null; });
+  canvas.addEventListener('wheel', (e) => { if ((e.deltaY > 0 && zTarget <= ZMIN) || (e.deltaY < 0 && zTarget >= ZMAX)) return; e.preventDefault(); zTarget = Math.max(ZMIN, Math.min(ZMAX, zTarget * Math.exp(-e.deltaY * 0.0015))); }, { passive: false });
   canvas.addEventListener('dblclick', () => { zTarget = zTarget > 1.5 ? 1 : 2.6; });
 
 
@@ -370,7 +370,7 @@ export function createVoxelMountain() {
     };
     const k = Math.max(1, zoom * 1.15);
     for (const c of state.camps) { const [X, Y, dz] = at(c.t); if (dz < -1) continue; chip(X + 4 * k, Y - 17 * k, c.label, c.color, { dim: !c.reached && !c.next, bold: c.next, size: zoom > 1.6 ? 13 : 11, fade: Math.min(1, (dz + 1) / 4) }); }
-    for (const m of state.markers) { if (!m.label) continue; const [X, Y] = at(m.t); chip(X + 3, Y - (m.me ? 21 : 20) * Math.max(1, zoom * (m.me ? 1.1 : 0.9)), m.label, m.color, { bold: m.me, size: m.me ? 13 : 11 }); }
+    for (const m of state.markers) { if (!m.label) continue; const [X, Y, dz] = at(m.t); if (!m.me && dz < -2) continue; chip(X + 3, Y - (m.me ? 21 : 20) * Math.max(1, zoom * (m.me ? 1.1 : 0.9)), m.label, m.color, { bold: m.me, size: m.me ? 13 : 11 }); }
     for (const l of extra) chip(l.x, l.y, l.text, l.color, { bold: true, size: 12 });
   }
 

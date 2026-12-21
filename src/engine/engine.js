@@ -1,7 +1,7 @@
 // Moteur de règles du NuzLoL. Fonctions pures : chaque action prend l'état, renvoie
 // { state, effects }. L'aléatoire vient d'une graine stockée dans l'état (rejouable).
 
-import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from './rules.js';
+import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt, TIER_FR } from './rules.js';
 
 export class RuleError extends Error {}
 
@@ -698,8 +698,8 @@ export function updateFriendRanks(state, ranks, now = Date.now()) {
   for (const f of s.friendRivals || []) {
     if (!(f.puuid in (ranks || {}))) continue;
     const r = ranks[f.puuid]; const before = f.ladder; const after = r ? ladder(r) : null;
-    const fmt = (x) => (x ? `${x.tier[0] + x.tier.slice(1).toLowerCase()}${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(x.tier) ? '' : ` ${x.division}`} ${x.leaguePoints} LP` : null);
-    if (after != null && before !== after) effects.push({ type: 'friendRank', name: f.name, up: before == null || after > before, from: fmt(f.rank), to: fmt(r) });
+    const fmt = (x) => (x ? `${TIER_FR[x.tier] || x.tier}${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(x.tier) ? '' : ` ${x.division}`} ${x.leaguePoints} LP` : null);
+    if (after != null && before != null && before !== after) effects.push({ type: 'friendRank', name: f.name, up: before == null || after > before, from: fmt(f.rank), to: fmt(r) });
     f.rank = r || null; f.ladder = after;
     if (mine != null && before != null && after != null) {
       if (before <= mine && after > mine) { log(s, now, 'event', `${f.name} te dépasse sur la montagne !`); effects.push({ type: 'rival', ahead: true, name: f.name }); }
@@ -725,6 +725,7 @@ export function tradeSwap(state, outKey, incoming, { from = '?', now = Date.now(
   const out = s.champions[outKey];
   const wasTeam = out.status === 'team';
   out.status = 'traded';
+  if (s.favorite === outKey) s.favorite = null;
   const c = addChampion(s, incoming.key, { source: 'trade', shiny: !!incoming.shiny, now, level: Math.max(1, Math.min(s.rules.levels.max, incoming.level || 1)) });
   if (wasTeam && c.status !== 'team') c.status = 'team';
   stageFor(s, c);
@@ -830,7 +831,7 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
       effects.push({ type: 'capture', key: p.key, source: n.source, shiny: n.shiny, link: n.link });
       break;
     }
-    case 'remove': need(); delete s.champions[p.key]; break;
+    case 'remove': need(); delete s.champions[p.key]; if (s.favorite === p.key) s.favorite = null; break;
     case 'shiny': need().shiny = !c.shiny; break;
     case 'rank': {
       const cur = ladder(s.lastRank) ?? 1200;
@@ -840,7 +841,7 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
       break;
     }
     case 'event': if (!EVENTS[p.type]) throw new RuleError('Event inconnu.'); triggerEvent(s, p.type, now, ctx, effects); break;
-    case 'clearEvent': if (s.event?.type === 'teamRocket' && s.champions[s.event.key]) s.champions[s.event.key].status = 'team'; s.event = null; break;
+    case 'clearEvent': if (s.event?.type === 'pc') s.pcOpen = false; if (s.event?.type === 'teamRocket' && s.champions[s.event.key]) s.champions[s.event.key].status = 'team'; s.event = null; break;
     case 'give': if (!ITEMS[p.item]) throw new RuleError('Objet inconnu.'); s.bag[p.item] = (s.bag[p.item] || 0) + (Number(p.n) || 1); break;
     case 'pc': s.pcOpen = !s.pcOpen; break;
     case 'neglect': need().sinceLastPlayed = Number(p.n) || s.rules.neglect.warnAfter; c.mood = c.sinceLastPlayed >= s.rules.neglect.warnAfter ? 'angry' : 'ok'; break;

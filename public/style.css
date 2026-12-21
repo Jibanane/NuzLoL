@@ -1328,3 +1328,5 @@ body[data-tabs="side"] main { padding-left: 256px; padding-right: 256px; }
 .sktiles { padding: 8px; margin: 4px -8px; }
 .skc-bar div { min-width: 0 !important; }
 .skc-bar div[style="width:0%"] { box-shadow: none; }
+/* barre d'onglets en ligne : jamais plus large que la page */
+body:not([data-tabs="side"]) nav.tabs { max-width: 100%; overflow-x: auto; scrollbar-width: none; }

@@ -126,7 +126,7 @@ function render() {
     : u.status === 'restart' ? '<span class="pill">Redémarre l\'app pour finir la mise à jour</span>'
       : u.status === 'error' ? `<span class="pill" title="${esc(u.error)}">⚠ Mises à jour</span>` : '';
   setHTML($('#muteBtn'), ico(isMuted() ? 'mute' : 'sound'));
-  const fav = run?.favorite && run.champions[run.favorite] ? run.favorite : null;
+  const fav = run?.favorite && ['team', 'pc', 'pension', 'kidnapped', 'dead'].includes(run.champions[run.favorite]?.status) ? run.favorite : null;
   const evName = run?.event?.name;
   setHTML($('#stats'), run && run.status !== 'starter' ? [
     `<button class="pill hb trainer" data-action="goTab" data-t="trainer" title="Ton profil de dresseur">${fav ? `<img class="pfp" src="${img(fav)}" alt="">` : `<span class="pfp none">${ico('trainer')}</span>`}<b>${esc(run.trainer)}</b>${run.rules.trainer?.enabled ? `<small class="lvchip">Niv. ${S.trainerLevel}</small>` : ''}</button>`,
@@ -258,7 +258,7 @@ function card(c, opts = {}) {
     <div class="tags">${tags}</div>
   </div>`;
 }
-const cardSplash = (c) => (c.skin ? `${DD}/img/champion/splash/${encodeURIComponent(c.key)}_${c.skin}.jpg` : splash(c.key, c.stage));
+const cardSplash = (c) => (c.skin != null ? `${DD}/img/champion/splash/${encodeURIComponent(c.key)}_${c.skin}.jpg` : splash(c.key, c.stage));
 function moveButtons(c) {
   const run = S.run; const acts = [];
   if (run.status !== 'active') return '';
@@ -290,7 +290,7 @@ async function mountPix() {
   const c = S.run.champions[S.lol.pick]; if (!c) return;
   pixHero ||= import('/pixelchamp.js').then((m) => m.createPixelChamp());
   const ph = await pixHero; const sl = $('#pixSlot'); if (!sl) return;
-  ph.set(c.key, c.skin || skinFor(c.key, c.stage)?.num || 0, c.shiny);
+  ph.set(c.key, c.skin ?? skinFor(c.key, c.stage)?.num ?? 0, c.shiny);
   if (ph.canvas.parentNode !== sl) sl.append(ph.canvas);
 }
 function pcView() {
@@ -616,7 +616,7 @@ async function rivalPicker() {
 }
 const loadArt = (c) => `${DD}/img/champion/loading/${encodeURIComponent(c.key)}_${c.skin ?? skinFor(c.key, c.stage)?.num ?? 0}.jpg`;
 function favArt(run) {
-  const c = run.favorite && run.champions[run.favorite]; if (!c) return null;
+  const c = run.favorite && run.champions[run.favorite]; if (!c || ['traded', 'gone'].includes(c.status)) return null;
   return { src: loadArt(c), icon: img(c.key), shiny: c.shiny };
 }
 async function mountVoxel() {

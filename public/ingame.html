@@ -84,6 +84,7 @@
   @keyframes cpop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 </style>
 </head>
+<style>body.off #team, body.off #info, body.off #capture, body.off #event, body.off #warn, body.off #pick, body.off #kills { display: none !important; }</style>
 <body>
 <div class="panel" id="team"></div>
 <div class="panel" id="info"></div>
@@ -154,6 +155,8 @@ function handleOne(f) {
     if (f.type === 'levelUp') { alert('level', `${n} niveau ${f.level} !`, f.key, f.reward ? [f.reward.ribbon, f.reward.itemName].filter(Boolean).join(' · ') : ''); play('levelUp'); }
     if (f.type === 'evolution') { alert('evolution', `${n} évolue !`, f.key, f.stage >= 2 ? 'Évolution finale' : 'Nouveau skin débloqué'); play('evolution'); }
     if (f.type === 'badge') { alert('badge', `Badge ${S?.tiers?.[f.tier] || f.tier} !`, null, 'Un camp de plus sur la montagne'); play('badge'); }
+    if (f.type === 'void') { alert('death', 'Partie à vide', null, f.reason || 'Elle ne compte pas pour la run.'); play('warn'); }
+    if (f.type === 'runOver') { alert('death', 'Run terminée', null, 'Plus aucun champion en vie.'); play('death'); }
     if (f.type === 'event') { alert(f.event.type === 'teamRocket' ? 'rocket' : 'level', f.event.name, null, f.event.text, f.event.type === 'teamRocket'); play(f.event.type === 'teamRocket' ? 'rocket' : 'event'); }
   }
 }
@@ -180,7 +183,8 @@ function pct(run, key, n) {
 function render() {
   const run = S?.run;
   const inGame = ALWAYS || ['InProgress', 'GameStart', 'Reconnect'].includes(S?.lol?.phase);
-  document.body.style.display = run && run.status === 'active' ? '' : 'none';
+  // run finie ou absente : on cache les panneaux mais on laisse passer les cinématiques et alertes en cours
+  document.body.classList.toggle('off', !(run && run.status === 'active'));
   if (!run) return;
   const team = Object.values(run.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => a.link - b.link);
   const xpTo = (l) => S.xpTable[l - 1] || 1;
@@ -211,7 +215,7 @@ function render() {
     const it = (i, n) => `<img class="${n < forced && !me.buildFirstGameDone ? 'f' : ''}" src="https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/item/${i.id}.png" title="${esc(i.name || '')}">`;
     const held = me.held ? S.items[me.held] : null;
     if (!pix.canvas.parentNode) $('pixbox').append(pix.canvas);
-    pix.set(me.key, me.skin || 0, me.shiny);
+    pix.set(me.key, me.skin ?? 0, me.shiny);
     $('pickinfo').innerHTML = `<div class="ph"><img src="${img(me.key)}"><div class="nm">${me.shiny ? '★ ' : ''}${esc(me.nickname || names[me.key])}<small>${me.nickname ? esc(names[me.key]) + ' · ' : ''}${me.stage ? '★'.repeat(me.stage) + ' · ' : ''}${me.games} parties</small></div><div class="lvl"><small>NIV.</small>${me.level}</div></div>
       <div class="bar"><i style="width:${pctXp}%"></i></div>
       ${b.runes?.keystone ? `<div class="ru">Runes : <b>${esc(b.runes.keystone)}</b> · ${esc(b.runes.primary || '')} / ${esc(b.runes.secondary || '')}</div>` : '<div class="ru">Runes libres</div>'}
