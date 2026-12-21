@@ -475,7 +475,7 @@ const ladder = (r) => {
   if (t >= 7) return 2800 + (r.leaguePoints || 0);
   return t * 400 + ({ IV: 0, III: 1, II: 2, I: 3 }[r.division] ?? 0) * 100 + (r.leaguePoints || 0);
 };
-const ALT = (l) => Math.round(l * 10); // altitude en mètres : LP cumulés depuis le Fer IV × 10
+const ALT = (l) => Math.round(l); // altitude en mètres : 1 LP cumulé depuis le Fer IV = 1 m
 const ladderT = (l) => Math.max(0, Math.min(1.05, l / 3200));
 let voxel = null; let zoomMeNext = false;
 function mountainView() {

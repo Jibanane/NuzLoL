@@ -1339,3 +1339,5 @@ body:not([data-tabs="side"]) nav.tabs { max-width: 100%; overflow-x: auto; scrol
 .bag .iact select { flex: 1; max-width: 170px; margin: 0; }
 .hico2.bagico { background: none; box-shadow: none; }
 .hico2.bagico .ic { color: var(--text); width: 22px; height: 22px; }
+.stair .stop { align-items: center !important; line-height: 1.2; }
+.stair .snext { line-height: 14px; align-self: center; position: relative; top: -1px; }
