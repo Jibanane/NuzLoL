@@ -1553,7 +1553,7 @@ function ribbonTip(key) {
 }
 
 // logo de la Team One : parodie maison du logo de T1 (lettres « T1 » penchées et taillées en biseau), redessinée à la main
-const JB_LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(4 0)" stroke="#0b0b10" stroke-width="2.4" stroke-linejoin="miter"><path d="M7 15 L35 15 L32.5 24 L24.5 24 L19.5 49 L10.5 49 L15.5 24 L4.5 24 Z" fill="#e2012d"/><path d="M40 15 L53 15 L46 49 L37 49 L41.8 26 L35.5 28.5 L37.2 20.5 Z" fill="#e2012d"/><path d="M9 17.5 L31.5 17.5 L31 19.3 L8.6 19.3 Z M41.4 17.5 L50.4 17.5 L50 19.3 L41 19.3 Z" fill="#ff6b81" stroke="none"/></g></svg>';
+const JB_LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(4 0)" stroke-linejoin="miter"><path d="M7 15 L35 15 L32.5 24 L24.5 24 L19.5 49 L10.5 49 L15.5 24 L4.5 24 Z M40 15 L53 15 L46 49 L37 49 L41.8 26 L35.5 28.5 L37.2 20.5 Z" fill="#fff" stroke="#0b0b10" stroke-width="9"/><path d="M7 15 L35 15 L32.5 24 L24.5 24 L19.5 49 L10.5 49 L15.5 24 L4.5 24 Z M40 15 L53 15 L46 49 L37 49 L41.8 26 L35.5 28.5 L37.2 20.5 Z" fill="#fff" stroke="#fff" stroke-width="5.5"/><path d="M7 15 L35 15 L32.5 24 L24.5 24 L19.5 49 L10.5 49 L15.5 24 L4.5 24 Z" fill="#e2012d"/><path d="M40 15 L53 15 L46 49 L37 49 L41.8 26 L35.5 28.5 L37.2 20.5 Z" fill="#e2012d"/><path d="M9 17.5 L31.5 17.5 L31 19.3 L8.6 19.3 Z M41.4 17.5 L50.4 17.5 L50 19.3 L41 19.3 Z" fill="#ff6b81"/></g></svg>';
 // ---------- bulle d'info des objets (après 1 s de survol) ----------
 let tipTimer = null; let tipEl = null;
 document.addEventListener('pointerover', (e) => {
