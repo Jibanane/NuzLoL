@@ -221,8 +221,10 @@ export function createVoxelMountain() {
   }
 
   function sprite(X, Y, k, rows, pal) {
-    const w = rows[0].length, h = rows.length;
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const ch = rows[r][c]; if (ch !== '.') R(X + (c - w / 2) * k, Y - (h - r) * k, k, k, pal[ch]); }
+    // pixels entiers et alignés pour éviter les fines lignes entre les pixels
+    const kk = Math.max(1, Math.round(k)); const w = rows[0].length, h = rows.length;
+    const x0 = Math.round(X - (w * kk) / 2), y0 = Math.round(Y) - h * kk;
+    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const ch = rows[r][c]; if (ch !== '.') { g.fillStyle = pal[ch]; g.fillRect(x0 + c * kk, y0 + r * kk, kk, kk); } }
   }
   function drawProp(p, t) {
     const a = Math.min(1, (zoom - 1.5) / 0.5); if (a <= 0) return;
@@ -242,7 +244,7 @@ export function createVoxelMountain() {
       const step = reduce.matches ? 0 : Math.floor(t / 260) % 2; const kk = Math.max(1, zoom * 0.8);
       const blink = !reduce.matches && (t % 3200) < 140;
       sprite(X, Y, kk, CLAUDE_BODY[step], CLAUDE_PAL);
-      sprite(X, Y - 6 * kk + (step ? -kk * 0.5 : 0), kk, blink ? CLAUDE_HEAD.map((r) => r.replace(/k/g, 'c')) : CLAUDE_HEAD, CLAUDE_PAL);
+      sprite(X, Y - 6 * Math.max(1, Math.round(kk)) - (step ? 1 : 0), kk, blink ? CLAUDE_HEAD.map((r) => r.replace(/k/g, 'c')) : CLAUDE_HEAD, CLAUDE_PAL);
       return true;
     }
     if (favSrc !== f.icon) { favSrc = f.icon; favImg = new Image(); favImg.src = f.icon; }
