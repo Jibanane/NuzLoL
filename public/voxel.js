@@ -428,7 +428,7 @@ export function createVoxelMountain() {
     drawTerrain();
     if (ev === 'tallGrass') tallGrass(t);
     if (ev === 'superBall') labels.push(floatingBall(t));
-    if (ev === 'teamRocket') labels.push(balloon(t, `Team Jailbreak${state.event.name ? ` : ${state.event.name} enlevé` : ''}`));
+    if (ev === 'teamRocket') labels.push(balloon(t, `Team One${state.event.name ? ` : ${state.event.name} enlevé` : ''}`));
     for (const x of cl) if (x.p[2] >= 0) cloud(x, 0.12);
     g.fillStyle = 'rgba(255,255,255,.8)';
     for (const f of snow) { f.y += f.s * fs; f.x += Math.sin((t / 900) + f.y * 0.05) * 0.15 * fs; if (f.y > LH) { f.y = -2; f.x = Math.random() * LW; } if (f.x > LW) f.x -= LW; g.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); }

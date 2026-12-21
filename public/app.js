@@ -36,7 +36,7 @@ const STATUS_TIP = {
   pension: 'À la Pension : il gagne un peu d\'XP à chaque partie sans risquer de mourir.',
   dead: 'Mort au combat : il ne peut plus être joué de toute la run.',
   gone: 'Il est parti, négligé trop longtemps ou échangé.',
-  kidnapped: 'Kidnappé par la Team Jailbreak ! Il est indisponible jusqu\'à ta prochaine victoire, puis il revient tout seul.',
+  kidnapped: 'Kidnappé par la Team One ! Il est indisponible jusqu\'à ta prochaine victoire, puis il revient tout seul.',
 };
 const SOURCE_TIP = { starter: 'Ton premier champion, choisi chez le Professeur Claude.', drop: 'Attrapé grâce à un drop en fin de partie.', wheel: 'Gagné à la roulette.', egg: 'Éclos d\'un œuf.', trade: 'Reçu par échange.' };
 const STATUS_FR = { team: 'Équipe', pc: 'PC', pension: 'Pension', dead: 'Mort', gone: 'Parti', kidnapped: 'Kidnappé' };
@@ -421,7 +421,7 @@ function champTitles(c, all = Object.values(S.run.champions)) {
   if (c.games >= 20) out.push(['Vétéran', '#a78bfa', `${c.games} parties jouées.`]);
   if (c.level >= r.levels.max) out.push(['Maître', '#f5c542', 'Niveau maximum atteint.']);
   if (c.inARow >= 2) out.push(['En feu', '#fb923c', `Joué ${c.inARow} fois d'affilée.`]);
-  if (c.rescued) out.push(['Rescapé', '#f472b6', 'Libéré des griffes de la Team Jailbreak.']);
+  if (c.rescued) out.push(['Rescapé', '#f472b6', 'Libéré des griffes de la Team One.']);
   if (c.shiny) out.push(['Chromatique', '#fde68a', 'Un shiny, une chance sur 100.']);
   if (!c.games) out.push(['Recrue', '#94a3b8', 'Pas encore joué : il attend son heure.']);
   if (c.sinceLastPlayed >= r.neglect.warnAfter && c.status === 'team') out.push(['Délaissé', '#94a3b8', `Pas joué depuis ${c.sinceLastPlayed} parties.`]);
@@ -1302,7 +1302,7 @@ async function badgeAnim(tier) {
 async function eventAnim(ev) {
   if (ev.type === 'teamRocket') {
     sfx.rocket();
-    await overlayCine(`<div class="reveal"><div class="r-logo huge">${JB_LOGO}</div><div class="txt">La Team Jailbreak attaque !</div><div class="muted">${esc(ev.text)}</div></div>`, 'rocket', 3200);
+    await overlayCine(`<div class="reveal"><div class="r-logo huge">${JB_LOGO}</div><div class="txt">La Team One attaque !</div><div class="muted">${esc(ev.text)}</div></div>`, 'rocket', 3200);
   } else {
     sfx.event();
     await overlayCine(`<div class="reveal"><div class="evico">🎲</div><div class="txt">${esc(ev.name)}</div><div class="muted">${esc(ev.text)}</div></div>`, 'event', 2400);
@@ -1552,8 +1552,8 @@ function ribbonTip(key) {
   return { ribbons: true, html: `<div class="tiph"><b>Rubans de ${esc(c.nickname || cname(c.key))}</b><span class="tag">${got.size}/${all.length}</span></div>${rows}<div class="rfoot">Un ruban se gagne en montant de niveau.</div>` };
 }
 
-// logo de la Team Jailbreak : un cadenas brisé marqué d'un J (clin d'œil aux « jailbreaks » d'IA)
-const JB_LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 28V18a12 12 0 0 1 22-6.5" fill="none" stroke="#e5e7eb" stroke-width="6" stroke-linecap="round"/><path d="M44 16l6-6M47 22l8-2" stroke="#f43f5e" stroke-width="3.5" stroke-linecap="round"/><rect x="10" y="27" width="44" height="32" rx="7" fill="#7c3aed" stroke="#1e1033" stroke-width="3"/><path d="M14 31h36" stroke="#a78bfa" stroke-width="2" opacity=".7"/><text x="32" y="45" text-anchor="middle" dominant-baseline="central" font-family="Fredoka, Inter, sans-serif" font-weight="700" font-size="26" fill="#fff" stroke="#1e1033" stroke-width="3" paint-order="stroke">J</text><path d="M36 27l-4 6 5 3-3 6" fill="none" stroke="#1e1033" stroke-width="2.2" stroke-linejoin="round"/></svg>';
+// logo de la Team One (clin d'œil à T1, dessin original) : un « 1 » blanc tranchant sur un écusson rouge et noir
+const JB_LOGO = '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 3 L58 14 L54 44 L32 61 L10 44 L6 14 Z" fill="#111318" stroke="#e11d48" stroke-width="3.5" stroke-linejoin="round"/><path d="M32 9 L52 17.5 L49 41 L32 54.5 L15 41 L12 17.5 Z" fill="#e11d48"/><path d="M12 17.5 L52 17.5 L50.5 27 L13.3 27 Z" fill="#9f1239" opacity=".55"/><path d="M27 19 L37 15 L37 47 L42 47 L42 51 L24 51 L24 47 L29 47 L29 24 L24 26 Z" fill="#fff" stroke="#111318" stroke-width="2" stroke-linejoin="round"/><path d="M40 14 L49 10" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>';
 // ---------- bulle d'info des objets (après 1 s de survol) ----------
 let tipTimer = null; let tipEl = null;
 document.addEventListener('pointerover', (e) => {

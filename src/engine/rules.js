@@ -105,7 +105,7 @@ export const DEFAULT_RULES = {
 export const ITEMS = {
   superBall: { name: 'Super Ball', icon: '🔵', text: 'Prochaine partie : chances de drop doublées.' },
   honorBall: { name: 'Honor Ball', icon: '⚪', text: 'Prochaine roue : tu choisis toi-même le champion capturé.' },
-  repel: { name: 'Repousse', icon: '🟣', text: 'Bloque le prochain event négatif (Team Jailbreak, Rôle imposé).' },
+  repel: { name: 'Repousse', icon: '🟣', text: 'Bloque le prochain event négatif (Team One, Rôle imposé).' },
   candy: { name: 'Super Bonbon', icon: '🍬', text: '+1 niveau au champion de ton choix.' },
   // objets tenus : un par champion
   focusSash: { name: 'Ceinture Force', icon: '🥋', held: true, rarity: 'peu commun', text: 'Tenue : le champion survit à une défaite (une seule fois), puis la ceinture se brise.' },
@@ -157,7 +157,7 @@ export const SEASONS = [
   { id: 'grass', name: 'Semaine des hautes herbes', icon: '🌿', text: '+2 % de chance de drop sur chaque kill.', dropFlat: 0.02 },
   { id: 'xp', name: 'Semaine d\'entraînement', icon: '💪', text: 'XP ×1,5 pour tous les champions.', xpMult: 1.5 },
   { id: 'legend', name: 'Semaine des Légendes', icon: '🌟', text: 'Les légendaires sont capturables avec un badge de moins.', legendaryBadges: -1 },
-  { id: 'rocket', name: 'Semaine Team Jailbreak', icon: '⛓', text: 'Events deux fois plus fréquents… et la Team Jailbreak rôde.', eventMult: 2 },
+  { id: 'rocket', name: 'Semaine Team One', icon: '⛓', text: 'Events deux fois plus fréquents… et la Team One rôde.', eventMult: 2 },
   { id: 'calm', name: 'Semaine tranquille', icon: '☕', text: 'Pas d\'event négatif cette semaine.', noNegative: true },
 ];
 export function seasonAt(t) {
@@ -203,8 +203,8 @@ export function mergeRules(base, patch) {
 
 export const EVENTS = {
   teamRocket: {
-    name: 'Team Jailbreak',
-    text: (c) => `La Team Jailbreak a kidnappé ${c} ! Il est indisponible jusqu'à ta prochaine victoire.`,
+    name: 'Team One',
+    text: (c) => `La Team One a kidnappé ${c} ! Il est indisponible jusqu'à ta prochaine victoire.`,
   },
   pc: { name: 'Centre Pokémon', text: () => 'Accès au PC : réorganise ton équipe avant la prochaine partie.' },
   role: { name: 'Rôle imposé', text: (r) => `La prochaine partie se joue au poste ${r}.` },

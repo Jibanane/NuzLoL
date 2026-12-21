@@ -243,7 +243,7 @@ export function checkPick(state, key, ctx) {
   const n = nameOf(ctx, key);
   if (!c) return `${n} n'est pas dans ton équipe : partie à vide.`;
   if (c.status === 'dead') return `${n} est mort : partie à vide.`;
-  if (c.status === 'kidnapped') return `${n} est kidnappé par la Team Jailbreak : partie à vide.`;
+  if (c.status === 'kidnapped') return `${n} est kidnappé par la Team One : partie à vide.`;
   if (c.status !== 'team') return `${n} n'est pas dans ton équipe (${c.status === 'pc' ? 'PC' : 'pension'}) : partie à vide.`;
   if (c.resting) return `${n} refuse d'obéir (trop de parties d'affilée) : partie à vide.`;
   return null;
@@ -445,15 +445,15 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   }
 
   // --- event en cours ---
-  // Team Jailbreak : le champion kidnappé est indisponible jusqu'à la prochaine victoire, puis il revient
+  // Team One : le champion kidnappé est indisponible jusqu'à la prochaine victoire, puis il revient
   if (winCounts) {
     for (const k of Object.values(s.champions)) {
       if (k.status !== 'kidnapped') continue;
       k.status = team(s).length < r.team.size ? 'team' : 'pc'; k.rescued = true; s.counters.rescued = (s.counters.rescued || 0) + 1;
-      log(s, now, 'event', `${nameOf(ctx, k.key)} est libéré de la Team Jailbreak !`);
+      log(s, now, 'event', `${nameOf(ctx, k.key)} est libéré de la Team One !`);
       effects.push({ type: 'rescued', key: k.key });
     }
-  } else if (ev?.type === 'teamRocket' && s.champions[ev.key]?.status === 'kidnapped') log(s, now, 'event', `${nameOf(ctx, ev.key)} reste prisonnier de la Team Jailbreak : gagne une partie pour le libérer.`);
+  } else if (ev?.type === 'teamRocket' && s.champions[ev.key]?.status === 'kidnapped') log(s, now, 'event', `${nameOf(ctx, ev.key)} reste prisonnier de la Team One : gagne une partie pour le libérer.`);
 
   // --- négligence et obéissance ---
   if (r.neglect.enabled) {

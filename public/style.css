@@ -1778,10 +1778,10 @@ body.fxtrans img:not(.ld):not(.pbimg) { background: linear-gradient(90deg, #1b24
 .sr-rank .sr-emb { width: 58px; height: 64px; background: none; clip-path: none; box-shadow: none; filter: drop-shadow(0 0 10px color-mix(in srgb, var(--tc) 55%, transparent)); display: block; }
 .sr-rank { gap: 4px; }
 .sr-kda { display: inline-flex; align-items: baseline; gap: 2px; font-size: 13px; color: #e2e8f0; } .sr-kda b { font-weight: 800; } .sr-kda b.d { color: #f87171; } .sr-kda small { margin-left: 8px; color: var(--muted); font-size: 11px; width: auto !important; }
-/* logo Team Jailbreak */
+/* logo Team One */
 .r-logo { background: none !important; border: 0 !important; width: 34px; height: 34px; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); }
 .r-logo svg { width: 100%; height: 100%; display: block; }
-.r-logo.huge { width: 150px; height: 150px; filter: drop-shadow(0 0 30px rgba(124,58,237,.7)); }
+.r-logo.huge { width: 150px; height: 150px; filter: drop-shadow(0 0 30px rgba(225,29,72,.7)); }
 /* pastille Roulette + Honor Ball simplifiée */
 #tabs .badge-count.notif { background: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.25); animation: notifp 1.6s ease-in-out infinite; }
 @keyframes notifp { 50% { box-shadow: 0 0 0 6px rgba(239,68,68,0); } }
@@ -1797,3 +1797,5 @@ body.fxtrans img:not(.ld):not(.pbimg) { background: linear-gradient(90deg, #1b24
 /* v5.2 : icône de la fiche starter à la hauteur du texte ; ball des slots vides */
 .in-info { align-items: stretch; } .in-info img { width: 74px; height: 74px; align-self: center; border-radius: 14px; }
 .tslot.empty .pball { width: 30px; height: 30px; opacity: .35; filter: grayscale(.3); }
+/* halos des anneaux : ne plus les couper au bord du SVG */
+.capring svg, .th-ring2 svg, .th-ring2, .sr-wr svg, .lvring svg, .mountain svg { overflow: visible; }
