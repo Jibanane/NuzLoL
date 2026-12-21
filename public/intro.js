@@ -152,11 +152,14 @@ export function runIntro(opts) {
     await Promise.all(choices.map(async (k) => { const list = ((await loadSkins(k).catch(() => null)) || []).filter((x) => x.num > 0); skins[k] = list.length ? list[Math.floor(Math.random() * list.length)] : { num: 0, name: 'Classique' }; }));
     root.classList.add('table'); prof.classList.add('aside');
     const wrap = $('.in-balls');
-    for (let i = 0; i < 3; i++) {
-      await wait(i ? 380 : 500);
-      const b = document.createElement('button'); b.className = 'in-ball'; b.dataset.i = i; b.innerHTML = ballSvg(0); wrap.append(b); sfx.click3?.();
+    // les 3 places existent dès le départ (invisibles) : les balls apparaissent de gauche à droite sans rien décaler
+    const balls = [0, 1, 2].map((i) => {
+      const b = document.createElement('button'); b.className = 'in-ball wait'; b.dataset.i = i; b.innerHTML = ballSvg(0); wrap.append(b);
       b.addEventListener('click', () => open(i));
-    }
+      b.addEventListener('pointerenter', () => { if (!b.classList.contains('wait')) sfx.hover?.(); });
+      return b;
+    });
+    for (let i = 0; i < 3; i++) { await wait(i ? 380 : 500); balls[i].classList.remove('wait'); sfx.click3?.(); }
     const reveal = $('.in-reveal');
     let busy = false;
     const opened = new Set();
@@ -174,13 +177,17 @@ export function runIntro(opts) {
         b.classList.add('opened'); opened.add(i);
         b.innerHTML = `<span class="in-tile" style="--sp:url('${splashArt(k, sk.num)}')">${sp ? `<img class="in-sprite" src="${sp}" alt="">` : `<img class="in-sprite pixfb" src="${img(k)}" alt="">`}</span><span class="in-nm">${esc(c.name)}</span>`;
       } else sfx.open();
-      reveal.innerHTML = `<div class="in-card" style="--art:url('${loadArt(k, sk.num)}')"><div class="in-art"></div>
-        <div class="in-info"><img src="${img(k)}" alt=""><div><b>${esc(c.name)}</b><span>${esc(c.title || '')}</span><em>Skin : ${esc(sk.name)}</em></div></div>
-        <div class="in-acts"><button class="in-back">Voir les autres</button><button class="primary in-pick">Je te choisis !</button></div></div>`;
+      reveal.innerHTML = `<div class="in-card" style="--art:url('${loadArt(k, sk.num)}')"><div class="in-art"></div><button class="in-x" title="Fermer" aria-label="Fermer">✕</button>
+        <div class="in-foot"><div class="in-info"><img src="${img(k)}" alt=""><div><b>${esc(c.name)}</b><span>${esc(c.title || '')}</span><em>Skin : ${esc(sk.name)}</em></div></div>
+        <div class="in-acts"><button class="primary in-pick">Je te choisis !</button></div></div></div>`;
       reveal.classList.add('on'); setTimeout(() => voiceline(c.id), 350);
-      reveal.querySelector('.in-back').addEventListener('click', (e) => { e.stopPropagation(); sfx.close(); reveal.classList.remove('on'); busy = false; });
+      const close = (e) => { e?.stopPropagation(); sfx.close(); reveal.classList.remove('on'); reveal.removeEventListener('click', outside); busy = false; };
+      // clic à côté de la fiche = fermer
+      const outside = (e) => { if (!e.target.closest('.in-card')) close(e); };
+      reveal.querySelector('.in-x').addEventListener('click', close);
+      setTimeout(() => reveal.addEventListener('click', outside), 50);
       reveal.querySelector('.in-pick').addEventListener('click', async (e) => {
-        e.stopPropagation(); reveal.querySelector('.in-pick').disabled = true; sfx.capture?.();
+        e.stopPropagation(); reveal.removeEventListener('click', outside); reveal.querySelector('.in-pick').disabled = true; sfx.capture?.();
         if (real) await api('/api/run/starter', { key: k, skin: sk.num || null }).catch(() => null);
         reveal.classList.remove('on'); root.classList.remove('table'); prof.classList.remove('aside');
         await say(`Excellent choix ! ${c.name} a l'air d'être fait pour toi.`);

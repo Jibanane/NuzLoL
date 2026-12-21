@@ -28,7 +28,7 @@ export const ACHIEVEMENTS = [
   { id: 'noDeath10', icon: '🛡', name: 'Intouchable', text: '10 parties comptées sans aucune mort.', rarity: 'rare', test: (s) => s.counters.counted >= 10 && !all(s).some((c) => c.status === 'dead') },
   { id: 'firstDeath', icon: '🪦', name: 'Repose en paix', text: 'Perdre un premier champion.', rarity: 'common', test: (s) => all(s).some((c) => c.status === 'dead') },
   { id: 'rescue', icon: '🚀', name: 'Plus rapide que la lumière', text: 'Libérer un champion de la Team Rocket.', rarity: 'rare', test: (s) => (s.counters.rescued || 0) >= 1 },
-  { id: 'honor', icon: '⚪', name: 'Choix du cœur', text: 'Choisir sa capture avec une Balle Honneur.', rarity: 'rare', test: (s) => (s.counters.honorUsed || 0) >= 1 },
+  { id: 'honor', icon: '⚪', name: 'Choix du cœur', text: 'Choisir sa capture avec une Honor Ball.', rarity: 'rare', test: (s) => (s.counters.honorUsed || 0) >= 1 },
   { id: 'egg', icon: '🥚', name: 'Heureux événement', text: 'Faire éclore un œuf de la pension.', rarity: 'rare', test: (s) => all(s).some((c) => c.source === 'egg') },
   { id: 'kills100', icon: '⚔', name: 'Chasseur', text: '100 kills cumulés par ton équipe.', rarity: 'rare', test: (s) => all(s).reduce((n, c) => n + (c.kills || 0), 0) >= 100 },
   { id: 'badge3', icon: '🏅', name: 'Trois badges', text: 'Obtenir 3 badges de rang.', rarity: 'rare', test: (s) => s.badges.length >= 3 },

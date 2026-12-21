@@ -276,7 +276,7 @@ function render() {
   const c = run.counters; const r = run.rules;
   const placement = c.counted < r.capture.placementGames;
   const winsCap = !placement && !(c.captureMilestone != null && run.lastRank) && r.capture.winsStep - c.winsSinceCapture <= 1;
-  const capTxt = run.pending.wheels.length ? 'Roue de capture en attente !' : placement ? 'Partie de capture : gagne pour lancer la roue' : winsCap ? 'Partie de capture : gagne pour lancer la roue' : '';
+  const capTxt = run.pending.wheels.length ? 'Roue disponible !' : placement ? 'Gagne cette partie : roue disponible à la clé' : winsCap ? 'Gagne cette partie : roue disponible à la clé' : '';
   $('capture').style.display = capTxt && inGame ? 'flex' : 'none';
   $('captureTxt').textContent = capTxt;
   $('event').style.display = run.event ? 'block' : 'none';

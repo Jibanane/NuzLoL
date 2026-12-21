@@ -272,7 +272,7 @@ export function createVoxelMountain() {
       const sp = getImg(f.sprite);
       if (sp.complete && sp.naturalWidth) {
         const br = reduce.matches ? 0 : Math.sin(t / 380 + ph);
-        const h = 24 * k * (1 + 0.03 * br), w = (sp.naturalWidth / sp.naturalHeight) * 24 * k * (1 - 0.015 * br);
+        const px = k, h = sp.naturalHeight * px * (1 + 0.04 * br), w = sp.naturalWidth * px * (1 - 0.02 * br); // gros pixels, taille d'un perso de la montagne
         g.imageSmoothingEnabled = false; g.drawImage(sp, X - w / 2, Y0 - h + k * 0.5, w, h);
         if (f.shiny && !reduce.matches && (t % 1400) < 120) { g.fillStyle = '#fde68a'; R(X + w / 3, Y0 - h * 0.8, k, k); }
         return true;

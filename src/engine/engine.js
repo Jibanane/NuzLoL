@@ -367,7 +367,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   // --- roue de capture ---
   if (captureGame) {
     if (!winCounts && r.capture.lostOnDefeat) {
-      log(s, now, 'capture', 'Partie de capture perdue : pas de capture.');
+      log(s, now, 'capture', 'Défaite : pas de roue cette fois.');
       effects.push({ type: 'wheelLost' });
     } else {
       let candidates = r.capture.wheelPool === 'all' ? [] : Object.entries(game.kills || {})
@@ -386,10 +386,10 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
       }
       if (candidates.length) {
         s.pending.wheels.push({ gameId: game.gameId, candidates, shinyChance });
-        log(s, now, 'capture', `Partie de capture ! La roue est prête (${candidates.length} champion${candidates.length > 1 ? 's' : ''}).`);
+        log(s, now, 'capture', `Roue disponible ! (${candidates.length} champion${candidates.length > 1 ? 's' : ''}).`);
         effects.push({ type: 'wheelReady', candidates });
       } else {
-        log(s, now, 'capture', 'Partie de capture, mais aucun champion capturable n\'a été tué : la roue ne tourne pas.');
+        log(s, now, 'capture', 'Aucun champion capturable n\'a été tué : pas de roue cette fois.');
         effects.push({ type: 'wheelEmpty' });
       }
     }
@@ -558,7 +558,7 @@ export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } =
   const s = clone(state);
   const w = s.pending.wheels[0];
   if (w && choose != null) {
-    if (!(s.bag.honorBall > 0)) throw new RuleError('Il te faut une Balle Honneur pour choisir.');
+    if (!(s.bag.honorBall > 0)) throw new RuleError('Il te faut une Honor Ball pour choisir.');
     if (!w.candidates.some((c) => c.key === choose)) throw new RuleError('Ce champion n\'est pas sur la roue.');
   }
   s.pending.wheels.shift();
@@ -574,7 +574,7 @@ export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } =
   if (choose != null) {
     won = cands.find((c) => c.key === choose) || won;
     s.bag.honorBall--; s.counters.honorUsed = (s.counters.honorUsed || 0) + 1;
-    log(s, now, 'item', `Balle Honneur utilisée sur ${nameOf(ctx, won.key)}.`);
+    log(s, now, 'item', `Honor Ball utilisée sur ${nameOf(ctx, won.key)}.`);
   }
   const shiny = rand(s) < (w.shinyChance ?? s.rules.shiny.chance);
   const c = addChampion(s, won.key, { source: 'wheel', shiny, build: s.rules.build.inherit ? won.build : null, now });

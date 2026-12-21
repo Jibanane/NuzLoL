@@ -162,11 +162,11 @@ test('Super Bonbon et Super Ball', () => {
   assert.deepEqual(r.state.boost, {});
 });
 
-test('Balle Honneur : on choisit le champion de la roue', () => {
+test('Honor Ball : on choisit le champion de la roue', () => {
   let s = started();
   s = dev(s, 'wheel', {}, { ctx }).state;
   const pick = s.pending.wheels[0].candidates.at(-1).key;
-  assert.throws(() => spinWheel(s, { ctx, choose: pick }), /Balle Honneur/);
+  assert.throws(() => spinWheel(s, { ctx, choose: pick }), /Honor Ball/);
   s = dev(s, 'give', { item: 'honorBall' }, { ctx }).state;
   const r = spinWheel(s, { ctx, choose: pick });
   assert.ok(r.state.champions[pick]);

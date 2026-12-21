@@ -96,7 +96,7 @@ export const DEFAULT_RULES = {
   trainer: { enabled: true },  // progression de dresseur : niveau total de tes champions
   casu: { enabled: false },    // mode Casu : objectifs pendant la montée au niveau 30 d'un nouveau compte
   auto: {
-    spinWheel: true,       // la roue tourne toute seule à la fin d'une partie de capture (sauf si tu as une Balle Honneur)
+    spinWheel: true,       // la roue tourne toute seule à la fin d'une partie de capture (sauf si tu as une Honor Ball)
     spinDelay: 4,          // secondes avant que la roue tourne
   },
 };
@@ -104,7 +104,7 @@ export const DEFAULT_RULES = {
 // Objets du sac, gagnés en montant de niveau.
 export const ITEMS = {
   superBall: { name: 'Super Ball', icon: '🔵', text: 'Prochaine partie : chances de drop doublées.' },
-  honorBall: { name: 'Balle Honneur', icon: '⚪', text: 'Prochaine roue : tu choisis toi-même le champion capturé.' },
+  honorBall: { name: 'Honor Ball', icon: '⚪', text: 'Prochaine roue : tu choisis toi-même le champion capturé.' },
   repel: { name: 'Repousse', icon: '🟣', text: 'Bloque le prochain event négatif (Team Rocket, Éblouissement, Rôle imposé).' },
   candy: { name: 'Super Bonbon', icon: '🍬', text: '+1 niveau au champion de ton choix.' },
   // objets tenus : un par champion
