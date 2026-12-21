@@ -480,7 +480,7 @@ function dexView() {
   const list = Object.values(champs).sort((a, b) => a.name.localeCompare(b.name));
   const state = (k) => {
     const c = run?.champions?.[k];
-    if (c) return c.status === 'dead' || c.status === 'gone' ? 'dead' : 'run';
+    if (c && (c.caughtAt || 0) >= (S.dexResetAt || 0)) return c.status === 'dead' || c.status === 'gone' ? 'dead' : 'run';
     const d = dex[k];
     return d?.runs?.length ? 'caught' : d?.seen ? 'seen' : 'unknown';
   };

@@ -90,6 +90,7 @@ function snapshot() {
     trophies: store.trophies,
     profile,
     dex: store.dex,
+    dexResetAt: store.dexResetAt || 0,
     presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { name: v.name, text: v.text }])),
     tracking: tracking(),
     settings: { discord: store.settings?.discord ? store.settings.discord.replace(/\/[\w-]+$/, '/••••') : '' },
@@ -162,13 +163,15 @@ function publishView() {
 // ---------- Pokédex (toutes runs confondues) ----------
 function dexEntry(key) { return (store.dex[key] ||= { runs: [], deaths: 0, seen: 0, shiny: false, maxLevel: 0, first: Date.now() }); }
 function updateDex(s, effects) {
+  const since = store.dexResetAt || 0; // Pokédex remis à zéro : on ignore les champions attrapés avant
   for (const c of Object.values(s.champions)) {
+    if ((c.caughtAt || 0) < since) continue;
     const d = dexEntry(c.key);
     if (!d.runs.includes(s.createdAt)) d.runs.push(s.createdAt);
     if (c.shiny) d.shiny = true;
     if (c.level > d.maxLevel) d.maxLevel = c.level;
   }
-  for (const e of effects) if (e.type === 'death' && e.key) dexEntry(e.key).deaths++;
+  for (const e of effects) if (e.type === 'death' && e.key && (s.champions[e.key]?.caughtAt || 0) >= since) dexEntry(e.key).deaths++;
 }
 function dexSeen(game) {
   const keys = new Set([...(game.enemies || []), ...Object.keys(game.builds || {}), ...Object.keys(game.kills || {})]);
@@ -493,7 +496,7 @@ async function routeAction(p, b, c, res) {
       if (store.room && room.room?.host === store.room.playerId) await room.setRules(store.run.rules).catch(() => null);
       break;
     }
-    case '/api/dex/reset': { store.dex = {}; await saveStore(); push(); break; } // seulement le Pokédex de ce PC
+    case '/api/dex/reset': { store.dex = {}; store.dexResetAt = Date.now(); await saveStore(); push(); break; } // seulement le Pokédex de ce PC
     case '/api/profile': {
       const to = b.profile === 'admin' ? 'admin' : 'normal';
       if (to !== profile) {
