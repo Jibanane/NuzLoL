@@ -126,7 +126,10 @@ export function createVoxelMountain() {
   const raw = (wx, wy, h) => { const rx = wx * cs - wy * sn, ry = wx * sn + wy * cs; return [(rx - ry) * TILE * 0.72, (rx + ry) * TILE * 0.36 - h * UNIT, rx + ry]; };
   const project = (wx, wy, h) => { const p = raw(wx, wy, h); return [LW / 2 + (p[0] - pf[0]) * zoom, LH * 0.5 + (p[1] - pf[1]) * zoom, p[2]]; };
   const at = (t, lift = 0) => { const [i, j] = pathAt(Math.min(1, Math.max(0, t))); return project(i - cx, j - cx, H[i][j] + lift); };
-  const R = (x, y, w, h, col) => { if (col) g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); };
+  // rectangles aux bords arrondis de façon cohérente : deux morceaux qui se touchent n'ont jamais de fente entre eux
+  const R = (x, y, w, h, col) => { if (col) g.fillStyle = col; const x0 = Math.round(x), y0 = Math.round(y); g.fillRect(x0, y0, Math.max(1, Math.round(x + w) - x0), Math.max(1, Math.round(y + h) - y0)); };
+  // case de sol voisine du chemin (jamais le chemin, jamais le vide) pour planter un décor dessus
+  const groundNear = (i, j) => { for (const [di, dj] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [2, 0], [0, 2]]) { const a = i + di, b = j + dj; if (H[a]?.[b] > 0 && !onPath.has(a * N + b) && Math.abs(H[a][b] - H[i][j]) <= 2) return [a, b]; } return [i, j]; };
 
   let anchors = new Map(); let meIdx = -1;
   const anchor = (i, j, fn) => { const k = i * N + j; if (!anchors.has(k)) anchors.set(k, []); anchors.get(k).push(fn); };
@@ -185,7 +188,7 @@ export function createVoxelMountain() {
 
   // un camp physique : replat, tente à la couleur du rang, feu de camp et grande bannière
   function drawCamp(c, t) {
-    const [X, Y] = at(c.t); const k = Math.max(1, zoom * 1.15);
+    const [X0, Y0] = at(c.t); const X = Math.round(X0), Y = Math.round(Y0); const k = Math.max(1, Math.round(zoom * 1.15));
     const col = c.reached ? c.color : '#3a4366';
     // replat de pierre
     g.fillStyle = 'rgba(0,0,0,.28)'; R(X - 9 * k, Y - k, 18 * k, 2 * k);
@@ -195,8 +198,7 @@ export function createVoxelMountain() {
     R(X - 3 * k, Y - 4 * k, 2 * k, 2 * k, '#0b1020');
     // bannière
     R(X + 5 * k, Y - 15 * k, k, 13 * k, '#e8ecff');
-    const wave = reduce.matches ? 0 : Math.round(Math.sin(t / 260 + c.t * 9) * k);
-    R(X + 6 * k, Y - 15 * k, 6 * k, 2 * k, col); R(X + 6 * k, Y - 13 * k + wave * 0.5, 5 * k, 2 * k, col); R(X + 6 * k, Y - 11 * k, 3 * k, k, col);
+    flag(X + 5 * k, Y - 15 * k, k, 5, 4, col, t, c.t * 9);
     // prochain camp : une colonne de lumière qui indique où grimper
     if (c.next && !reduce.matches) { g.globalAlpha = 0.18 + 0.1 * Math.sin(t / 300); R(X - 1.5 * k, Y - 60 * k, 3 * k, 58 * k, c.color); g.globalAlpha = 1; }
     // feu de camp si atteint
@@ -207,11 +209,20 @@ export function createVoxelMountain() {
     }
   }
 
+  // sprite pixel art : dessiné une fois en taille réelle, puis agrandi d'un bloc (zoom fluide, sans fentes)
+  const spriteCache = new Map();
   function sprite(X, Y, k, rows, pal) {
-    // pixels entiers et alignés pour éviter les fines lignes entre les pixels
-    const kk = Math.max(1, Math.round(k)); const w = rows[0].length, h = rows.length;
-    const x0 = Math.round(X - (w * kk) / 2), y0 = Math.round(Y) - h * kk;
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) { const ch = rows[r][c]; if (ch !== '.') { g.fillStyle = pal[ch]; g.fillRect(x0 + c * kk, y0 + r * kk, kk, kk); } }
+    const key = rows.join('|') + JSON.stringify(pal);
+    let off = spriteCache.get(key);
+    if (!off) {
+      off = document.createElement('canvas'); off.width = rows[0].length; off.height = rows.length;
+      const c2 = off.getContext('2d');
+      rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch !== '.') { c2.fillStyle = pal[ch]; c2.fillRect(x, y, 1, 1); } }));
+      spriteCache.set(key, off);
+    }
+    const w = off.width * k, h = off.height * k;
+    g.imageSmoothingEnabled = false;
+    g.drawImage(off, X - w / 2, Y - h, w, h);
   }
   function drawProp(p, t) {
     const a = Math.min(1, (zoom - 1.5) / 0.5); if (a <= 0) return;
@@ -248,12 +259,22 @@ export function createVoxelMountain() {
     R(X - k, Y - 4 * k, 2 * k, 4 * k, d.reached ? '#f5e7c6' : '#6b7280'); R(X - 1.5 * k, Y - 5 * k, 3 * k, k, d.reached ? d.color : '#4b5563');
   }
 
+  // drapeau qui ondule colonne par colonne : tissu continu, sans trous
+  function flag(X, Ytop, k, w, h, col, t, phase = 0) {
+    for (let c = 0; c < w; c++) {
+      const dy = reduce.matches ? 0 : Math.round(Math.sin(t / 240 - c * 0.8 + phase) * 0.6 * c / w * k) ;
+      const hh = h - (c === w - 1 ? 1 : 0);
+      R(X + k + c * k, Ytop + dy, k, hh * k, col);
+      if (c % 2) { g.fillStyle = 'rgba(0,0,0,.14)'; R(X + k + c * k, Ytop + dy, k, hh * k); }
+    }
+  }
   function drawMarker(m, t) {
     if (m.me && drawAvatar(m, t)) return;
     const bob = reduce.matches ? 0 : Math.round(Math.sin(t / 300 + (m.me ? 0 : 2)) * zoom);
-    const [X, Y0] = at(m.t); const Y = Y0 + bob; const k = Math.max(1, zoom * (m.me ? 1.1 : 0.9));
+    const [X0, Y0] = at(m.t); const X = Math.round(X0), Y = Math.round(Y0) + bob; const k = Math.max(1, Math.round(zoom * (m.me ? 1.1 : 0.9)));
+    R(X - k, Y - k, 3 * k, k, '#4a2e16');
     R(X, Y - 14 * k, k, 14 * k, '#e8ecff');
-    R(X + k, Y - 14 * k, 7 * k, 2 * k, m.color); R(X + k, Y - 12 * k, 5 * k, 2 * k, m.color); R(X + k, Y - 10 * k, 3 * k, k, m.color);
+    flag(X, Y - 14 * k, k, 6, 4, m.color, t, m.t * 7);
     if (m.me) { R(X - k, Y - 17 * k, 3 * k, k, 'rgba(255,255,255,.9)'); R(X, Y - 18 * k, k, 3 * k); }
   }
 
@@ -269,8 +290,8 @@ export function createVoxelMountain() {
     R(X - 3 * k, Y - k, 6 * k, 3 * k, '#7c4a24');
     return { x: X, y: Y - 26 * k, text: label, color: '#f0abfc' };
   }
-  function pcBuilding() {
-    const [X, Y] = at(0.012); const k = Math.max(1, zoom * 1.2); const x0 = X - 22 * k;
+  function pcBuilding(i, j) {
+    const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1, Math.round(zoom * 1.2)); const x0 = Math.round(X - 7 * k);
     R(x0, Y - 8 * k, 14 * k, 8 * k, '#f1f5f9'); R(x0 - k, Y - 11 * k, 16 * k, 3 * k, '#ef4444'); R(x0 + k, Y - 13 * k, 12 * k, 2 * k, '#dc2626');
     R(x0 + 5 * k, Y - 5 * k, 4 * k, 5 * k, '#60a5fa'); R(x0 + 6 * k, Y - 10 * k, 2 * k, k, '#fff');
     return { x: x0 + 7 * k, y: Y - 16 * k, text: 'Centre Pokémon ouvert', color: '#fca5a5' };
@@ -290,15 +311,15 @@ export function createVoxelMountain() {
       R(X - 2 * k, Y - 3 * k, k, 3 * k, '#4ade80'); R(X + sw, Y - 4 * k, k, 4 * k, '#22c55e'); R(X + 2 * k, Y - 3 * k, k, 3 * k, '#86efac');
     }
   }
-  function gift(t, m) {
-    if (!m) return null;
-    const [X, Y] = at(m.t); const k = Math.max(1, zoom); const x = X - 9 * k;
+  function gift(t, i, j) {
+    const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1, Math.round(zoom)); const x = Math.round(X - 3 * k);
     R(x, Y - 5 * k, 6 * k, 5 * k, '#a78bfa'); R(x + 2.5 * k, Y - 5 * k, k, 5 * k, '#fde68a'); R(x - k, Y - 6 * k, 8 * k, k, '#fde68a');
     if (!reduce.matches && Math.sin(t / 200) > 0.6) R(x + 7 * k, Y - 9 * k, k, k, '#fff');
     return null;
   }
   function signpost(i, j, role) {
-    const [X, Y] = project(i - cx + 1.1, j - cx + 0.4, H[i][j]); const k = Math.max(1, zoom);
+    const [X0, Y0] = project(i - cx, j - cx, H[i][j]); const X = Math.round(X0), Y = Math.round(Y0) + 1; const k = Math.max(1, Math.round(zoom));
+    R(X - k, Y - k, 3 * k, k, '#4a2e16'); // pied enfoncé dans le sol
     R(X, Y - 9 * k, k, 9 * k, '#7c4a24'); R(X - 3 * k, Y - 9 * k, 8 * k, 3 * k, '#d6a85c'); R(X - 2 * k, Y - 8 * k, 6 * k, k, '#7c4a24');
     return { x: X + k, y: Y - 12 * k, text: `Poste imposé${role ? ` : ${role}` : ''}`, color: '#fde68a' };
   }
@@ -339,9 +360,9 @@ export function createVoxelMountain() {
     for (const p of PROPS) anchor(p.cell[0], p.cell[1], () => drawProp(p, t));
     if (zoom >= 1.45) for (const d of state.divisions) { const [i, j] = atCell(d.t); anchor(i, j, () => drawDivision(d)); }
     for (const m of state.markers) { const [i, j] = atCell(m.t); anchor(i, j, () => drawMarker(m, t)); }
-    if (ev === 'role' && me) { const [i, j] = atCell(me.t); anchor(i, j, () => labels.push(signpost(i, j, state.event.role))); }
-    if (ev === 'pc') { const [i, j] = atCell(0.012); anchor(i, j, () => labels.push(pcBuilding())); }
-    if ((ev === 'gift' || ev === 'candy') && me) { const [i, j] = atCell(me.t); anchor(i, j, () => gift(t, me)); }
+    if (ev === 'role' && me) { const [i, j] = groundNear(...atCell(me.t)); anchor(i, j, () => labels.push(signpost(i, j, state.event.role))); }
+    if (ev === 'pc') { const [i, j] = groundNear(...atCell(0.012)); anchor(i, j, () => labels.push(pcBuilding(i, j))); }
+    if ((ev === 'gift' || ev === 'candy') && me) { const [i, j] = groundNear(...atCell(me.t)); anchor(i, j, () => gift(t, i, j)); }
     drawTerrain();
     if (ev === 'tallGrass') tallGrass(t);
     if (ev === 'superBall') labels.push(floatingBall(t));
