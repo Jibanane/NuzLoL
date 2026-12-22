@@ -71,6 +71,8 @@ async function boot() {
     const prev = S; S = JSON.parse(e.data);
     if (prev?.update?.version && S.update?.version && prev.update.version !== S.update.version) toast('Mise à jour installée', null, 'gold', S.update.latest?.message || '');
     if (!firstState && prev && S.lol.pickWarning && S.lol.pickWarning !== prev.lol.pickWarning) sfx.warn();
+    // une vraie partie tourne : les décors animés du site ralentissent pour lui laisser la machine
+    document.body.classList.toggle('lol-live', !S.lol.fake && ['GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase));
     const first = firstState; firstState = false;
     render();
     if (!cine.some((x) => x.rank === RANK.world)) syncMood();
@@ -983,7 +985,7 @@ async function mountVoxel() {
   const world = worldShown();
   vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best || (l != null && l >= i * 400), next: i === nextT, master: i === 7, label: `${S.tiers[t]}${i === 7 ? ' +' : ''}` })), markers, divisions, event: ev, fav: favArt(run),
     // World Event : phase en cours, spectres des morts et prisonniers des World Boss
-    mist: world ? { type: world.type, boss: S.worlds[world.type].boss, phase: world.phase, gauge: world.gauge, notches: world.notches, dir: (world.since * 1.7) % (Math.PI * 2) } : null, // dir : d'où vient la brume
+    mist: world ? { type: world.type, boss: S.worlds[world.type].boss, phase: world.phase, gauge: world.gauge, notches: world.notches, dir: world.dir ?? (world.since * 1.7) % (Math.PI * 2) } : null, // dir : d'où vient la brume
     walkers: Object.values(run.champions).filter((c) => (world?.phase !== 'horizon' && ((c.spectre && world?.type === 'mist') || (c.status === 'dead' && !c.exiled && world?.type === 'death') || c.frozen)) || captive(c) || c.status === 'revenant').slice(0, 14).map((c) => ({ id: `w:${c.key}`, kind: captive(c) || c.status === 'revenant' ? 'captive' : c.frozen ? 'frozen' : 'spectre', color: c.frozen ? WORLD_THEMES.ice.color : c.status === 'revenant' ? WORLD_THEMES.death.color : c.kidnappedBy === 'viego' || !captive(c) ? '#34d399' : WORLD_THEMES[c.kidnappedBy].color, label: `${c.nickname || cname(c.key)}${captive(c) ? ` · captif${c.kidnapLeft ? ` ${c.kidnapLeft} partie${c.kidnapLeft > 1 ? 's' : ''}` : ''}` : c.frozen ? ' · gelé' : c.status === 'revenant' ? ' · réanimé' : ''}`, icon: img(c.key), sprite: spriteUrl(c.key) })),
     // tombes des champions morts, plantées à l'altitude où ils sont tombés
     graves: Object.values(run.champions).filter((c) => c.status === 'dead').map((c) => ({ t: ladderT(c.diedLadder ?? 0), label: c.nickname || cname(c.key), shiny: c.shiny })) });

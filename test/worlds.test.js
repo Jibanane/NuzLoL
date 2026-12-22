@@ -28,6 +28,16 @@ const end = (r) => r.effects.find((e) => e.type === 'world' && e.step === 'end')
 const dead = (s, ...keys) => { for (const key of keys) s = E.dev(s, 'kill', { key }, { ctx }).state; return s; };
 const free = (s) => E.playable(s, ctx);
 
+test('chaque event se lève d\'un autre côté de la montagne', () => {
+  let s = six(), last = null;
+  for (const type of [...E.LIVE_WORLDS, ...E.LIVE_WORLDS, 'ice', 'ice']) {
+    s = E.dev({ ...structuredClone(s), world: null, event: null }, type === 'mist' ? 'mist' : 'world', { op: 'start', type }, { ctx }).state;
+    const dir = s.world.dir; assert.ok(dir >= 0 && dir < Math.PI * 2, type);
+    if (last != null) { const gap = Math.abs(Math.atan2(Math.sin(dir - last), Math.cos(dir - last))); assert.ok(gap > Math.PI / 2 - 1e-6, `${type} : ${gap}`); }
+    last = dir;
+  }
+});
+
 test('horizon silencieux, puis arrivée après la partie suivante, pour chaque event', () => {
   for (const type of E.WORLD_TYPES) {
     let r = dev(six(), 'start', { type });

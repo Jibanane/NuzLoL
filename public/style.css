@@ -1846,6 +1846,7 @@ body[data-event^="mist"] header .hb.evpill { background: linear-gradient(90deg, 
 .tag.rar-l { color: #fde68a; border-color: #b8860b; } .card .src-blade, .card .src-mist { background: rgba(52,211,153,.18); color: #6ee7b7; }
 
 .cine.mist { overflow: hidden; background: radial-gradient(circle, rgba(4,47,40,.82), rgba(1,10,10,.95)); } .cine.mist .reveal { position: relative; max-width: 900px; padding: 0 24px; } .cine.mist .txt { color: #d1fae5; } .cine.mist .muted { color: #a7c4bb; font-size: 18px; }
+.cine.mist > .mfog { position: absolute; inset: 0; } /* hors de la grille, sinon elle pousse la scène vers le bas */
 .mfog i { position: absolute; width: 90vw; height: 50vh; border-radius: 50%; background: radial-gradient(closest-side, rgba(52,211,153,.28), transparent); animation: mfog 5s ease-out both; } .mfog i:nth-child(1) { left: -50vw; top: 5vh; } .mfog i:nth-child(2) { right: -50vw; top: 35vh; animation-name: mfog2; } .mfog i:nth-child(3) { left: 5vw; bottom: -30vh; animation-duration: 7s; }
 @keyframes mfog { to { transform: translateX(45vw); } } @keyframes mfog2 { to { transform: translateX(-45vw); } }
 .mfaces { display: flex; justify-content: center; gap: 22px; margin: 22px 0 14px; } .mfaces figure { margin: 0; animation: revealin .5s calc(.35s + var(--i) * .22s) both; } .mfaces figcaption { margin-top: 8px; font-weight: 700; font-size: 16px; }

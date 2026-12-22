@@ -32,8 +32,15 @@ export function mistNobodyLeft(s, now, effects) {
 
 // ---------- déclenchement ----------
 // (le tirage est commun à tous les World Events : voir worlds.js)
+// Côté de la montagne où l'event se lève : au hasard, mais toujours loin (90° au moins) du précédent.
+// On lit la graine sans la faire avancer, pour ne pas changer les tirages qui suivent.
+export function nextDir(s) {
+  const turn = Math.PI * 2, r = s.rng / 2 ** 32;
+  s.worldDir = s.worldDir == null ? r * turn : (s.worldDir + turn / 4 + r * turn / 2) % turn;
+  return s.worldDir;
+}
 export function mistStart(s, now, ctx, effects) {
-  s.world = { type: 'mist', phase: 'horizon', game: 0, gauge: 0, choice: null, turns: [], since: s.counters.counted };
+  s.world = { type: 'mist', phase: 'horizon', game: 0, gauge: 0, choice: null, turns: [], since: s.counters.counted, dir: nextDir(s) };
   s.counters.worldLast = s.counters.counted;
   s.pcOpen = true;
   // rien n'annonce la brume : le joueur voit un Centre Pokémon ordinaire, et doit remarquer ce qui se lève au loin

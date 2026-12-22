@@ -300,6 +300,7 @@ function loop() {
     g.restore();
   }
   raf = parts.length ? requestAnimationFrame(loop) : null;
+  if (!raf) delete document.body.dataset.burst;
 }
 export function burst({ x = innerWidth / 2, y = innerHeight / 2, n = 120, colors = ['#f5c542', '#ef4444', '#60a5fa', '#34d399', '#a78bfa', '#fff'], star = false, speed = 9, grav = 0.18 } = {}) {
   if (!canvas) {
@@ -313,6 +314,7 @@ export function burst({ x = innerWidth / 2, y = innerHeight / 2, n = 120, colors
     const a = Math.random() * Math.PI * 2; const v = Math.random() * speed + 2;
     parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 3, grav, life: 70 + Math.random() * 50, size: 6 + Math.random() * 7, color: colors[Math.floor(Math.random() * colors.length)], rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, star: star || Math.random() < 0.2 });
   }
+  document.body.dataset.burst = '1';
   if (!raf) raf = requestAnimationFrame(loop);
 }
 

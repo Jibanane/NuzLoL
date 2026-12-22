@@ -30,10 +30,9 @@
   .k.owned { opacity: .45; }
   .k.bump { animation: bump .5s; }
   @keyframes bump { 30% { transform: scale(1.12); } }
-  #capture { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 18px; font-size: 16px; display: none; align-items: center; gap: 10px; border-color: #ef4444; animation: glow 1.6s ease-in-out infinite; }
-  @keyframes glow { 50% { box-shadow: 0 0 22px rgba(239,68,68,.7); } }
-  #event { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); padding: 6px 14px; font-size: 14px; display: none; border-color: #7c3aed; }
-  #warn { position: fixed; top: 30%; left: 50%; transform: translateX(-50%); background: #9a3412ee; padding: 14px 22px; border-radius: 12px; font-size: 20px; display: none; border: 2px solid #fb923c; }
+  #capture { position: fixed; top: 14px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 8px 18px; font-size: 16px; display: none; align-items: center; gap: 10px; border-color: #ef4444; box-shadow: 0 0 16px rgba(239,68,68,.55); }
+  #event { position: fixed; top: 62px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 6px 14px; font-size: 14px; display: none; border-color: #7c3aed; }
+  #warn { position: fixed; top: calc(var(--H, 100vh) * .3); left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); background: #9a3412ee; padding: 14px 22px; border-radius: 12px; font-size: 20px; display: none; border: 2px solid #fb923c; }
   #alert { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
   .al { display: flex; gap: 10px; align-items: center; padding: 8px 14px 8px 8px; min-width: 210px; font-size: 16px; font-weight: 800; animation: alin .45s cubic-bezier(.2,.9,.3,1.3); text-shadow: 0 2px 6px #000; }
   .al img { width: 42px; height: 42px; border-radius: 9px; border: 2px solid #000; }
@@ -60,8 +59,6 @@
   #pick .meta { font-size: 11.5px; color: #cbd5e1; margin-top: 5px; }
   .ball { display: inline-block; border-radius: 50%; background: linear-gradient(180deg, #ef4444 0 46%, #111 46% 54%, #f4f4f4 54%); border: 2px solid #111; position: relative; }
   .ball::after { content: ""; position: absolute; inset: 0; margin: auto; width: 30%; height: 30%; border-radius: 50%; background: #f4f4f4; border: 2px solid #111; }
-  .spin { animation: wob 1s ease-in-out infinite; }
-  @keyframes wob { 25% { transform: rotate(-15deg); } 75% { transform: rotate(15deg); } }
   .r { display: inline-grid; place-items: center; width: 40px; height: 40px; background: #fff; color: #dc2626; border: 3px solid #dc2626; border-radius: 8px; font: 900 32px Georgia, serif; }
   .hidden { display: none !important; }
   #cine { position: fixed; inset: 0; display: none; place-items: center; pointer-events: none; z-index: 50; }
@@ -96,13 +93,16 @@
   .c.must { border-radius: 10px; box-shadow: 0 0 0 2px var(--wc), 0 0 14px var(--wc); }
   #event.mist { border-color: #34d399; color: #d1fae5; }
   .al.mist { border-color: #34d399; box-shadow: 0 0 30px rgba(52,211,153,.45); }
-  #hint { position: fixed; top: 100px; left: 50%; transform: translateX(-50%); padding: 7px 16px; font-size: 14px; display: none; border-color: #34d399; color: #d1fae5; }
-  #admin { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); padding: 6px 16px; font-size: 14px; display: none; border-color: #f59e0b; color: #fde68a; }
+  #hint { position: fixed; top: 100px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 7px 16px; font-size: 14px; display: none; border-color: #34d399; color: #d1fae5; }
+  #admin { position: fixed; top: 140px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 6px 16px; font-size: 14px; display: none; border-color: #f59e0b; color: #fde68a; }
   @keyframes cfade { from { opacity: 0; } } @keyframes cfadeout { to { opacity: 0; } }
   @keyframes cpop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
+  /* la fenêtre peut être plus petite que l'écran : les largeurs se calculent sur la taille complète (--W) */
+  #team, #info, #side { width: max-content; max-width: calc(var(--W, 100vw) - 28px); }
+  #capture, #event, #hint, #admin, #warn, #hello { width: max-content; max-width: calc(var(--W, 100vw) / 2 - 40px); }
 </style>
 </head>
-<style>#hello { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: #0b1020e6; border: 2px solid #d97757; color: #fff; font: 700 14px system-ui, sans-serif; box-shadow: 0 6px 20px #0008; animation: hin .5s cubic-bezier(.2,1.6,.4,1); transition: opacity .8s; z-index: 99; } #hello.out { opacity: 0; } @keyframes hin { from { transform: translate(-50%, -30px); opacity: 0; } }
+<style>#hello { position: fixed; top: 14px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: #0b1020e6; border: 2px solid #d97757; color: #fff; font: 700 14px system-ui, sans-serif; box-shadow: 0 6px 20px #0008; animation: hin .5s cubic-bezier(.2,1.6,.4,1); transition: opacity .8s; z-index: 99; } #hello.out { opacity: 0; } @keyframes hin { from { transform: translate(-50%, -30px); opacity: 0; } }
 #joker { position: fixed; inset: 0; display: none; place-items: center; pointer-events: none; z-index: 60; background: radial-gradient(circle, rgba(10,14,30,.55), transparent 65%); }
 #joker.on { display: grid; animation: cfade .35s ease-out; } #joker.out { opacity: 0; transition: opacity .4s; }
 #joker .jbox { text-align: center; } #joker h2 { margin: 0 0 4px; font-size: 30px; font-weight: 900; text-shadow: 0 3px 10px #000; letter-spacing: .04em; } #joker p { margin: 0 0 12px; color: #cbd5e1; text-shadow: 0 2px 6px #000; }
@@ -111,7 +111,7 @@
 #joker .jres { margin-top: 14px; font-size: 26px; font-weight: 900; color: #f5c542; text-shadow: 0 3px 10px #000; min-height: 34px; }
 body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hint, body.off #warn, body.off #pick, body.off #kills { display: none !important; }</style>
 <style>
-#recap { position: fixed; top: 112px; left: 50%; transform: translateX(-50%); min-width: 380px; padding: 12px 16px 14px; border-radius: 16px; background: #0b1020ee; border: 2px solid #3b4a8a; color: #fff; font: 600 13px system-ui, sans-serif; box-shadow: 0 10px 30px #000a; z-index: 98; animation: rin .45s cubic-bezier(.2,1.5,.4,1); transition: opacity .6s, transform .6s; }
+#recap { position: fixed; top: 112px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); min-width: 380px; padding: 12px 16px 14px; border-radius: 16px; background: #0b1020ee; border: 2px solid #3b4a8a; color: #fff; font: 600 13px system-ui, sans-serif; box-shadow: 0 10px 30px #000a; z-index: 98; animation: rin .45s cubic-bezier(.2,1.5,.4,1); transition: opacity .6s, transform .6s; }
 #recap.out { opacity: 0; transform: translate(-50%, -16px); }
 @keyframes rin { from { transform: translate(-50%, -24px) scale(.92); opacity: 0; } }
 #recap h3 { margin: 0 0 8px; font-size: 15px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
@@ -125,7 +125,7 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hi
 <body>
 <div class="panel" id="team"></div>
 <div class="panel" id="info"></div>
-<div class="panel" id="capture"><span class="ball spin" style="width:22px;height:22px"></span><span id="captureTxt"></span></div>
+<div class="panel" id="capture"><span class="ball" style="width:22px;height:22px"></span><span id="captureTxt"></span></div>
 <div class="panel" id="event"></div>
 <div id="warn"></div>
 <div class="panel" id="hint"></div>
@@ -148,6 +148,33 @@ const img = (k) => `https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/c
 const $ = (id) => document.getElementById(id);
 let S = null; let lastKills = {};
 const play = (n) => { if (SOUND) sfx[n]?.(); };
+// n'écrit que ce qui a changé : sinon chaque message du serveur redessine tout l'overlay
+const written = new Map();
+const put = (id, html) => { if (written.get(id) === html) return; written.set(id, html); $(id).innerHTML = html; };
+
+// ---------- place occupée ----------
+// L'overlay prévient sa fenêtre (par le titre de la page) de la place qu'il lui faut, pour ne jamais
+// couvrir tout le jeu quand seuls quelques panneaux sont affichés.
+if (SOUND) {
+  let shrink = 0; let queued = 0; let now = '';
+  const send = (v) => { now = v; document.title = `nz:${v}`; };
+  const area = () => {
+    queued = 0;
+    if ($('cine').classList.contains('on') || $('joker').classList.contains('on') || $('recap') || document.body.dataset.burst) return 'full';
+    let w = 0, h = 0;
+    for (const el of document.querySelectorAll('.panel, #warn, #hello')) { const r = el.getBoundingClientRect(); if (r.width && r.height) { w = Math.max(w, r.right); h = Math.max(h, r.bottom); } }
+    const up = (n) => Math.ceil((n + 40) / 40) * 40; // marge pour les lueurs, et paliers pour ne pas bouger sans cesse
+    return w ? `${up(w)}x${up(h)}` : 'none';
+  };
+  const fits = (a, b) => b === 'full' || a === 'none' || (a !== 'full' && b !== 'none' && b !== '' && a.split('x').every((n, i) => +n <= +b.split('x')[i]));
+  const measure = () => {
+    const v = area(); clearTimeout(shrink); if (v === now) return;
+    // s'agrandir tout de suite, rétrécir après un court délai : pas de va-et-vient entre deux alertes
+    if (!now || !fits(v, now)) send(v); else shrink = setTimeout(() => send(area()), 1500);
+  };
+  window.nzFull = (w, h) => { document.documentElement.style.setProperty('--W', `${w}px`); document.documentElement.style.setProperty('--H', `${h}px`); measure(); };
+  new MutationObserver(() => { queued ||= setTimeout(measure, 30); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'data-burst'] });
+}
 
 const es = new EventSource('/api/stream' + (new URLSearchParams(location.search).get('sound') === '1' ? '?overlay=1' : ''));
 // petite bulle au lancement : on voit tout de suite que l'overlay tourne
@@ -363,20 +390,20 @@ function render() {
   const team = Object.values(run.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped' || c.status === 'revenant').sort((a, b) => a.link - b.link);
   const xpTo = (l) => S.xpTable[l - 1] || 1; const capOf = (c) => run.rules.levels.max + (c.ascended ? S.ascendedLevels : 0);
   const must = run.world?.phase === 'play' ? run.world.bearer || run.world.elu : null; $('team').style.setProperty('--wc', must ? THEMES[run.world.type].color : '');
-  $('team').innerHTML = '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : c.frozen ? 'frozen' : c.key === must ? 'must' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= capOf(c) ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join('');
+  put('team', '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : c.frozen ? 'frozen' : c.key === must ? 'must' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= capOf(c) ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join(''));
   const dead = Object.values(run.champions).filter((c) => c.status === 'dead').length;
-  $('info').innerHTML = `<span>${run.counters.wins}V ${run.counters.losses}D</span><span>☠ ${dead}</span>${run.lastRank ? `<span>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${run.boost?.superBall ? '<span>🔵 Super Ball</span>' : ''}`;
+  put('info', `<span>${run.counters.wins}V ${run.counters.losses}D</span><span>☠ ${dead}</span>${run.lastRank ? `<span>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${run.boost?.superBall ? '<span>🔵 Super Ball</span>' : ''}`);
   // Kills en direct + chances de drop
   const kills = S.lol.liveKills || {};
   const enemies = S.lol.liveEnemies || Object.keys(kills);
   const showKills = inGame && enemies.length;
   $('kills').classList.toggle('hidden', !showKills);
   if (showKills) {
-    $('kills').innerHTML = '<h4>Captures possibles</h4>' + enemies.map((k) => {
+    put('kills', '<h4>Captures possibles</h4>' + enemies.map((k) => {
       const n = kills[k] || 0;
       const bump = n > (lastKills[k] || 0);
       return `<div class="k ${run.champions[k] ? 'owned' : ''} ${bump ? 'bump' : ''}"><img src="${img(k)}"><span>${esc(names[k] || k)}</span><span class="n">${n ? '⚔ ' + n : ''}</span><span class="p">${n ? pct(run, k, n) : '–'}</span></div>`;
-    }).join('');
+    }).join(''));
     if (Object.entries(kills).some(([k, n]) => n > (lastKills[k] || 0))) play('click3');
   }
   lastKills = { ...kills };
@@ -391,11 +418,11 @@ function render() {
     const held = me.held ? S.items[me.held] : null;
     if (!pix.canvas.parentNode) $('pixbox').append(pix.canvas);
     pix.set(me.key, me.skin ?? 0, me.shiny);
-    $('pickinfo').innerHTML = `<div class="ph"><img src="${img(me.key)}"><div class="nm">${me.shiny ? '★ ' : ''}${esc(me.nickname || names[me.key])}<small>${me.nickname ? esc(names[me.key]) + ' · ' : ''}${me.stage ? '★'.repeat(me.stage) + ' · ' : ''}${me.games} parties</small></div><div class="lvl"><small>NIV.</small>${me.level}</div></div>
+    put('pickinfo', `<div class="ph"><img src="${img(me.key)}"><div class="nm">${me.shiny ? '★ ' : ''}${esc(me.nickname || names[me.key])}<small>${me.nickname ? esc(names[me.key]) + ' · ' : ''}${me.stage ? '★'.repeat(me.stage) + ' · ' : ''}${me.games} parties</small></div><div class="lvl"><small>NIV.</small>${me.level}</div></div>
       <div class="bar"><i style="width:${pctXp}%"></i></div>
       ${b.runes?.keystone ? `<div class="ru">Runes : <b>${esc(b.runes.keystone)}</b> · ${esc(b.runes.primary || '')} / ${esc(b.runes.secondary || '')}</div>` : '<div class="ru">Runes libres</div>'}
       ${(b.items || []).length ? `<div class="its">${b.items.slice(0, 6).map(it).join('')}</div>` : ''}
-      <div class="meta">${held ? `Tient : ${esc(held.name)} · ` : ''}${me.mood === 'angry' ? 'Mécontent · ' : ''}${me.inARow ? `${me.inARow} d'affilée` : 'Reposé'}</div>`;
+      <div class="meta">${held ? `Tient : ${esc(held.name)} · ` : ''}${me.mood === 'angry' ? 'Mécontent · ' : ''}${me.inARow ? `${me.inARow} d'affilée` : 'Reposé'}</div>`);
   }
   // Partie de capture ?
   const c = run.counters; const r = run.rules;

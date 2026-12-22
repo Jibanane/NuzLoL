@@ -31,6 +31,16 @@ for (let i = 0; i < N; i++) {
     tree[i][j] = H[i][j] > 1 && H[i][j] < 13 && rnd() < 0.22;
   }
 }
+// Rivage : jusqu'où on peut courir dans chaque direction sans quitter l'île (son contour est irrégulier).
+const RIM = Array.from({ length: 180 }, (_, n) => {
+  const a = (n / 180) * Math.PI * 2; let r = 0;
+  while (r < N / 2 && H[Math.round(cx + Math.cos(a) * (r + 0.25))]?.[Math.round(cx + Math.sin(a) * (r + 0.25))] > 0) r += 0.25;
+  return r;
+});
+// le point le plus étroit des environs, puis une moyenne : la course reste ronde, sans à-coups ni trou
+const RIM_MIN = RIM.map((_, n) => Math.min(...[-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map((d) => RIM[(n + d + 180) % 180])));
+const RUN = RIM.map((_, n) => { let m = 0; for (let d = -5; d <= 5; d++) m += RIM_MIN[(n + d + 180) % 180]; return m / 11 - 0.6; });
+const rimAt = (a) => { const f = ((((a / (Math.PI * 2)) % 1) + 1) % 1) * 180, n = Math.floor(f), q = f - n; return RUN[n % 180] * (1 - q) + RUN[(n + 1) % 180] * q; };
 // sentier en spirale de la base au sommet
 const path = []; const onPath = new Set();
 for (let k = 0; k <= 600; k++) {
@@ -377,8 +387,22 @@ export function createVoxelMountain() {
   // la brume qui approche : un banc sombre posé derrière l'île, dans une seule direction. On ne le voit
   // que lorsque la montagne est tournée de façon à l'avoir juste derrière elle.
   const farPuffs = Array.from({ length: 16 }, (_, i) => ({ da: (((i * 0.618) % 1) - 0.5) * 1.3, r: 21 + (i % 4) * 2, h: ((i * 5) % 7) * 1.3 - 5, w: 80 + ((i * 29) % 50), n: i % 3 }));
+  // Festival des Masques : pas de brume, seulement de minuscules lanternes qui flottent autour de la montagne
+  const FAR_LANTERNS = Array.from({ length: 16 }, (_, i) => ({ a: i * 2.39996, r: 20 + (i % 4) * 1.6, h: 3 + ((i * 7) % 16) * 1.5, v: 1 + (i % 3) * 0.25, c: [['#fef3c7', '#f59e0b'], ['#fdf4ff', '#c026d3'], ['#ffffff', '#818cf8']][i % 3], g: ['251,191,36', '217,70,239', '129,140,248'][i % 3] }));
+  function farLanterns(t, front) {
+    if (fog.type !== 'masks' || fog.far < 0.01) return;
+    const still = reduce.matches; const k = Math.max(1, Math.round(zoom * 0.8));
+    for (const [i, l] of FAR_LANTERNS.entries()) {
+      const a = l.a + (still ? 0 : (t / 42000) * l.v); const [X, Y, depth] = project(Math.cos(a) * l.r, Math.sin(a) * l.r, l.h + (still ? 0 : Math.sin(t / 1700 + i * 1.9) * 0.9));
+      if (depth >= 0 !== front) continue;
+      const q = still ? 0.9 : 0.8 + 0.2 * Math.sin(t / 500 + i * 2.3);
+      g.globalAlpha = fog.far * q; halo(X + k / 2, Y + k, 8 * k, l.g, 0.5);
+      g.globalAlpha = fog.far * q; R(X, Y - 2 * k, k, k, '#3b2a1c'); R(X - k, Y - k, 3 * k, 3 * k, l.c[1]); R(X, Y - k, k, 3 * k, l.c[0]); R(X, Y + 2 * k, k, k, l.c[1]); g.globalAlpha = 1;
+    }
+  }
   function farMist(t) {
     if (fog.far < 0.01) return;
+    if (fog.type === 'masks') { fog.dir = state.mist?.dir ?? fog.dir ?? 0; farLanterns(t, false); return; }
     const dir = state.mist?.dir ?? fog.dir ?? 0; fog.dir = dir;
     const facing = -project(Math.cos(dir), Math.sin(dir), 0)[2] / Math.SQRT2; // 1 : pile derrière la montagne
     const v = Math.max(0, Math.min(1, (facing - 0.72) / 0.24)); const a = v * v * (3 - 2 * v) * fog.far;
@@ -539,7 +563,7 @@ export function createVoxelMountain() {
       const cols = [['#f1f5f9', '#ffffff', '191,219,254'], ['#a855f7', '#f0abfc', '192,132,252'], ['#f472b6', '#fbcfe8', '244,114,182']];
       for (let q = 0; q < 11; q++) plant(ring(q * 0.571 + 0.1, N / 2 - 2 - (q % 3) * 2.6), lantern(t, q, cols));
       const [fi, fj] = groundNear(...pathAt(0.03)); plant([fi, fj], (X, Y, k) => { const f = flick(t, 1), f2 = flick(t, 5); halo(X, Y - 6 * k, 26 * k, '167,139,250', 0.5); R(X - 5 * k, Y - 2 * k, 10 * k, 2 * k, '#3b2a1c'); R(X - 4 * k, Y - (8 + f) * k, 8 * k, (6 + f) * k, '#7c3aed'); R(X - 3 * k, Y - (11 + f2) * k, 5 * k, (9 + f2) * k, '#c084fc'); R(X - k, Y - (9 + f) * k, 3 * k, (7 + f) * k, '#f5f3ff'); for (let q = 0; q < 5; q++) { const e = reduce.matches ? q / 5 : (t / 1500 + q / 5) % 1; R(X + Math.sin(q * 3 + e * 4) * 6 * k, Y - (10 + e * 22) * k, k, k, '#e9d5ff'); } });
-      const a = reduce.matches ? 0.8 : t / 4200; [[0, KIN_LAMB, { w: '#ffffff', k: '#312e5e', b: '#7dd3fc' }], [-0.34, KIN_WOLF, { k: '#1b1836', w: '#e2e8f0', b: '#7dd3fc' }]].forEach(([d, rows, pal]) => { const x = Math.cos(a + d) * (N / 2 - 1.2), y = Math.sin(a + d) * (N / 2 - 1.2), i = Math.round(cx + x), j = Math.round(cx + y); if (!H[i]?.[j]) return; anchor(i, j, () => { const [X, Y] = project(x, y, H[i][j]); const k = Math.max(1.5, zoom * 1.1); g.globalAlpha = fog.over; halo(X, Y - 4 * k, 10 * k, d ? '99,102,241' : '224,231,255', 0.5); sprite(X, Y - (reduce.matches ? 0 : Math.abs(Math.sin(t / 130 + d * 9)) * 2 * k), k, rows, pal); g.globalAlpha = 1; }); });
+      const a = reduce.matches ? 0.8 : t / 4200; [[0, KIN_LAMB, { w: '#ffffff', k: '#312e5e', b: '#7dd3fc' }], [-0.34, KIN_WOLF, { k: '#1b1836', w: '#e2e8f0', b: '#7dd3fc' }]].forEach(([d, rows, pal]) => { const r = rimAt(a + d), x = Math.cos(a + d) * r, y = Math.sin(a + d) * r, i = Math.round(cx + x), j = Math.round(cx + y); anchor(i, j, () => { const [X, Y] = project(x, y, H[i][j]); const k = Math.max(1.5, zoom * 1.1); g.globalAlpha = fog.over; halo(X, Y - 4 * k, 10 * k, d ? '99,102,241' : '224,231,255', 0.5); sprite(X, Y - (reduce.matches ? 0 : Math.abs(Math.sin(t / 130 + d * 9)) * 2 * k), k, rows, pal); g.globalAlpha = 1; }); });
     },
     // la porte du Royaume des morts, et ses crânes qui brûlent
     death(t) {
@@ -680,6 +704,7 @@ export function createVoxelMountain() {
       g.globalCompositeOperation = 'source-over';
       for (const x of pf2) if (x.p[2] >= 0) puff(x, (0.62 * theme().thick) / Math.max(1, zoom * 0.75));
     }
+    farLanterns(t, true);
     if (boat && boat.depth >= 0) boat.draw();
     if (fog.king > 0.01) labels.push(drawBoss(t));
     for (const x of ghosts) if (x.p[2] >= 0) drawSpectre(x, t);
@@ -746,7 +771,8 @@ export function createVoxelMountain() {
 
   function loop(t) {
     raf = requestAnimationFrame(loop);
-    if (!wrap.isConnected) return;
+    // 30 images par seconde au plus, et 4 pendant une partie : le jeu passe avant la montagne
+    if (!wrap.isConnected || t - last < (document.body.classList.contains('lol-live') ? 250 : 32)) return;
     fs = last ? Math.min(3, (t - last) / 40) : 1; last = t; fit();
     if (aim != null && !drag) { let d = aim - angle; d = Math.atan2(Math.sin(d), Math.cos(d)); angle += d * ease(0.12); if (Math.abs(d) < 0.01) aim = null; }
     else if (!drag && !reduce.matches) angle += vel * 2.4 * fs * (zoom > 1.3 ? 0.35 : 1);

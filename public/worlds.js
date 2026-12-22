@@ -139,9 +139,9 @@ export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S 
     await scene(T, e.tone === 'good' ? 'win' : e.tone === 'bad' ? 'lose' : '', `${e.step === 'ask' ? bossSvg(T) : `<div class="mking">${ico(T)}</div>`}<div class="txt">${esc(e.title)}</div>${e.keys?.length ? faces(e.keys) : ''}<div class="muted">${esc(e.text)}</div>`, 3800);
   }
   // effets propres aux objets et aux états laissés par les events
-  const small = (type, icon, key, title, text, ms = 2600) => scene(type, '', `<div class="sash"><img src="${img(key)}" alt=""><span class="fragico">${icon}</span></div><div class="txt">${esc(title)}</div><div class="muted">${esc(text)}</div>`, ms);
+  const small = (type, icon, key, title, text, ms = 2600) => scene(type, '', `<div class="sash"><img src="${img(key)}" alt="">${icon ? `<span class="fragico">${icon}</span>` : ''}</div><div class="txt">${esc(title)}</div><div class="muted">${esc(text)}</div>`, ms);
   const FX = {
-    revive: (e) => { sfx.evolution(); burst({ n: 110, star: true, colors: ['#bef264', ...GOOD.colors] }); return small('masks', ico('star'), e.key, `${cname(e.key)} revient à la vie`, e.how, 3000); },
+    revive: (e) => { sfx.evolution(); burst({ n: 110, star: true, colors: ['#bef264', ...GOOD.colors] }); return small('masks', '', e.key, `${cname(e.key)} revient à la vie`, e.how, 3000); },
     revenantEnd: (e) => { sfx.we('death', 'bad'); return small('death', ico('death'), e.key, `Le sursis de ${cname(e.key)} est terminé`, 'Il retourne parmi les morts.'); },
     wolfMask: (e) => { sfx.we('masks', 'bad'); return small('masks', itemIco('wolfMask'), e.key, 'Loup refuse que ça finisse', `Le Masque de Loup se brise : ${cname(e.key)} revient et ta run continue.`, 3600); },
     iceCrack: (e) => { sfx.we('ice', 'bad'); return small('ice', itemIco('trueIce'), e.key, `${cname(e.key)} tient bon`, e.left ? `La Glace pure se fissure : encore ${pl(e.left, 'défaite')}.` : 'La Glace pure a volé en éclats. La prochaine défaite sera la bonne.'); },

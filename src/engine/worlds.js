@@ -523,7 +523,7 @@ export function worldStart(s, type, now, ctx, effects, extra = {}) {
     s.counters.worldLast = s.counters.counted;
   }
   if (type === 'mist') return M.mistStart(s, now, ctx, effects);
-  s.world = { type, phase: 'horizon', game: 0, turns: [], ask: null, story: null, since: s.counters.counted, ...extra };
+  s.world = { type, phase: 'horizon', game: 0, turns: [], ask: null, story: null, since: s.counters.counted, dir: M.nextDir(s), ...extra };
   // rien ne l'annonce : le joueur voit un Centre Pokémon ordinaire, et doit remarquer ce qui se passe au loin
   s.pcOpen = true;
   s.event = { type: 'pc', name: EVENTS.pc.name, text: EVENTS.pc.text(), world: true };
