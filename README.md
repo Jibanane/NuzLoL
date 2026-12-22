@@ -17,6 +17,13 @@ Sans LoL, **`Lancer_Demo.bat`** ouvre un mode démo qui simule des parties.
 
 Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://localhost:3456/overlay.
 
+## Versions et patchnote
+
+Le bouton de version, en haut à droite, ouvre le patchnote. L'historique est dans `public/patches.js`, et la version doit rester la même dans `package.json`.
+
+- **Bug corrigé** (2.0.0 vers 2.0.1) : la correction s'ajoute au patchnote en cours. Il ne s'ouvre pas tout seul, une pastille apparaît sur le bouton.
+- **Petit ajout** (2.0.1 vers 2.1.0) et **grosse mise à jour** (2.1.0 vers 3.0.0) : une nouvelle entrée avec son décor. Le patchnote s'ouvre tout seul au premier lancement, après tous les autres pop-ups.
+
 ## Nouveautés v2
 
 - **Mises à jour automatiques** : à chaque lancement (puis toutes les 30 min), l'app vérifie le dépôt GitHub [Jibanane/NuzLoL](https://github.com/Jibanane/NuzLoL), télécharge la nouvelle version et redémarre toute seule. Tes runs (dossier `data/`) ne sont jamais touchées. Si le dépôt passe en privé, colle un jeton GitHub (accès « Contents : Read ») dans l'onglet Règles.

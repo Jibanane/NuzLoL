@@ -10,6 +10,7 @@ import { createMist, CORRUPT_TIP, FRAG_TIP } from '/mist.js';
 import { createWorlds, isWorld } from '/worlds.js';
 import { createItemUse } from '/useitem.js';
 import { THEMES as WORLD_THEMES, bossSvg } from '/bosses.js';
+import { createPatchnote } from '/patchnote.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -248,7 +249,7 @@ async function nextCine() {
 // une décision de World Event s'ouvre toute seule une fois les animations finies (et les surnoms donnés), une seule fois
 let askReady = false;
 function worldAsk() {
-  if (!askReady || cineBusy || wheelOpen || $('#nickModal') || $('#weTuto') || $('#tuto') || document.hidden) return;
+  if (!askReady || cineBusy || wheelOpen || $('#nickModal') || $('#weTuto') || $('#tuto') || $('#patch') || document.hidden) return;
   askReady = false; worlds.open();
 }
 // le World Event tel que le joueur l'a vu : la montagne et la musique ne changent qu'à son tour dans la file
@@ -1322,7 +1323,7 @@ function renderDev() {
     <section><h4>Events</h4><div class="row">${Object.entries(S.events).map(([k, n]) => `<button class="small" data-action="devEvent" data-type="${k}">${esc(n)}</button>`).join('')}<button class="small" data-action="devD" data-a="clearEvent">Annuler l'event</button></div></section>
     <section><h4>Objets</h4><div class="row">${Object.entries(S.items).map(([k, it]) => `<button class="small" data-action="devGive" data-item="${k}">${itemIco(k, it.icon)} +1 ${esc(it.name)}</button>`).join('')}</div></section>
     <section><h4>Divers</h4><div class="row"><button class="small" data-action="devD" data-a="wheel">🎡 Roue de test</button><button class="small" data-action="devD" data-a="pc">🏥 Ouvrir/fermer le PC</button><button class="small" data-action="devD" data-a="arenaWin">🏟 Valider l'arène</button><button class="small" data-action="devRival" data-lp="200">🏃 Rival +200</button><button class="small" data-action="devRival" data-lp="-200">Rival −200</button><button class="small" data-action="devJoker">🃏 Roue joker</button><button class="small" data-action="devDexReset">📕 Reset mon Pokédex</button></div></section></fieldset>
-    <section><h4>Aperçus</h4><div class="row"><a class="small btnlink" href="/overlay-test" target="_blank">🖥 Outil overlay</a><button class="small" data-action="devIntro">🎬 Lancer l'intro</button><button class="small" data-action="devSession">🌙 Bilan de la soirée</button></div></section>`;
+    <section><h4>Aperçus</h4><div class="row"><a class="small btnlink" href="/overlay-test" target="_blank">🖥 Outil overlay</a><button class="small" data-action="devIntro">🎬 Lancer l'intro</button><button class="small" data-action="devSession">🌙 Bilan de la soirée</button><button class="small" data-action="devPatch" title="Recharge la page comme au premier lancement de cette version">📜 Premier lancement du patchnote</button></div></section>`;
 }
 
 // ---------- animations ----------
@@ -1789,7 +1790,7 @@ function dexInfo(key) {
 // ---------- surnom obligatoire ----------
 let nickOpen = null;
 function checkNick() {
-  if (!S?.run || cineBusy || wheelOpen || $('#tuto') || $('#weTuto') || $('#weAsk')) return;
+  if (!S?.run || cineBusy || wheelOpen || $('#tuto') || $('#weTuto') || $('#weAsk') || $('#patch')) return;
   const c = Object.values(S.run.champions).find((x) => x.nickPending && ['team', 'pc', 'pension'].includes(x.status));
   if (!c) { $('#nickModal')?.remove(); nickOpen = null; worldAsk(); return; }
   if (nickOpen === c.key || $('#nickModal.fading')) return;
@@ -1889,6 +1890,14 @@ async function fragmentAnim(key) {
 const mist = createMist({ champId: (k) => champs[k]?.id, trophies: (t) => worlds.trophies(t), busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
 const itemUse = createItemUse({ S: () => S, esc, cname, capOf, card, byStatus, api, sfx, toast, go: (t) => { tab = t; location.hash = t; render(); } });
 const worlds = createWorlds({ esc, img, cname, champId: (k) => champs[k]?.id, cine: overlayCine, sfx, burst, toast, api, S: () => S });
+// le patchnote passe en dernier : après l'intro, le tutoriel, les animations, les surnoms et les décisions d'event
+const BUSY = '#intro, #tuto, #weTuto, #weAsk, #useBar, .modal, .catch, .cine, .trophypop, .pop:not(.hidden), #toasts .toast';
+const patchnote = createPatchnote({ esc, sfx, S: () => S, onClose: () => checkNick(), calm: () => {
+  const run = S?.run; if (!run || run.status === 'starter' || !localStorage.getItem('nuzlol-intro') || !localStorage.getItem('nuzlol-tuto2')) return false;
+  if (cineBusy || cine.length || wheelOpen || askReady || pointerHeld || document.hidden || ['ReadyCheck', 'ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase)) return false;
+  if (run.status === 'active' && run.rules.auto.spinWheel && run.pending.wheels.length && !(run.bag.honorBall > 0)) return false; // une roue va tourner toute seule
+  return !document.querySelector(BUSY) && !document.activeElement?.matches('input, textarea, select');
+} });
 async function sashAnim(key) {
   sfx.shake();
   await overlayCine(`<div class="reveal"><div class="sash"><img src="${img(key)}" alt=""><span>🥋</span></div><div class="txt">${esc(cname(key))} tient bon !</div><div class="muted">La Ceinture Force s'est brisée à sa place.</div></div>`, 'evolution', 2600);
@@ -1897,7 +1906,7 @@ async function sashAnim(key) {
 // Espace : lance la roue en attente
 document.addEventListener('keydown', (e) => {
   if (e.code !== 'Space' || e.repeat || e.target.matches('input,textarea,select,button')) return;
-  if (!S?.run?.pending?.wheels?.length || wheelOpen || $('#tuto') || $('#weTuto') || $('#weAsk')) return;
+  if (!S?.run?.pending?.wheels?.length || wheelOpen || $('#tuto') || $('#weTuto') || $('#weAsk') || $('#patch')) return;
   e.preventDefault(); sfx.click(); api('/api/run/wheel').catch(() => {});
 });
 
@@ -2025,6 +2034,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'rivalSave') { const list = (rivalPicker.list || []).filter((f) => rivalSel.has(f.puuid)); await api('/api/run/rivals', { list }); $('#rivalModal')?.remove(); sfx.item(); toast(list.length ? `Rival${list.length > 1 ? 's' : ''} : ${list.map((f) => f.name.split('#')[0]).join(' et ')}` : 'Plus de rival ami', null, 'gold', 'Ils grimpent la montagne avec toi.'); }
     else if (a === 'devMin') { const d = $('#devPanel'); d.classList.toggle('mini'); devSave(d); renderDev(); }
     else if (a === 'devIntro') startIntro(true);
+    else if (a === 'patchnote') patchnote.open();
+    else if (a === 'devPatch') { localStorage.removeItem('nuzlol-patch'); location.reload(); }
     else if (a === 'devJoker') await api('/api/dev/joker', {});
     else if (a === 'devDexReset') { if (dexArm && Date.now() - dexArm < 4000) { dexArm = 0; await api('/api/dex/reset'); toast('Pokédex remis à zéro', null, 'death', 'Seulement le tien : ceux des autres ne bougent pas.'); } else { dexArm = Date.now(); toast('Reset du Pokédex', null, 'warn', 'Clique encore dans les 4 s pour confirmer.'); } }
     else if (a === 'toggleTracking') { const on = !S.tracking; await api('/api/tracking', { on }); toast(on ? 'Suivi repris' : 'Suivi en pause', null, on ? 'gold' : '', on ? 'Tes prochaines parties compteront de nouveau.' : 'Les parties jouées maintenant ne compteront pas.'); }

@@ -1,6 +1,6 @@
 {
   "name": "nuzlol",
-  "version": "5.0.0",
+  "version": "2.0.0",
   "description": "Nuzlocke League of Legends, branché sur le client LoL, en solo ou à plusieurs",
   "type": "module",
   "private": true,
