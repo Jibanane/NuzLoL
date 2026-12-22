@@ -5,7 +5,7 @@ import { isMuted } from '/fx.js';
 
 // root : note grave, line : le thème (notes MIDI, 0 = silence), beat : durée d'une note en secondes, voice : timbre du thème, hit : moment du coup (part de la durée)
 const THEMES = {
-  mist: { root: 26, line: [50, 51, 50, 45, 46, 45, 41, 40, 38], beat: 0.78, voice: 'choir', hit: 0.8 },
+  mist: { root: 26, line: [50, 51, 50, 45, 46, 45, 41, 40, 38], beat: 0.6, voice: 'choir', hit: 0.56, wave: true },
   viego: { root: 26, line: [50, 53, 57, 56, 53, 51, 50], beat: 0.6, voice: 'choir', hit: 0.78, heart: true },
   ice: { root: 33, line: [57, 58, 57, 64, 63, 57, 58, 52, 51, 45], beat: 0.66, voice: 'glass', hit: 0.76, wind: true },
   masks: { root: 31, line: [55, 58, 62, 61, 55, 58, 63, 62, 54, 57, 60, 61, 55], beat: 0.5, voice: 'box', hit: 0.76, waltz: true },
@@ -39,6 +39,10 @@ export function omen(type, kind, dur) {
     f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + d * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + d);
     s.connect(f).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + d + 0.05);
   };
+  const crash = (t, d, v, f0) => {
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = noiseBuffer(); s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(110, t + d);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(f).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + d + 0.05);
+  };
   // le timbre du thème ; rien au-dessus du do 6, pour ne jamais percer les oreilles
   const VOICE = {
     choir: (t, n, d, v) => { for (const det of [-9, 7]) { tone(t, n, d * 1.5, { v: v * 0.55, cut: 520, to: 900, att: d * 0.35, det, vib: 12 }); } tone(t, n + 12, d * 1.4, { type: 'triangle', v: v * 0.5, cut: 1200, att: d * 0.4, vib: 14 }); },
@@ -62,6 +66,8 @@ export function omen(type, kind, dur) {
   else for (let x = t0 + 0.6, gap = T.heart ? 0.8 : 1.05; x < hit - 0.15; x += gap, gap = Math.max(0.17, gap * 0.87)) { const q = (x - t0) / (hit - t0); drum(x, 0.1 + 0.26 * q); if (T.waltz) { drum(x + gap / 3, 0.05 + 0.08 * q, 210, 90, 0.2); drum(x + (gap * 2) / 3, 0.05 + 0.08 * q, 210, 90, 0.2); } if (T.anvil && q > 0.3) [71.4, 78.7].forEach((n) => tone(x, n, 0.18, { type: 'square', v: 0.012 * q, cut: 2400, att: 0.002 })); }
   // le coup : le boss est là
   drum(hit, 0.55, 150, 24, 1.5); drum(hit + 0.03, 0.3, 80, 28, 1.1); hiss(hit, 0.7, 0.14, 2200, 140, 0.6);
+  // la vague : un grondement d'eau qui enfle, puis le fracas et le ressac
+  if (T.wave && kind === 'arrive') { hiss(t0, hit - t0, 0.2, 90, 620, 0.5); for (const [d, v, f, n] of [[1.1, 0.34, 1500, 0], [2.2, 0.2, 760, 0.12], [2.9, 0.12, 420, 0.5]]) crash(hit + n, d, v, f); }
   if (!away) for (const d of [0, 7, 12, 13, 18]) for (const det of [-6, 6]) tone(hit, T.root + 12 + d, Math.max(1, end - hit), { v: 0.03, cut: 1300, to: 260, att: 0.02, det });
   out.gain.setValueAtTime(0.9, Math.max(hit, end - 0.6)); out.gain.linearRampToValueAtTime(away ? 0 : 0.5, end + 0.8);
 

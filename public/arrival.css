@@ -6,7 +6,7 @@
 
 /* tutoriel : une vraie fenêtre, un peu transparente */
 .wt-box, .wt-box.skin { padding: 44px 48px 26px; border-radius: 22px; overflow: hidden; border: 2px solid rgba(110, 231, 183, .55); background: linear-gradient(180deg, rgba(10, 58, 51, .84), rgba(4, 26, 27, .9)); box-shadow: 0 30px 90px rgba(0, 0, 0, .55); }
-.wt-fog { inset: 0; background: none !important; -webkit-mask: none; mask: none; } .wt-fog .mfx { opacity: .16; } .wt-glow { background-position: -64px -46px; } .wt-page { min-height: 340px; }
+.wt-fog { inset: 0; background: none !important; -webkit-mask: none; mask: none; } .wt-fog .mfx { opacity: .16; } .wt-page { min-height: 340px; }
 .we .wt-box { border-color: var(--wl); background: linear-gradient(180deg, color-mix(in srgb, var(--w2) 84%, transparent), color-mix(in srgb, var(--w4) 90%, transparent)); }
 .we .wt-box.skin-ice { border-color: #a5dcf7; background: linear-gradient(180deg, rgba(35, 92, 133, .82), rgba(8, 29, 56, .9)); } .we .wt-box.skin-masks { border-color: #8b6fe0; background: linear-gradient(180deg, rgba(58, 40, 122, .82), rgba(20, 15, 51, .9)); } .we .wt-box.skin-death { border: 3px solid #465872; background: linear-gradient(180deg, rgba(22, 42, 58, .84), rgba(7, 11, 21, .92)); } .we .wt-box.skin-market { border-color: #c98a2b; background: linear-gradient(180deg, rgba(67, 38, 26, .86), rgba(23, 18, 38, .92)); }
 .wt-box.skin > .we-edge { top: 0; left: 0; right: 0; -webkit-mask: none; mask: none; }

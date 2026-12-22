@@ -9,10 +9,10 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
-    version: '2.1.1', date: '22 décembre 2026', name: 'Entrée en scène',
+    version: '2.1.2', date: '22 décembre 2026', name: 'Entrée en scène',
     theme: { sky: ['#0c0a1f', '#4a2c6e'], land: '#1a1430', color: '#c4b5fd' },
     stars: [
-      { ico: 'mountain', name: 'L\'arrivée des World Boss', text: 'La montagne gèle, la brume l\'engloutit ou un château sort du sol.' },
+      { ico: 'mountain', name: 'L\'arrivée des World Boss', text: 'La montagne gèle, la brume s\'abat sur elle comme une vague, ou un château sort du sol.' },
       { ico: 'star', name: 'Une vraie fenêtre de tutoriel', text: 'Survole les mots surlignés pour savoir ce qu\'ils veulent dire.' },
       { world: 'masks' },
     ],
@@ -32,6 +32,7 @@ export const PATCHES = [
       'La barre d\'event grandit un peu au survol.',
     ],
     fixes: [
+      { in: '2.1.2', text: 'La lueur qui suit la souris dans le tutoriel n\'est plus coupée.' },
       { in: '2.1.1', text: 'Les points du tutoriel sont centrés.' },
       { in: '2.1.1', text: 'Les noms des champions réanimés se cachent derrière la montagne.' },
       'Les musiques de Lissandra et de Kindred n\'ont plus de notes trop aiguës.',
