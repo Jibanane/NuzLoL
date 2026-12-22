@@ -1,4 +1,5 @@
 // Interface du NuzLoL (sans framework).
+import { veil, unveil, view, wheelWins } from '/veil.js';
 import { sfx, burst, shakeScreen, isMuted, setMuted } from '/fx.js';
 import { vol, setVolume } from '/audio.js';
 import { musicOn, setMusicOn, setMood } from '/music.js';
@@ -68,7 +69,7 @@ async function boot() {
   for (const c of cat.champions) champs[c.key] = c;
   const es = new EventSource('/api/stream');
   es.addEventListener('state', (e) => {
-    const prev = S; S = JSON.parse(e.data);
+    const prev = S; S = view(e.data);
     if (prev?.update?.version && S.update?.version && prev.update.version !== S.update.version) toast('Mise à jour installée', null, 'gold', S.update.latest?.message || '');
     if (!firstState && prev && S.lol.pickWarning && S.lol.pickWarning !== prev.lol.pickWarning) sfx.warn();
     // une vraie partie tourne : les décors animés du site ralentissent pour lui laisser la machine
@@ -244,10 +245,12 @@ function syncWorld() {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function reveal(key) { if (unveil(key)) { S = view(); render(); } }
 function onFx(effects) {
   if (effects.some((e) => e.type === 'world' || e.source === 'market')) askReady = true;
+  for (const k of wheelWins(effects)) veil(k); // il rejoint l'équipe à l'écran quand la roue s'arrête
   for (const e of effects) {
-    if (e.type === 'wheelSpun') { const market = effects.some((x) => x.type === 'capture' && x.source === 'market' && x.key === e.result); queueCine(() => showWheel(e.candidates, e.result, market ? { title: 'La roue de Tahm Kench', sub: '10 fois plus de chances de shiny', label: 'Gagné au Frog Market' } : {}), market ? RANK.world : RANK.capture); }
+    if (e.type === 'wheelSpun') { const market = effects.some((x) => x.type === 'capture' && x.source === 'market' && x.key === e.result); queueCine(() => showWheel(e.candidates, e.result, market ? { title: 'La roue de Tahm Kench', sub: '10 fois plus de chances de shiny', label: 'Gagné au Frog Market' } : {}).finally(() => reveal(e.result)), market ? RANK.world : RANK.capture); }
     else if (e.type === 'joker') queueCine(() => showWheel(e.candidates.map((key) => ({ key, weight: 1 })), e.key, { title: 'Roue joker', sub: `Tous tes champions sont bannis ou pris${POS_FR[e.position] ? ` · poste ${POS_FR[e.position]}` : ''}`, label: 'Joue pour cette partie' }), RANK.game);
     else if (e.type === 'capture') queueCine(async () => { while (document.getElementById('intro')) await new Promise((r) => setTimeout(r, 200)); return catchAnim(e.key, e.shiny, e.source); }, ['mist', 'world', 'market'].includes(e.source) ? RANK.world : RANK.capture);
     else if (e.type === 'death') queueCine(() => deathAnim(e.key, e.reason), RANK.game);
@@ -1388,7 +1391,7 @@ function showWheel(cands, result, opts = {}) {
         }
         if (k < 1) requestAnimationFrame(frame);
         else {
-          m.classList.add('won');
+          m.classList.add('won'); reveal(result);
           lights.classList.add('won');
           m.querySelector('.result').innerHTML = `<div class="wwin" style="--splash:url('${splash(result)}')"><img src="${img(result)}" alt=""><div><small>${esc(opts.label || 'La roue a choisi')}</small><b>${esc(cname(result))}</b></div></div>`;
           sfx.win();

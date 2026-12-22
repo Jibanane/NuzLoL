@@ -131,6 +131,7 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hi
 <script type="module">
 import { sfx, burst } from '/fx.js';
 import { itemIco } from '/icons.js';
+import { veil, unveil, view, wheelWins } from '/veil.js';
 import { bossSvg, THEMES } from '/bosses.js';
 const params = new URLSearchParams(location.search);
 const SOUND = params.get('sound') === '1';
@@ -174,7 +175,7 @@ if (SOUND) {
 const es = new EventSource('/api/stream' + (new URLSearchParams(location.search).get('sound') === '1' ? '?overlay=1' : ''));
 // petite bulle au lancement : on voit tout de suite que l'overlay tourne
 setTimeout(() => { const h = document.createElement('div'); h.id = 'hello'; h.textContent = 'Overlay NuzLoL actif · Ctrl+Maj+O pour masquer'; document.body.append(h); setTimeout(() => h.classList.add('out'), 5000); setTimeout(() => h.remove(), 5800); }, 400);
-es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); phaseTick(); recapTick(); });
+es.addEventListener('state', (e) => { S = view(e.data); render(); phaseTick(); recapTick(); });
 // Récap d'après-partie : quand une partie vient d'être comptée, on montre XP, LP, captures et morts au retour dans le client
 let recapPrev = null;
 const snapRun = (r) => r && { at: `${S.profile}:${r.createdAt}`, counted: r.counters.counted, wins: r.counters.wins, rank: r.lastRank, champs: Object.fromEntries(Object.values(r.champions).map((c) => [c.key, { st: c.status, level: c.level, xp: c.xp }])) };
@@ -222,6 +223,11 @@ function phaseTick() {
 }
 es.addEventListener('fx', (e) => {
   let list = JSON.parse(e.data);
+  // la roue du site tourne environ 9 secondes : d'ici là, ni alerte ni portrait
+  const won = wheelWins(list); if (won.length) {
+    const late = list.filter((f) => f.type === 'capture' && won.includes(f.key)); list = list.filter((f) => !late.includes(f)); won.forEach(veil);
+    setTimeout(() => { won.forEach(unveil); S = view(); render(); handleFx(late); }, 9000);
+  }
   // le contrat de Pyke concerne la partie en cours : il s'affiche tout de suite
   for (const f of list) if (f.type === 'world' && f.step === 'target') { weAlert(f, f.title, f.keys[0], f.text); play('corrupt'); }
   list = list.filter((f) => !(f.type === 'world' && f.step === 'target')); if (!list.length) return;

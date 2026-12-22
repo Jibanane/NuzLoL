@@ -26,20 +26,27 @@
 <div id="warn"></div>
 <div id="alert"></div>
 <script type="module">
+import { veil, unveil, view, wheelWins } from '/veil.js';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cat = await (await fetch('/api/catalog')).json();
 const names = Object.fromEntries(cat.champions.map((c) => [c.key, c.name]));
 const img = (k) => `https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/champion/${encodeURIComponent(k)}.png`;
 let S = null; let timer = null;
 const es = new EventSource('/api/stream');
-es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); });
+es.addEventListener('state', (e) => { S = view(e.data); render(); });
 es.addEventListener('fx', (e) => {
-  for (const f of JSON.parse(e.data)) {
+  const list = JSON.parse(e.data); const won = wheelWins(list); won.forEach(veil);
+  // la roue du site tourne environ 9 secondes : d'ici là, ni alerte ni portrait
+  if (won.length) setTimeout(() => { won.forEach(unveil); S = view(); render(); show(list.filter((f) => f.type === 'capture')); }, 9000);
+  show(won.length ? list.filter((f) => f.type !== 'capture') : list);
+});
+function show(list) {
+  for (const f of list) {
     if (f.type === 'capture') alert(`${f.shiny ? '✨ ' : ''}${names[f.key] || f.key} capturé !`, f.key, '');
     if (f.type === 'death') alert(`${names[f.key] || f.key} est mort`, f.key, 'death');
     if (f.type === 'event') alert(f.event.name, null, '');
   }
-});
+}
 function alert(text, key, cls) {
   const el = document.getElementById('alert');
   el.innerHTML = `<div class="alert ${cls}">${key ? `<img src="${img(key)}">` : ''}<span>${esc(text)}</span></div>`;

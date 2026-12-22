@@ -174,8 +174,8 @@ async function apply(fn) {
   if (state.status === 'over' && !store.history.some((h) => h.createdAt === state.createdAt)) {
     store.history.push({ createdAt: state.createdAt, endedAt: Date.now(), games: state.counters.counted, wins: state.counters.wins, captures: Object.keys(state.champions).length, bestTier: state.bestTier });
   }
+  pushFx(effects); // avant tout envoi d'état : l'interface doit savoir qu'une roue va tourner
   await saveStore();
-  pushFx(effects);
   push();
   shareEffects(effects);
   publishView();
