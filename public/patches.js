@@ -9,6 +9,25 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
+    version: '2.2.0', date: '22 décembre 2026', name: 'Profils et salon',
+    theme: { sky: ['#10122b', '#7a2f4f'], land: '#1c1730', color: '#f9a8d4' },
+    stars: [
+      { ico: 'multi', name: 'Le salon en un clic', text: 'NuzLoL l\'ouvre sur ton PC. Tu copies l\'invitation, ton ami la colle, et vous vous voyez.' },
+      { ico: 'trainer', name: 'Ton profil', text: 'Ton champion favori en photo, un de tes skins en fond. Tu le modifies dans Dresseur.' },
+      { ico: 'swords', name: 'La fiche des rivaux', text: 'Clique sur un rival : son équipe et son bilan s\'affichent au-dessus de son personnage.' },
+    ],
+    news: [
+      'Dans Multijoueur, chaque joueur du salon a sa carte. Un clic ouvre son profil : ses stats, ses champions, leurs titres, leurs surnoms et leurs skins.',
+      'Plus besoin de Lancer_Serveur.bat : le salon tourne dans NuzLoL, tant que son créateur le garde ouvert.',
+      'Un clic sur un rival, dans la liste ou sur la montagne, ouvre sa fiche. Son équipe s\'affiche si vous êtes dans le même salon.',
+    ],
+    better: [
+      'Un ami qui est aussi dans ton salon n\'apparaît plus en double dans les rivaux et sur la montagne.',
+      'Un rival pas encore classé attend au camp de base au lieu d\'être invisible.',
+    ],
+    fixes: [],
+  },
+  {
     version: '2.1.3', date: '22 décembre 2026', name: 'Entrée en scène',
     theme: { sky: ['#0c0a1f', '#4a2c6e'], land: '#1a1430', color: '#c4b5fd' },
     stars: [

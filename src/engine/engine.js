@@ -752,6 +752,17 @@ export function setFavorite(state, key) {
   s.favorite = key == null || s.favorite === key ? null : key;
   return { state: s, effects: [] };
 }
+// fond du profil : un splashart parmi les skins d'un de ses champions (null : suit le favori)
+export function setBackdrop(state, key, num) {
+  const s = clone(state);
+  if (key == null) { s.backdrop = null; return { state: s, effects: [] }; }
+  const c = s.champions[key];
+  if (!c || ['traded', 'gone'].includes(c.status)) throw new RuleError('Champion inconnu.');
+  // le skin d'évolution se calcule dans l'interface : un champion évolué peut donc en porter un hors de sa liste
+  if (!Number.isInteger(num) || num < 0 || num > 999 || (num !== 0 && !c.stage && c.skin !== num && !(c.skins || []).includes(num))) throw new RuleError('Skin non obtenu.');
+  s.backdrop = { key, num };
+  return { state: s, effects: [] };
+}
 export function setSkin(state, key, num) {
   const s = clone(state);
   const c = s.champions[key];
@@ -870,8 +881,10 @@ export function publicView(s) {
     world: W.publicWorld(s),
     conquest: s.conquest || null,
     favorite: s.favorite || null,
-    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted, fragment, kidnappedBy, exiled }) =>
-      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted: !!corrupted, fragment: !!fragment, kidnappedBy: kidnappedBy || null, exiled: !!exiled })),
+    backdrop: s.backdrop || null,
+    trainerLevel: trainerLevel(s),
+    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted, fragment, kidnappedBy, exiled, skin, skins, inARow, rescued, sinceLastPlayed, ascended }) =>
+      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted: !!corrupted, fragment: !!fragment, kidnappedBy: kidnappedBy || null, exiled: !!exiled, skin: skin ?? null, skins: skins || [], inARow: inARow || 0, rescued: !!rescued, sinceLastPlayed: sinceLastPlayed || 0, ascended: !!ascended })),
   };
 }
 
