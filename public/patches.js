@@ -9,7 +9,7 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
-    version: '2.1.2', date: '22 décembre 2026', name: 'Entrée en scène',
+    version: '2.1.3', date: '22 décembre 2026', name: 'Entrée en scène',
     theme: { sky: ['#0c0a1f', '#4a2c6e'], land: '#1a1430', color: '#c4b5fd' },
     stars: [
       { ico: 'mountain', name: 'L\'arrivée des World Boss', text: 'La montagne gèle, la brume s\'abat sur elle comme une vague, ou un château sort du sol.' },
@@ -32,6 +32,14 @@ export const PATCHES = [
       'La barre d\'event grandit un peu au survol.',
     ],
     fixes: [
+      { in: '2.1.3', text: 'Une sauvegarde abîmée est récupérée au lieu d\'être effacée.' },
+      { in: '2.1.3', text: 'Une mise à jour interrompue ne casse plus l\'app.' },
+      { in: '2.1.3', text: 'Une run ne reste plus bloquée avec une équipe vide ou un seul champion fatigué.' },
+      { in: '2.1.3', text: 'Annuler ne peut plus effacer une partie terminée.' },
+      { in: '2.1.3', text: 'La Partie rapide (Swiftplay) compte bien.' },
+      { in: '2.1.3', text: 'La carte Prochaine roulette affiche le bon nombre de LP.' },
+      { in: '2.1.3', text: 'Un joueur du salon ne peut plus faire planter l\'app des autres.' },
+      { in: '2.1.3', text: 'Tahm Kench ne dévore plus sans te demander le champion que tu viens de jouer.' },
       { in: '2.1.2', text: 'La lueur qui suit la souris dans le tutoriel n\'est plus coupée.' },
       { in: '2.1.1', text: 'Les points du tutoriel sont centrés.' },
       { in: '2.1.1', text: 'Les noms des champions réanimés se cachent derrière la montagne.' },

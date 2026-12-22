@@ -148,7 +148,7 @@ export function createVoxelMountain() {
   function stageAt(now) {
     const p = show.p = Math.max(0, Math.min(1, (now - show.start) / show.dur)); const q = show.kind === 'leave' ? 1 - p : p;
     const f = show.kind === 'boss' ? BOSS_IN(q) : (SHOW[show.type] || SHOW.ice)(q);
-    Object.assign(fog, { far: 0, ...f }); if (show.kind === 'leave') { fog.far = 0; if (show.type === 'mist') fog.king = part(q, 0.6, 1); }
+    Object.assign(fog, { far: 0, ...f }); if (show.kind === 'leave') { fog.far = 0; if (show.type === 'mist') { fog.king = part(q, 0.6, 1); fog.over = 1 - part(p, 0.12, 0.92); } } // la brume s'évapore sur place
     if (p >= 1) { const d = show.done; show = null; d?.(); }
   }
   let climb = null; // { from, to, start, dur, down, meters, onEnd }
@@ -467,48 +467,78 @@ export function createVoxelMountain() {
     const [X, Y] = project(Math.cos(dir) * 24, Math.sin(dir) * 24, 1); const q = reduce.matches ? 0.6 : 0.5 + 0.5 * Math.sin(t / 700) * Math.sin(t / 1900);
     g.globalAlpha = a * q * 0.75; g.fillStyle = theme().color; g.fillRect(Math.round(X), Math.round(Y), 2, 2); g.globalAlpha = 1;
   }
-  // Brume noire : une vague se lève au large, grossit, sa crête s'enroule, puis elle s'écrase sur la montagne. L'écume gicle, la brume passe par-dessus.
-  // Son profil, du pied (côté île) au dos (côté large) : [avancée vers le large, hauteur], pour une crête bien enroulée puis encore droite.
-  const CURL = [[-3, 0], [1.2, 0.12], [3.6, 0.34], [3.4, 0.58], [0.6, 0.78], [-3.2, 0.8], [-6.6, 0.66], [-7.4, 0.74], [-5.2, 0.92], [-1, 1], [3.5, 0.97], [8, 0.78], [13, 0.5], [19, 0.22], [27, 0]];
-  const FLAT = [[-9, 0], [-6, 0.1], [-3.4, 0.24], [-1.4, 0.4], [0.2, 0.56], [1.4, 0.7], [2.3, 0.82], [3, 0.92], [4, 0.98], [5.4, 1], [7.4, 0.94], [10.5, 0.74], [15, 0.46], [21, 0.2], [29, 0]];
-  const FACE = ['#07332f', '#0a4038', '#0d5145', '#0f6353', '#178a6c', '#7fe3bf', '#d9fbea', '#a7f3d0', '#5fd6ab', '#33b98d', '#1f9a76', '#178066', '#116a57', '#0c5146'];
+  // Brume noire : une vague de fumée spectrale se lève au large, comme pendant la Ruination. Son cœur est noir, sa crête luit,
+  // des visages et des griffes en sortent. Elle s'abat sur la montagne, l'engloutit, puis se dissipe.
+  // Profil, du pied (côté île) au dos (côté large) : [avancée vers le large, hauteur]
+  const CREST = [[-4, 0], [1, 0.14], [3.4, 0.36], [3, 0.6], [-0.5, 0.8], [-4.6, 0.78], [-7.6, 0.62], [-6.8, 0.84], [-2.5, 1], [3, 0.98], [8, 0.78], [13, 0.5], [19, 0.24], [27, 0.04]];
+  const onCrest = (v) => { const f = Math.max(0, Math.min(0.9999, v)) * (CREST.length - 1), i = Math.floor(f), q = f - i; return [CREST[i][0] + (CREST[i + 1][0] - CREST[i][0]) * q, CREST[i][1] + (CREST[i + 1][1] - CREST[i][1]) * q]; };
+  // volutes de fumée douce, creusées par un bruit pour qu'aucune ne soit ronde ; 0 = cœur presque noir, 1 = brume, 2 = lueur de la crête
+  let billows = null;
+  const billow = (n) => (billows ||= [['2,14,19', '9,44,46'], ['7,50,50', '26,122,106'], ['30,140,112', '150,255,214']].flatMap(([low, high], k) => [0, 1].map((m) => {
+    const S = 56, c = document.createElement('canvas'); c.width = S; c.height = S; const x = c.getContext('2d'); const mix = (q) => low.split(',').map((v, i) => Math.round(v * (1 - q) + high.split(',')[i] * q)).join(',');
+    const cell = (i, j) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 19 + m * 57) * 43758.5; return v - Math.floor(v); };
+    const noise = (u, v) => { const i = Math.floor(u), j = Math.floor(v), e = u - i, f = v - j, a = e * e * (3 - 2 * e), b = f * f * (3 - 2 * f); return (cell(i, j) * (1 - a) + cell(i + 1, j) * a) * (1 - b) + (cell(i, j + 1) * (1 - a) + cell(i + 1, j + 1) * a) * b; };
+    for (let py = 0; py < S; py += 1) for (let px = 0; px < S; px += 1) {
+      const u = px / S - 0.5, v = py / S - 0.5, f = noise(px / 11, py / 11) * 0.6 + noise(px / 5, py / 5) * 0.4, d = Math.hypot(u, v * 1.15) * 2;
+      const a = Math.max(0, Math.min(1, (1.08 - d) * 1.5 - (1 - f) * 0.95)); if (a < 0.04) continue;
+      const lit = Math.max(0, Math.min(1, (f - 0.35) * 1.5 - v * 0.9)); x.fillStyle = `rgba(${mix(Math.round(lit * 5) / 5)},${Math.round(a * 6) / 6 * (k === 2 ? 0.6 : 0.8)})`; x.fillRect(px, py, 1, 1);
+    }
+    return c;
+  })))[n];
+  const FACE = ['...ggggg...', '..ggggggg..', '.ggggggggg.', '.gddgggddg.', '.gdwdgdwdg.', '.gddgggddg.', '..gggdggg..', '...ggggg...', '...gdddg...', '...gdddg...', '....ddd....', '....ggg....'];
   let wave = [];
   function breaker(t) {
     const q = show.p, dir = fog.dir ?? 0, c = Math.cos(dir), s = Math.sin(dir); wave = [];
-    const SHORE = 16, SEG = 1.2, SIDE = 30, run = part(q, 0, HIT) * 0.35 + 0.65 * Math.min(1, q / HIT) ** 2.2, hit = Math.max(0, (q - HIT) / (1 - HIT)), past = Math.min(1, hit / 0.6); // elle accélère jusqu'au choc
+    const SHORE = 16, HALF = 35, run = part(q, 0, HIT) * 0.35 + 0.65 * Math.min(1, q / HIT) ** 2.2, hit = Math.max(0, (q - HIT) / (1 - HIT)), past = Math.min(1, hit / 0.72); // elle accélère jusqu'au choc
     const world = (along, side) => [c * along - s * side, s * along + c * side]; const ground = (x, y) => H[Math.round(x + cx)]?.[Math.round(y + cx)] || 0;
+    const rnd = (n) => { const v = Math.sin(n * 91.7) * 43758.5; return v - Math.floor(v); };
+    const up = part(q, 0, HIT * 0.8), x0 = 50 - (50 - SHORE) * run - (1 - (1 - past) ** 2) * 36, tall = (7 + 34 * up) * (1 - past) ** 1.3, fade = part(q, 0.01, 0.12) * (1 - part(past, 0.5, 1));
+    const put = (x, y, h, w, a, n, lift = 0) => { const p = project(x, y, h); wave.push({ z: p[2] + lift, x, y, draw() { g.globalAlpha = Math.min(1, a) * (n > 3 ? 0.62 : 1); if (n > 3) g.globalCompositeOperation = 'lighter'; g.imageSmoothingEnabled = false; const W = w * zoom; g.drawImage(billow(n), Math.round(p[0] - W / 2), Math.round(p[1] - W * 0.4), Math.round(W), Math.round(W * 0.8)); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; } }); };
+    // un point de la vague : v le long du profil, k d'un bord à l'autre (-1 à 1)
+    const at3 = (v, k, out = 0) => { const [d, h] = onCrest(v), edge = Math.cos(k * Math.PI / 2) ** 0.6, sway = Math.sin(k * 9 + t / 420) * 1.3 + Math.sin(k * 21 - t / 260) * 0.7; const [x, y] = world(x0 + (1 - edge) * 13 + sway + (d - out) * (0.45 + 0.55 * up), k * HALF); const gr = ground(x, y); return [x, y, Math.max(tall * edge * h * (1 + 0.1 * Math.sin(k * 14 + t / 340)) + out * 0.25, gr ? gr + 1 : 0), edge]; };
     if (past < 1) {
-      const up = part(q, 0, HIT * 0.8), bend = part(q, HIT * 0.35, HIT), x0 = 50 - (50 - SHORE) * run - (1 - (1 - past) ** 2) * 34, tall = (5 + 27 * up) * (1 - past) ** 1.6, a = part(q, 0.01, 0.1) * (1 - part(past, 0.55, 1));
-      const rows = []; for (let k = -SIDE; k <= SIDE; k++) {
-        const edge = Math.cos((k / SIDE) * Math.PI / 2) ** 0.6, top = tall * edge * (1 + 0.06 * Math.sin(k * 0.55 + t / 300) + 0.035 * Math.sin(k * 1.37 - t / 170)), bow = (1 - edge) * 13 + Math.sin(k * 0.36 + t / 500) * 0.9, cu = bend * (0.75 + 0.25 * Math.sin(k * 0.83)) * edge; // plus haute au milieu, les bords traînent
-        rows.push(CURL.map(([d, h], v) => { const [fd, fh] = FLAT[v]; const [x, y] = world(x0 + bow + (fd + (d - fd) * cu) * (0.35 + 0.65 * up), k * SEG); const g0 = ground(x, y); return [x, y, Math.max(top * (fh + (h - fh) * cu), g0 ? g0 + 0.6 : 0)]; })); // sur l'île, l'eau épouse le relief et passe par-dessus
+      // la fumée roule : elle monte par le dos, passe la crête et retombe devant
+      for (let n = 0; n < 540; n++) {
+        const u = (rnd(n) + t / 5200) % 1, v = 1 - u, k = (((n * 0.618) % 1) - 0.5) * 2, [x, y, h, edge] = at3(v, k), crest = 1 - Math.min(1, Math.abs(v - 0.58) / 0.16), r = rnd(n + 500);
+        const kind = crest > 0.2 && r < 0.8 ? 2 : crest > 0 || r < 0.36 ? 1 : 0; put(x, y, h, (kind === 2 ? 44 + r * 34 : 74 + r * 46) * (0.5 + 0.5 * edge), fade * Math.min(1, u * 7, v * 9) * (kind === 2 ? 0.9 : 0.96), kind * 2 + n % 2);
       }
-      const P = rows.map((r) => r.map((p) => project(...p)));
-      for (let k = 0; k < rows.length - 1; k++) for (let v = 0; v < CURL.length - 1; v++) {
-        const m = rows[k][v], n = rows[k + 1][v + 1], x = (m[0] + n[0]) / 2, y = (m[1] + n[1]) / 2, foam = v >= 5 && v <= 8; const A = P[k][v], B = P[k + 1][v], D = P[k + 1][v + 1], E = P[k][v + 1];
-        const r = Math.abs(Math.sin(k * 12.9 + v * 78.2) * 43758.5) % 1; const col = foam ? (r < 0.3 ? '#5fd6ab' : FACE[v]) : FACE[Math.max(0, Math.min(13, v + (r < 0.22 ? (v < 5 ? 1 : -1) : 0)))]; // un peu de grain, comme sur la montagne
-        wave.push({ z: (A[2] + D[2]) / 2 + v * 0.001, x, y, draw() { g.globalAlpha = a; g.fillStyle = g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.lineTo(D[0], D[1]); g.lineTo(E[0], E[1]); g.closePath(); g.fill(); g.stroke(); g.globalAlpha = 1; } });
-      }
-      // embruns arrachés à la crête, et brume qui roule à son pied
-      if (hit === 0) for (let n = 0; n < 110; n++) {
-        const k = ((n * 0.618) % 1 - 0.5) * 2, e = (t / 900 + n * 0.37) % 1, edge = Math.cos(k * Math.PI / 2) ** 0.6; const foot = n % 3 === 0, [x, y] = world(x0 + (1 - edge) * 13 + (foot ? -4 - e * 5 : -5 * bend + e * 15), k * SIDE * SEG);
-        const p = project(x, y, foot ? 1 : tall * edge * (1 + e * 0.16)); wave.push({ z: p[2] + (foot ? 0.5 : 0), x, y, draw() { drawPuff(n % 3, p[0], p[1], (foot ? 56 : 24 + e * 34) * zoom, a * up * (1 - e) * 0.9); } });
+      // des griffes de brume jaillissent de la crête vers la montagne
+      const reach = part(q, HIT * 0.3, HIT) * (1 - past);
+      for (let m = 0; m < 11; m++) { const k = -0.8 + m * 0.16 + Math.sin(t / 1300 + m) * 0.03, len = 9 + rnd(m) * 9; for (let j = 0; j < 12; j++) { const f = j / 11, [x, y, h] = at3(0.5, k + Math.sin(t / 380 + m * 2 + f * 4) * 0.03 * f, f * len * reach); put(x, y, h * (1 + 0.16 * Math.sin(f * Math.PI)) - f * f * 9 * reach, 46 * (1 - f * 0.72), fade * reach * (1 - f * 0.4), f > 0.3 ? 5 : 3, 0.4); } }
+      // des visages hurlent dans la vague
+      for (let m = 0; m < 6; m++) {
+        const life = (t / 2300 + m * 0.37) % 1, k = -0.68 + ((m * 0.618) % 1) * 1.36, [x, y, h] = at3(0.3 + 0.18 * life, k, 2 + life * 5), p = project(x, y, h), a = fade * up * Math.sin(life * Math.PI) * 0.6, z = Math.max(1, Math.round((2.6 + rnd(m) * 1.6) * zoom)), open = Math.round(life * 2);
+        wave.push({ z: p[2] + 1.5, x, y, draw() { FACE.forEach((row, j) => [...row].forEach((ch, i) => { if (ch === '.') return; g.globalAlpha = a * (ch === 'g' ? 0.8 - j * 0.03 : 1); g.fillStyle = ch === 'g' ? '#7ff0c8' : ch === 'w' ? '#f0fff8' : '#04211f'; g.fillRect(Math.round(p[0]) + (i - 5) * z, Math.round(p[1]) + (j - 6 + (j > 9 ? open : 0)) * z, z, z * (j === 9 ? 1 + open : 1)); })); g.globalAlpha = 1; } });
       }
     }
-    // l'écume jaillit au point d'impact et retombe par-dessus le sommet
-    if (hit > 0 && hit < 0.8) for (let n = 0; n < 190; n++) {
-      const u = (n * 0.618) % 1, w = (n * 0.414) % 1, e = (hit - w * 0.04) * 5.2; if (e < 0) continue; const h = 4 + w * 14 + (30 + u * 46) * e - 24 * e * e; if (h < 0) continue;
-      const [x, y] = world(SHORE - 5 - e * (3 + w * 13), ((n * 0.27) % 1 - 0.5) * 38 * (0.7 + e * 0.4)); if (h < ground(x, y)) continue; const p = project(x, y, h), a = 1 - part(hit, 0.4, 0.8), z = Math.max(2, Math.round((2 + n % 3) * zoom));
-      wave.push({ z: p[2], x, y, air: true, draw() { if (n % 3) { g.globalAlpha = a; g.fillStyle = ['#ecfdf5', '#a7f3d0', '#6ee7b7'][n % 7 % 3]; g.fillRect(Math.round(p[0]), Math.round(p[1]), z, z); g.globalAlpha = 1; } else drawPuff(n % 2, p[0], p[1], (26 + (n * 7) % 34) * zoom, a * 0.9); } });
+    // le choc : la brume jaillit en panaches au-dessus du sommet, puis retombe en s'effilochant
+    if (hit > 0 && hit < 0.9) for (let n = 0; n < 130; n++) {
+      const u = (n * 0.618) % 1, w = (n * 0.414) % 1, e = (hit - w * 0.05) * 3.4; if (e < 0) continue; const [x, y] = world(SHORE - 6 - e * (4 + w * 12), ((n * 0.27) % 1 - 0.5) * 40 * (0.7 + e * 0.3));
+      const h = Math.max(ground(x, y) + 1, 6 + w * 12 + (20 + u * 34) * (1 - Math.exp(-e * 2.4)) - e * e * 3.5); put(x, y, h, (50 + ((n * 7) % 44)) * (0.6 + e * 0.5), Math.min(1, e * 6) * (1 - part(hit, 0.3, 0.9)) * 0.85, (n % 5 < 2 ? 2 : n % 5 < 4 ? 1 : 0) * 2 + n % 2, 2);
+    }
+    // des âmes filent devant elle
+    for (let n = 0; n < 16; n++) {
+      const life = (t / 1900 + n * 0.31) % 1, k = (((n * 0.414) % 1) - 0.5) * 1.7, a = fade * Math.sin(life * Math.PI); if (a < 0.02) continue;
+      for (let j = 0; j < 9; j++) { const l = life - j * 0.012, [x, y] = world(x0 + 6 - l * 34, k * HALF + Math.sin(l * 9 + n) * 3), p = project(x, y, Math.max(ground(x, y) + 2, tall * (0.35 + 0.6 * rnd(n)) + Math.sin(l * 12 + n) * 2)); const z = Math.max(1, Math.round((j < 2 ? 3 : 2) * zoom)); wave.push({ z: p[2], x, y, draw() { g.globalAlpha = a * (1 - j / 9); g.fillStyle = j < 2 ? '#e6fff5' : '#5eead4'; g.fillRect(Math.round(p[0]), Math.round(p[1]), z, z); g.globalAlpha = 1; } }); }
     }
     wave.sort((m, n) => m.z - n.z);
     // au-dessus de l'île, chaque morceau se dessine avec sa case : le relief le cache comme il faut
-    wave = wave.filter((p) => { const i = Math.round(p.x + cx), j = Math.round(p.y + cx); if (p.air || !H[i]?.[j]) return true; anchor(i, j, p.draw); return false; });
+    wave = wave.filter((p) => { const i = Math.round(p.x + cx), j = Math.round(p.y + cx); if (!H[i]?.[j]) return true; anchor(i, j, p.draw); return false; });
+  }
+  // le départ : des volutes montent du sol partout sur la montagne, s'amincissent et disparaissent
+  function steam(t) {
+    wave = []; const p = show.p;
+    for (let n = 0; n < 150; n++) {
+      const start = ((n * 0.618) % 1) * 0.6, e = (p - start) / 0.38; if (e <= 0 || e >= 1) continue; const a = n * 2.4, r = 19 * Math.sqrt((n * 0.414) % 1), x = Math.cos(a) * r + Math.sin(t / 900 + n) * e * 2, y = Math.sin(a) * r, gr = H[Math.round(x + cx)]?.[Math.round(y + cx)] || 0;
+      const [X, Y, z] = project(x, y, gr + 2 + e * 24), w = (26 + (n * 7) % 26) * (1 - e * 0.35) * zoom, al = Math.sin(Math.min(1, e * 1.25) * Math.PI) * 0.55 * (1 - part(p, 0.8, 1));
+      const draw = () => { g.globalAlpha = Math.max(0, al); g.imageSmoothingEnabled = false; g.drawImage(billow(2 + n % 4), Math.round(X - w / 2), Math.round(Y - w * 0.7), Math.round(w), Math.round(w * (0.8 + e * 0.9))); g.globalAlpha = 1; }; // elle s'étire en montant
+      const i = Math.round(x + cx), j = Math.round(y + cx); if (H[i]?.[j]) anchor(i, j, draw); else wave.push({ z, draw });
+    }
   }
   const drawWave = (front) => { for (const p of wave) if (p.z >= 0 === front) p.draw(); };
-  // Viego se lève ou la brume s'en va : une bouffée traverse l'île et se dissipe
+  // Viego se lève : une bouffée traverse l'île et se dissipe
   function surge(t) {
-    const q = show.kind === 'leave' ? 1 - show.p : show.p; const peak = show.kind === 'boss' ? 0.5 * Math.sin(Math.PI * q) : part(q, 0.12, 0.6) * (1 - part(q, 0.74, 1)); if (peak < 0.01) return;
+    const q = show.p, peak = 0.5 * Math.sin(Math.PI * q); if (peak < 0.01) return;
     const dir = fog.dir ?? 0, c = Math.cos(dir), s = Math.sin(dir);
     for (let n = 0; n < 170; n++) {
       const u = (n * 0.618) % 1, side = (((n * 0.414) % 1) - 0.5) * 46, along = 40 - part(q, 0.08 + u * 0.18, 0.55 + u * 0.2) * (34 + u * 44), r = Math.hypot(along, side);
@@ -518,7 +548,7 @@ export function createVoxelMountain() {
   }
   // le mur de brume, loin derrière la montagne : il roule lentement, des yeux s'y allument
   function mistWall(t) {
-    const k = fog.wall * theme().thick; if (k < 0.01) return; const deep = theme().puff[2], eyes = theme().puff[0];
+    if (fog.type === 'mist') return; const k = fog.wall * theme().thick; if (k < 0.01) return; const deep = theme().puff[2], eyes = theme().puff[0];
     const drift = reduce.matches ? 0 : t / 90; const base = LH * (1.02 - 0.56 * k) + (zoom - 1) * 26;
     const gr = g.createLinearGradient(0, base - 70, 0, LH); gr.addColorStop(0, `rgba(${deep},0)`); gr.addColorStop(0.35, `rgba(${deep},${0.55 * k})`); gr.addColorStop(1, `rgba(${deep},${0.85 * k})`);
     g.fillStyle = gr; g.fillRect(0, base - 70, LW, LH - base + 70);
@@ -922,7 +952,9 @@ export function createVoxelMountain() {
     sea(t); backdrop(t); farMist(t); mistWall(t); necropolis(t, false);
     const boat = fog.type === 'market' && (fog.king > 0.01 || fog.far > 0.01) ? drawBoat(t) : null; if (boat?.depth < 0) boat.draw();
     for (const x of cl) if (x.p[2] < 0) cloud(x, 0.16);
-    const pf2 = fog.over > 0.01 ? puffs.map((c, n) => { if (!reduce.matches) c.a += 0.0022 * c.v * fs; if (fog.type !== 'mist' || !show || show.kind === 'boss') return { c, p: project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h), a: fog.over };
+    const pf2 = fog.over > 0.01 ? puffs.map((c, n) => { if (!reduce.matches) c.a += 0.0022 * c.v * fs; if (fog.type === 'mist' && show?.kind === 'leave') { // elle s'évapore : chaque nappe monte, s'étire et s'efface à son tour
+        const e = part(show.p, ((n * 0.618) % 1) * 0.5, 0.45 + ((n * 0.618) % 1) * 0.5); return { c, p: project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h + e * (16 + n % 9)), a: (1 - e) ** 1.4 }; }
+      if (fog.type !== 'mist' || !show || show.kind === 'boss') return { c, p: project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h), a: fog.over };
       const q = part(fog.over * 1.7 - ((n * 0.618) % 1) * 0.7, 0, 1), d = (fog.dir ?? 0) + (((n * 0.37) % 1) - 0.5) * 1.5, x = Math.cos(d) * 44, y = Math.sin(d) * 44; // elle roule du large jusqu'à sa place
       return { c, p: project(x + (Math.cos(c.a) * c.r - x) * q, y + (Math.sin(c.a) * c.r - y) * q, c.h * (0.25 + 0.75 * q)), a: Math.min(1, q * 1.8) }; }) : [];
     const puff = ({ c, p, a: q }, a) => drawPuff(c.n, p[0], p[1], c.w * zoom * 1.35, a * q);
@@ -930,7 +962,7 @@ export function createVoxelMountain() {
     const walkers = state.walkers || []; const ghosts = walkers.filter((w) => w.kind === 'spectre').map((w, i) => orbit(w, i, t));
     for (const x of ghosts) if (x.p[2] < 0) drawSpectre(x, t);
     // tout ce qui est posé sur la montagne est dessiné avec sa case : le relief peut le cacher
-    anchors = new Map(); if (fog.type === 'conquest' && fog.over > 0.01) warBanners(t); if (fog.over > 0.01) SCENERY[fog.type]?.(t); if (fog.type === 'death') crackGlow(t); if (show?.type === 'mist' && show.kind === 'arrive') { breaker(t); drawWave(false); }
+    anchors = new Map(); if (fog.type === 'conquest' && fog.over > 0.01) warBanners(t); if (fog.over > 0.01) SCENERY[fog.type]?.(t); if (fog.type === 'death') crackGlow(t); if (show?.type === 'mist' && show.kind !== 'boss') { if (show.kind === 'arrive') breaker(t); else steam(t); drawWave(false); }
     const atCell = (t) => pathAt(Math.min(topT(), Math.max(0, t)));
     for (const c of state.camps) { const [i, j] = atCell(c.t); anchor(i, j, () => drawCamp(c, t)); }
     for (const p of PROPS) anchor(p.cell[0], p.cell[1], () => drawProp(p, t));
@@ -957,7 +989,7 @@ export function createVoxelMountain() {
       g.globalCompositeOperation = 'source-over';
       for (const x of pf2) if (x.p[2] >= 0) puff(x, (0.62 * theme().thick) / Math.max(1, zoom * 0.75));
     }
-    if (show?.type === 'mist') { if (show.kind === 'arrive') drawWave(true); else surge(t); }
+    if (show?.type === 'mist') { if (show.kind === 'arrive' || show.kind === 'leave') drawWave(true); else surge(t); }
     farLanterns(t, true); necropolis(t, true);
     if (boat && boat.depth >= 0) boat.draw();
     if (fog.king > 0.01) labels.push(drawBoss(t));

@@ -39,10 +39,16 @@ export function omen(type, kind, dur) {
     f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + d * 0.7); g.gain.linearRampToValueAtTime(0.0001, t + d);
     s.connect(f).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + d + 0.05);
   };
-  const crash = (t, d, v, f0) => {
-    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = noiseBuffer(); s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(110, t + d);
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + d); s.connect(f).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + d + 0.05);
+  const breath = (t, d, v, from, to, q, att = 0.6) => { // souffle : un bruit filtré, jamais assez large pour sonner comme de l'eau
+    const s = c.createBufferSource(), f = c.createBiquadFilter(), f2 = c.createBiquadFilter(), g = c.createGain(); s.buffer = noiseBuffer(); s.loop = true; s.playbackRate.value = 0.7; f.type = 'bandpass'; f.Q.value = q; f2.type = 'lowpass'; f2.frequency.value = 1500;
+    f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + d * att); g.gain.linearRampToValueAtTime(0.0001, t + d);
+    s.connect(f).connect(f2).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + d + 0.05);
   };
+  const moan = (t, a, b, d) => { for (const det of [-14, 0, 11]) { // plainte lointaine qui glisse vers le grave
+    const o = c.createOscillator(), f = c.createBiquadFilter(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain(); o.type = 'triangle'; o.detune.value = det; o.frequency.setValueAtTime(midi(a), t); o.frequency.exponentialRampToValueAtTime(midi(b), t + d); l.frequency.value = 4.6; lg.gain.value = 22; l.connect(lg).connect(o.detune);
+    f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 2; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.045, t + d * 0.35); g.gain.linearRampToValueAtTime(0.0001, t + d); o.connect(f).connect(g).connect(out); o.start(t); l.start(t); o.stop(t + d + 0.05); l.stop(t + d + 0.05);
+  } };
+  if (T.wave && away) breath(t0 + 0.6, dur - 0.8, 0.26, 260, 900, 2.2, 0.3); // la brume s'évapore dans un long soupir
   // le timbre du thème ; rien au-dessus du do 6, pour ne jamais percer les oreilles
   const VOICE = {
     choir: (t, n, d, v) => { for (const det of [-9, 7]) { tone(t, n, d * 1.5, { v: v * 0.55, cut: 520, to: 900, att: d * 0.35, det, vib: 12 }); } tone(t, n + 12, d * 1.4, { type: 'triangle', v: v * 0.5, cut: 1200, att: d * 0.4, vib: 14 }); },
@@ -66,8 +72,13 @@ export function omen(type, kind, dur) {
   else for (let x = t0 + 0.6, gap = T.heart ? 0.8 : 1.05; x < hit - 0.15; x += gap, gap = Math.max(0.17, gap * 0.87)) { const q = (x - t0) / (hit - t0); drum(x, 0.1 + 0.26 * q); if (T.waltz) { drum(x + gap / 3, 0.05 + 0.08 * q, 210, 90, 0.2); drum(x + (gap * 2) / 3, 0.05 + 0.08 * q, 210, 90, 0.2); } if (T.anvil && q > 0.3) [71.4, 78.7].forEach((n) => tone(x, n, 0.18, { type: 'square', v: 0.012 * q, cut: 2400, att: 0.002 })); }
   // le coup : le boss est là
   drum(hit, 0.55, 150, 24, 1.5); drum(hit + 0.03, 0.3, 80, 28, 1.1); hiss(hit, 0.7, 0.14, 2200, 140, 0.6);
-  // la vague : un grondement d'eau qui enfle, puis le fracas et le ressac
-  if (T.wave && kind === 'arrive') { hiss(t0, hit - t0, 0.2, 90, 620, 0.5); for (const [d, v, f, n] of [[1.1, 0.34, 1500, 0], [2.2, 0.2, 760, 0.12], [2.9, 0.12, 420, 0.5]]) crash(hit + n, d, v, f); }
+  // la Brume noire : un souffle qui enfle, des murmures et des plaintes, puis une longue expiration quand elle s'abat
+  if (T.wave && kind === 'arrive') {
+    breath(t0, hit - t0 + 0.2, 0.3, 240, 620, 3); breath(t0 + 1, hit - t0 - 0.8, 0.12, 620, 1150, 7);
+    for (let i = 0; i < 11; i++) { const x = t0 + 0.7 + i * 0.36; breath(x, 0.42, 0.05 + i * 0.008, 760 + (i * 311) % 620, 560 + (i * 173) % 480, 9); } // murmures
+    for (const [x, n, m, d] of [[0.9, 57, 53, 1.8], [2.3, 60, 55, 1.6], [3.3, 63, 56, 1.5], [hit - t0 + 0.1, 58, 45, 2.6]]) moan(t0 + x, n, m, d);
+    breath(hit - 0.1, 2.9, 0.42, 820, 170, 1.4, 0.12); breath(hit + 0.5, 2.6, 0.14, 1050, 380, 6, 0.4);
+  }
   if (!away) for (const d of [0, 7, 12, 13, 18]) for (const det of [-6, 6]) tone(hit, T.root + 12 + d, Math.max(1, end - hit), { v: 0.03, cut: 1300, to: 260, att: 0.02, det });
   out.gain.setValueAtTime(0.9, Math.max(hit, end - 0.6)); out.gain.linearRampToValueAtTime(away ? 0 : 0.5, end + 0.8);
 
