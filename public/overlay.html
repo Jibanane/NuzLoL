@@ -51,7 +51,7 @@ function render() {
   document.getElementById('team').innerHTML = team.map((c) => `<div class="c ${c.shiny ? 'shiny' : ''} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><span class="lv">${c.level}</span></div>`).join('');
   document.getElementById('team').style.display = team.length ? '' : 'none';
   const dead = run ? Object.values(run.champions).filter((c) => c.status === 'dead').length : 0;
-  document.getElementById('info').innerHTML = run ? `${run.counters.wins}V ${run.counters.losses}D · ☠ ${dead}${run.event ? ` · ${esc(run.event.name)}` : ''}` : '';
+  document.getElementById('info').innerHTML = run ? `${run.counters.wins}V ${run.counters.losses}D · ☠ ${dead}${run.world ? ` · Brume noire${run.world.phase === 'horizon' ? '' : ` (jauge ${run.world.gauge})`}` : run.event ? ` · ${esc(run.event.name)}` : ''}` : '';
   document.getElementById('warn').innerHTML = S?.lol?.pickWarning ? `<div class="warn">⚠ ${esc(S.lol.pickWarning)}</div>` : '';
 }
 </script>

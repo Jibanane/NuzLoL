@@ -80,6 +80,15 @@
   #cine.death { background: radial-gradient(circle, rgba(70,0,0,.8), rgba(0,0,0,.9) 70%); }
   #cine.death .cbig { color: #ef4444; }
   #cine.death img { filter: grayscale(1) brightness(.75); border-color: #7f1d1d; }
+  #cine.mist { background: radial-gradient(circle, rgba(4,60,48,.8), rgba(0,8,8,.9) 70%); }
+  #cine.mist .cbig { color: #6ee7b7; font-size: 64px; letter-spacing: 2px; }
+  #cine.mist img { filter: saturate(.55) hue-rotate(80deg) drop-shadow(0 0 26px rgba(52,211,153,.7)); box-shadow: none; }
+  .c.corrupted { border-radius: 10px; box-shadow: 0 0 0 2px #34d399, 0 0 12px #34d399; } .c.corrupted img { filter: saturate(.5) hue-rotate(80deg); }
+  .c.fragment::after { content: ""; position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; transform: rotate(45deg); background: #67e8f9; border: 2px solid #083344; }
+  #event.mist { border-color: #34d399; color: #d1fae5; }
+  .al.mist { border-color: #34d399; box-shadow: 0 0 30px rgba(52,211,153,.45); }
+  #hint { position: fixed; top: 100px; left: 50%; transform: translateX(-50%); padding: 7px 16px; font-size: 14px; display: none; border-color: #34d399; color: #d1fae5; }
+  #admin { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); padding: 6px 16px; font-size: 14px; display: none; border-color: #f59e0b; color: #fde68a; }
   @keyframes cfade { from { opacity: 0; } } @keyframes cfadeout { to { opacity: 0; } }
   @keyframes cpop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
 </style>
@@ -91,7 +100,7 @@
 #joker .jw { position: relative; width: 440px; height: 440px; margin: 0 auto; } #joker canvas { width: 440px; height: 440px; filter: drop-shadow(0 12px 30px rgba(0,0,0,.6)); }
 #joker .jptr { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); width: 0; height: 0; border: 16px solid transparent; border-top: 30px solid #f5c542; filter: drop-shadow(0 3px 4px #000); }
 #joker .jres { margin-top: 14px; font-size: 26px; font-weight: 900; color: #f5c542; text-shadow: 0 3px 10px #000; min-height: 34px; }
-body.off #team, body.off #info, body.off #capture, body.off #event, body.off #warn, body.off #pick, body.off #kills { display: none !important; }</style>
+body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hint, body.off #warn, body.off #pick, body.off #kills { display: none !important; }</style>
 <style>
 #recap { position: fixed; top: 112px; left: 50%; transform: translateX(-50%); min-width: 380px; padding: 12px 16px 14px; border-radius: 16px; background: #0b1020ee; border: 2px solid #3b4a8a; color: #fff; font: 600 13px system-ui, sans-serif; box-shadow: 0 10px 30px #000a; z-index: 98; animation: rin .45s cubic-bezier(.2,1.5,.4,1); transition: opacity .6s, transform .6s; }
 #recap.out { opacity: 0; transform: translate(-50%, -16px); }
@@ -110,6 +119,8 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #wa
 <div class="panel" id="capture"><span class="ball spin" style="width:22px;height:22px"></span><span id="captureTxt"></span></div>
 <div class="panel" id="event"></div>
 <div id="warn"></div>
+<div class="panel" id="hint"></div>
+<div class="panel" id="admin">Sauvegarde admin : cette partie ne comptera pas pour ta vraie run</div>
 <div id="side"><div class="panel" id="pick"><div id="pixbox"></div><div id="pickinfo"></div></div><div class="panel hidden" id="kills"></div><div id="alert"></div></div>
 <div id="cine"></div>
 <div id="joker"></div>
@@ -134,7 +145,7 @@ setTimeout(() => { const h = document.createElement('div'); h.id = 'hello'; h.te
 es.addEventListener('state', (e) => { S = JSON.parse(e.data); render(); phaseTick(); recapTick(); });
 // Récap d'après-partie : quand une partie vient d'être comptée, on montre XP, LP, captures et morts au retour dans le client
 let recapPrev = null;
-const snapRun = (r) => r && { at: r.createdAt, counted: r.counters.counted, wins: r.counters.wins, rank: r.lastRank, champs: Object.fromEntries(Object.values(r.champions).map((c) => [c.key, { st: c.status, level: c.level, xp: c.xp }])) };
+const snapRun = (r) => r && { at: `${S.profile}:${r.createdAt}`, counted: r.counters.counted, wins: r.counters.wins, rank: r.lastRank, champs: Object.fromEntries(Object.values(r.champions).map((c) => [c.key, { st: c.status, level: c.level, xp: c.xp }])) };
 function recapTick() {
   const r = S?.run; if (!r) { recapPrev = null; return; }
   const cur = snapRun(r);
@@ -240,17 +251,32 @@ function handleFx(list) {
   if (res) bigCine(res.win ? 'win' : 'loss', res.win ? 'VICTOIRE' : 'DÉFAITE', res.key, `${res.kills} kill${res.kills > 1 ? 's' : ''}`);
   const rest = [];
   for (const f of list) {
+    if (f.type === 'mist') { mistBig(f); continue; }
     if (f.type === 'death') bigCine('death', 'MORT', f.key, f.reason ? `Cause : ${f.reason}` : 'Il ne reviendra pas.');
     else rest.push(f);
   }
   // les petites alertes passent après les grands écrans
   setTimeout(() => rest.forEach(handleOne), cineQ.length * 3600 + (cineBusy ? 3600 : 0));
 }
+// Brume noire : les étapes de l'événement passent en grand
+const list = (ks) => { const n = (ks || []).map((k) => names[k] || k); return n.length > 1 ? `${n.slice(0, -1).join(', ')} et ${n.at(-1)}` : n[0] || ''; };
+function mistBig(f) {
+  if (f.step === 'horizon') bigCine('mist', 'BRUME NOIRE', null, 'Elle approche. Le PC est ouvert jusqu\'à la prochaine partie.');
+  else if (f.step === 'arrive') bigCine('mist', 'LA BRUME EST LÀ', f.keys[0], `Corrompus : ${list(f.keys)}`);
+  else if (f.step === 'turn') {
+    if (f.healed) bigCine('mist', 'GUÉRI', f.key, 'Il obtient un fragment d\'Isolde.');
+    if (f.gain || f.corrupted.length) bigCine('mist', f.gain ? `JAUGE +${f.gain}` : `JAUGE ${f.gauge}`, f.corrupted[0], f.corrupted.length ? `Nouveaux corrompus : ${list(f.corrupted)}` : '');
+  } else if (f.step === 'viego') bigCine('mist', 'VIEGO', f.mode === 'forced' || f.mode === 'duel' ? f.keys[0] : null, { free: 'Joue qui tu veux pour la dernière partie.', corrupted: 'Tu dois jouer un champion corrompu.', duel: `Tu dois jouer ${list(f.keys).replace(' et ', ' ou ')}.`, forced: `Il t'impose ${list(f.keys)}.` }[f.mode]);
+  else if (f.step === 'redraw') bigCine('mist', 'NOUVEAU TIRAGE', f.keys[0], `Viego désigne ${list(f.keys).replace(' et ', ' ou ')}.`);
+  else if (f.step === 'end') bigCine('mist', f.gauge <= 1 ? 'VIEGO REPOUSSÉ' : 'VIEGO L\'EMPORTE', f.kidnapped[0] || null, [f.kidnapped.length ? `${list(f.kidnapped)} : captif${f.kidnapped.length > 1 ? 's' : ''} pour ${f.games} partie${f.games > 1 ? 's' : ''}` : '', f.blade ? 'Lame du roi déchu obtenue' : ''].filter(Boolean).join(' · '));
+}
 function handleOne(f) {
   {
     const n = names[f.key] || f.key;
-    if (f.type === 'capture') { alert('capture', `${f.shiny ? '✨ ' : ''}${n} capturé !`, f.key, { starter: 'Starter', drop: 'Drop sur kill', wheel: 'Roue de capture', egg: 'Œuf de la pension' }[f.source]); play('capture'); if (SOUND) burst({ y: innerHeight * 0.3, n: 70 }); }
+    if (f.type === 'capture') { alert('capture', `${f.shiny ? '✨ ' : ''}${n} capturé !`, f.key, { starter: 'Starter', drop: 'Drop sur kill', wheel: 'Roue de capture', egg: 'Œuf de la pension', blade: 'Lame du roi déchu', mist: 'Récompense de la Brume noire' }[f.source]); play('capture'); if (SOUND) burst({ y: innerHeight * 0.3, n: 70 }); }
     if (f.type === 'levelUp') { alert('level', `${n} niveau ${f.level} !`, f.key, f.reward ? [f.reward.ribbon, f.reward.itemName].filter(Boolean).join(' · ') : ''); play('levelUp'); }
+    if (f.type === 'fragmentBreak') { alert('mist', `${n} est sauvé !`, f.key, 'Son fragment d\'Isolde disparaît'); play('shake'); }
+    if (f.type === 'rescued' && f.from === 'viego') { alert('mist', `${n} est de retour`, f.key, 'Viego l\'a relâché'); play('event'); }
     if (f.type === 'evolution') { alert('evolution', `${n} évolue !`, f.key, f.stage >= 2 ? 'Évolution finale' : 'Nouveau skin débloqué'); play('evolution'); }
     if (f.type === 'badge') { alert('badge', `Badge ${S?.tiers?.[f.tier] || f.tier} !`, null, 'Un camp de plus sur la montagne'); play('badge'); }
     if (f.type === 'void') { alert('death', 'Partie à vide', null, f.reason || 'Elle ne compte pas pour la run.'); play('warn'); }
@@ -270,6 +296,7 @@ function alert(cls, text, key, sub, rocket) {
 
 function pct(run, key, n) {
   if (run.champions[key]) return 'possédé';
+  if (run.blade && Object.keys(S.lol.liveKills || {}).find((k) => S.lol.liveKills[k] > 0 && !run.champions[k]) === key) return 'Lame !';
   const r = run.rules.drops;
   let p = r.base + (n - 1) * r.perExtraKill;
   if (run.event?.type === 'tallGrass') p += 0.03;
@@ -286,7 +313,7 @@ function render() {
   if (!run) return;
   const team = Object.values(run.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => a.link - b.link);
   const xpTo = (l) => S.xpTable[l - 1] || 1;
-  $('team').innerHTML = '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= run.rules.levels.max ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join('');
+  $('team').innerHTML = '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= run.rules.levels.max ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join('');
   const dead = Object.values(run.champions).filter((c) => c.status === 'dead').length;
   $('info').innerHTML = `<span>${run.counters.wins}V ${run.counters.losses}D</span><span>☠ ${dead}</span>${run.lastRank ? `<span>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${run.boost?.superBall ? '<span>🔵 Super Ball</span>' : ''}`;
   // Kills en direct + chances de drop
@@ -327,8 +354,13 @@ function render() {
   const capTxt = run.pending.wheels.length ? 'Roue disponible !' : placement ? 'Gagne cette partie : roue disponible à la clé' : winsCap ? 'Gagne cette partie : roue disponible à la clé' : '';
   $('capture').style.display = capTxt && inGame ? 'flex' : 'none';
   $('captureTxt').textContent = capTxt;
-  $('event').style.display = run.event ? 'block' : 'none';
-  $('event').textContent = run.event ? `${run.event.name} : ${run.event.text}` : '';
+  const w = run.world;
+  $('event').classList.toggle('mist', !!w);
+  $('event').style.display = run.event || w ? 'block' : 'none';
+  $('event').textContent = w ? `Brume noire : ${w.phase === 'horizon' ? 'elle arrive après cette partie' : `${w.phase === 'viego' ? 'dernière partie contre Viego' : `partie ${w.game + 1} sur 3`} · jauge ${w.gauge}`}` : run.event ? `${run.event.name} : ${run.event.text}` : '';
+  $('hint').style.display = !inGame && S.lol.pickHint && !S.lol.pickWarning ? 'block' : 'none';
+  $('hint').textContent = S.lol.pickHint || '';
+  $('admin').style.display = S.profile === 'admin' && !S.lol.fake && ['ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase) ? 'block' : 'none';
   $('warn').style.display = S.lol.pickWarning ? 'block' : 'none';
   $('warn').textContent = S.lol.pickWarning ? `⚠ ${S.lol.pickWarning}` : '';
 }

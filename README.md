@@ -26,7 +26,8 @@ Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://lo
 - **Événements aléatoires** : Team Rocket, Centre Pokémon, Rôle imposé, Éblouissement, Super Ball, Super Bonbon, Cadeau du Prof, Hautes herbes, Rival (XP ×2).
 - **Tout est automatique** : morts, XP, level up et roue de capture (qui tourne seule après 4 s).
 - **Fiches champion** : clique sur un champion pour voir son niveau, ses stats, ses rubans, son build hérité et ses récompenses à venir.
-- **Console dev** : touche **F2** (ou ²) pour tuer, ressusciter, level up, rank up, simuler une victoire ou une défaite, déclencher un event, donner des objets…
+- **Console dev** : touche **F2** (ou ²) pour tuer, ressusciter, level up, rank up, simuler une victoire ou une défaite, déclencher un event, piloter la Brume noire, donner des objets… Les triches ne marchent que sur la **sauvegarde admin**.
+- **Sauvegarde admin** : un clic sur « Ma run » en haut (visible dès que la console a été ouverte une fois) bascule sur une copie à part de ta run, de ton Pokédex et de tes succès. Un autre clic te ramène à ta vraie run, intacte. Une vraie partie LoL jouée pendant que tu es en admin compte sur la copie, pas sur ta vraie run.
 - **Overlay en jeu** : il démarre tout seul avec NuzLoL (`Lancer_Overlay.bat` reste là en secours) et affiche ton équipe, les kills qui peuvent donner une capture et les alertes par-dessus LoL (mets le jeu en *Fenêtre sans bordure*). Ctrl+Maj+O pour le masquer. La première fois, il installe Electron (une minute).
 - **Tester l'overlay sans lancer LoL** : ouvre http://localhost:3456/overlay-test et clique sur les boutons (partie simulée, kills, level up, Team Rocket, victoire…).
 - **Sons et animations** : bouton 🔊 en haut pour couper le son.
@@ -51,6 +52,27 @@ Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://lo
 | Events | 20 % après chaque partie : Team Rocket (kidnapping, gagne la suivante pour le récupérer), Centre Pokémon (PC ouvert), Rôle imposé, Éblouissement (sans Flash), Super Ball (drops ×2), Super Bonbon (+1 niveau) |
 | Badges | Un badge par nouvelle division de classement atteinte |
 | Files comptées | Draft normale, Classée Solo/Duo, Classée Flex, Partie rapide. Remakes (moins de 4 min) ignorés |
+
+### Brume noire (événement mondial)
+
+Après la 20e partie, chaque partie a 3 % de chance de la faire se lever (il faut 4 champions dans l'équipe). Aucun autre event ne tombe tant qu'elle est là, et la fatigue et la négligence sont en pause.
+
+1. **Horizon** : la brume approche derrière la montagne, le PC est ouvert pour une partie.
+2. **Arrivée** : elle recouvre la montagne, le PC ferme, Viego corrompt 2 champions au hasard. La jauge est à 0.
+3. **Parties 1 et 2** :
+
+| Tu joues | Victoire | Défaite |
+|---|---|---|
+| un corrompu | il guérit et gagne un fragment d'Isolde | il meurt, jauge +1, 2 nouveaux corrompus |
+| un champion sain | jauge +1, 2 nouveaux corrompus | il meurt, jauge +2, 2 nouveaux corrompus |
+| un porteur de fragment | jauge +1, 2 nouveaux corrompus | pareil, mais le fragment se brise à sa place |
+
+4. **Viego débarque**. Jauge 0 : tu joues qui tu veux. Jauge 1 : un corrompu au choix. Jauge 2 : la roue en désigne deux, tu choisis. Au-delà : elle t'en impose un. Gagner avec un corrompu le guérit ; perdre coûte +1.
+5. **Fin**, selon la jauge : à 0, Lame du roi déchu, un champion légendaire, et les fragments restent ; à 1, mêmes récompenses mais les fragments partent et 1 champion est enlevé pour 1 partie ; à 2 ou plus, aucune récompense et autant de champions enlevés pour autant de parties, le plus fort d'abord.
+
+**Fragment d'Isolde** : immunise contre la corruption et les enlèvements, et sauve d'une défaite. **Lame du roi déchu** : une fois activée, le premier adversaire tué que tu n'as jamais eu est capturé d'office, même en défaite.
+
+Cas particuliers : si tous tes corrompus sont bannis ou pris, jouer un autre champion n'est pas une esquive ; si le champion imposé est banni, Viego en désigne un autre ; une partie jouée avec un joker ne fait pas avancer l'événement ; Viego laisse toujours au moins un champion jouable.
 
 ## Jouer à plusieurs
 

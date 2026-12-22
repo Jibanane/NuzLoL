@@ -44,6 +44,11 @@
   <header><b>🧪 Test de l'overlay</b><button id="min" title="Réduire">–</button></header>
   <div class="tip">Simule une partie sans lancer LoL. Ce que tu vois au-dessus du faux jeu, c'est exactement l'overlay qui s'affichera en partie.</div>
 
+  <div id="locked" hidden>
+    <p class="tip">Tu es sur ta vraie run : les boutons qui trichent sont bloqués.</p>
+    <button class="y" data-do="admin">🛠 Passer sur la sauvegarde admin</button>
+  </div>
+
   <h4>Partie</h4>
   <div class="grid">
     <button class="g" data-do="liveOn">▶ Simuler une partie</button>
@@ -73,6 +78,18 @@
     <button data-do="ev:rival">⚔ Rival</button>
     <button data-do="rankUp">⛰ Rank up (+100 LP)</button>
     <button data-do="clear">🧹 Effacer l'event</button>
+  </div>
+
+  <h4>Brume noire</h4>
+  <div class="grid">
+    <button class="g" data-do="mist:start">Horizon</button>
+    <button class="g" data-do="mist:arrive">Arrivée</button>
+    <button class="g" data-do="mist:viego">Viego</button>
+    <button data-do="mist:stop">Annuler</button>
+    <button data-do="mg:corrupted:1">Victoire, corrompu</button>
+    <button data-do="mg:corrupted:0">Défaite, corrompu</button>
+    <button data-do="mg:healthy:1">Victoire, autre</button>
+    <button data-do="mg:healthy:0">Défaite, autre</button>
   </div>
 
   <h4>Fond</h4>
@@ -109,7 +126,7 @@ function fillSelect() {
   if (keys.includes(keep)) $('champ').value = keep;
 }
 const es = new EventSource('/api/stream');
-es.addEventListener('state', (e) => { S = JSON.parse(e.data); fillSelect(); });
+es.addEventListener('state', (e) => { S = JSON.parse(e.data); fillSelect(); $('locked').hidden = !!S.cheats; });
 
 function bg() {
   const c = cat.champions[Math.floor(Math.random() * cat.champions.length)];
@@ -139,16 +156,19 @@ const actions = {
   capture: () => { const own = new Set(Object.keys(S.run.champions)); const free = cat.champions.filter((c) => !own.has(c.key)); return api('/api/dev', { action: 'add', key: free[Math.floor(Math.random() * free.length)].key }); },
   rankUp: () => api('/api/dev', { action: 'rank', lp: 100 }),
   clear: () => api('/api/dev', { action: 'clearEvent' }),
+  admin: () => api('/api/profile', { profile: 'admin' }),
   bg: async () => bg(),
-  newRun: async () => { await api('/api/run/new', {}); S = null; await new Promise((r) => setTimeout(r, 200)); await ensureRun(); },
+  newRun: async () => { if (!S.cheats) throw new Error('Passe d\'abord sur la sauvegarde admin.'); await api('/api/run/new', {}); S = null; await new Promise((r) => setTimeout(r, 200)); await ensureRun(); },
 };
 
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-do]'); if (!b) return;
   const a = b.dataset.do;
   try {
-    if (!['bg', 'newRun', 'liveOff'].includes(a)) await ensureRun();
+    if (!['bg', 'newRun', 'liveOff', 'admin'].includes(a) && S?.cheats) await ensureRun();
     if (a.startsWith('ev:')) await api('/api/dev', { action: 'event', type: a.slice(3) });
+    else if (a.startsWith('mist:')) await api('/api/dev', { action: 'mist', op: a.slice(5) });
+    else if (a.startsWith('mg:')) { const [, who, win] = a.split(':'); await api('/api/dev/game', { who, win: win === '1' }); }
     else await actions[a]();
     say('✔ ' + b.textContent.trim());
   } catch (err) { say(err.message, true); }

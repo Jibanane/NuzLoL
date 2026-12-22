@@ -163,6 +163,23 @@ export const sfx = {
     pad([57, 60, 63], 0, { dur: 1.4, vol: 0.03, cutoff: 1200 });
     bell(75, 0.75, { dur: 1.2, vol: 0.05, ratio: 1.41, index: 3 });
   }, 'cine'),
+  // Brume noire : souffle grave qui enfle, nappe sombre
+  mist: play(() => {
+    whoosh(0, { dur: 2.6, from: 120, to: 900, vol: 0.12, q: 0.5 });
+    pad([38, 45, 50, 53], 0, { dur: 3.4, vol: 0.05, cutoff: 700, attack: 1 });
+    [74, 69, 65].forEach((n, i) => bell(n, 0.8 + i * 0.5, { dur: 2, vol: 0.035, ratio: 1.41, index: 2, pan: (i - 1) * 0.5 }));
+  }, 'cine'),
+  corrupt: play(() => {
+    whoosh(0, { dur: 0.9, from: 2400, to: 150, vol: 0.09, q: 0.7 });
+    [57, 56, 50].forEach((n, i) => bell(n, i * 0.16, { dur: 1.3, vol: 0.06, ratio: 1.41, index: 3 }));
+    thump(0.05, { vol: 0.2, from: 100, to: 35, dur: 0.5 });
+  }, 'cine'),
+  viego: play(() => {
+    [0, 0.45, 0.9].forEach((t) => thump(t, { vol: 0.26, from: 110, to: 32, dur: 0.5 }));
+    pad([38, 41, 45, 48], 0.1, { dur: 3.2, vol: 0.06, cutoff: 1100, attack: 0.6 });
+    whoosh(0.9, { dur: 1.1, from: 300, to: 5000, vol: 0.07 });
+    [62, 65, 69, 68].forEach((n, i) => bell(n, 1 + i * 0.2, { dur: 1.8, vol: 0.05, ratio: 1.41, index: 2.6 }));
+  }, 'cine'),
   badge: play(() => {
     [[72, 0], [76, 0.12], [79, 0.24], [84, 0.42]].forEach(([n, t]) => bell(n, t, { dur: 1.6, vol: 0.09 }));
     pad([60, 64, 67, 72], 0.4, { dur: 2.2, vol: 0.04, cutoff: 3000 });

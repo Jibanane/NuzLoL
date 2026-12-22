@@ -82,6 +82,13 @@ const CLAWD_BODY = ['..oooooooo..', '..okooooko..', 'oooooooooooo', 'ooooooooooo
 const CLAWD = [[...CLAWD_BODY, '..o....o....'], [...CLAWD_BODY, '....o....o..']];
 const CLAWD_BLINK = (rows) => rows.map((r, i) => (i === 1 ? r.replace(/k/g, 'o') : r));
 const CLAUDE_PAL = { o: '#d97757', k: '#1f1e1d' };
+// Brume noire : Viego, et le corps d'un champion devenu spectre
+const VIEGO = [
+  '...c.c.c.........', '...ccccc.......b.', '..hhhhhhh.....bb.', '..hsssssh.....bb.', '..hsesesh....bbg.', '..hsssssh....bbg.', '..hhsssh....bbg..',
+  '..kkwwwkk...bbg..', '.kkkwgwkkk.bbg...', '.kkkwgwkkkkssg...', '.kk.kwk.kkkgg....', '.ss.kkk...kk.....', '...kkkkk..k......', '..kkkkkkk........', '..kkk.kkk........', '..kdd.ddk........', '..k.....k........'];
+const VIEGO_PAL = { c: '#34d399', h: '#eef7f1', s: '#cfe3d8', e: '#059669', k: '#12312b', w: '#a9cbbd', g: '#10b981', b: '#a7f3d0', d: '#071512' };
+const GHOST = ['...ggggg..', '..ggggggg.', '.ggkggkgg.', '.ggkggkgg.', '.gggggggg.', 'gggggggggg', 'g.gggggg.g', '..gggggg..', '..g.gg.gg.', '....g...g.'];
+const GHOST_PAL = { g: '#a7f3d0', k: '#064e3b' };
 function colorFor(h, v, isPath) {
   if (isPath) return shade([176, 138, 90], v);
   if (h <= 0) return null;
@@ -110,6 +117,9 @@ export function createVoxelMountain() {
   const FH = 3; // hauteur du point visé en vue globale (centre la montagne)
   let zoom = 1, zTarget = 1, focus = [0, 0, FH];
   let state = { camps: [], markers: [], divisions: [], event: null, graves: [] };
+  // Brume noire : intensités qui glissent vers leur cible (mur à l'horizon, brouillard sur la montagne, Viego au sommet)
+  const fog = { wall: 0, over: 0, king: 0, ready: false };
+  const puffs = Array.from({ length: 58 }, (_, i) => { const h = MAXH * (0.02 + 0.75 * ((i * 0.618) % 1)); const q = Math.abs(Math.sin(i * 127.1 + 3) * 43758.5) % 1; return { a: q * Math.PI * 2, r: 6 + (N / 2) * (1 - h / MAXH) * 1.05, h, w: 34 + (i * 7) % 30, v: 0.5 + ((i * 5) % 7) / 8, n: i % 3 }; });
   let climb = null; // { from, to, start, dur, down, meters, onEnd }
   const snow = Array.from({ length: 80 }, () => ({ x: Math.random() * LW, y: Math.random() * LH, s: 0.2 + Math.random() * 0.5 }));
   const clouds = Array.from({ length: 7 }, (_, i) => ({ a: i * 0.9 + Math.random() * 0.5, r: 17 + Math.random() * 9, h: MAXH * (0.55 + Math.random() * 0.6), w: 22 + Math.random() * 26 }));
@@ -118,9 +128,11 @@ export function createVoxelMountain() {
   let focusId = null; let hits = []; const appear = new Map(), leaving = new Map(), lastLbl = new Map(); let down = null;
   let aim = null;
   // zoome sur un joueur et tourne la montagne pour qu'il soit face à toi
+  const VIEGO_T = 1; // au sommet, visible de tous les côtés
+  const spot = (id) => state.markers.find((x) => x.id === id) || (id === 'viego' && fog.king > 0 ? { t: VIEGO_T } : null) || (state.walkers || []).find((x) => x.id === id && x.t != null);
   const focusOn = (id) => {
     focusId = id; zTarget = Math.max(zTarget, 2.8);
-    const m = state.markers.find((x) => x.id === id); if (!m) return;
+    const m = spot(id); if (!m) return;
     const [i, j] = pathAt(Math.min(1, m.t)); const wx = i - cx, wy = j - cx;
     aim = Math.atan2(wx - wy, wx + wy);
   };
@@ -252,11 +264,24 @@ export function createVoxelMountain() {
   // ton avatar : le portrait en jeu du champion favori, pixelisé, sur un petit corps qui marche ; sinon un petit Claude
   const imgs = new Map();
   const getImg = (src) => { let im = imgs.get(src); if (!im) { im = new Image(); im.src = src; imgs.set(src, im); } return im; };
+  // image d'un champion corrompu : assombrie et verdie, calculée une seule fois
+  const tints = new Map();
+  function tinted(src) {
+    const im = getImg(src); if (!im.complete || !im.naturalWidth) return im;
+    let c = tints.get(src);
+    if (!c) {
+      c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-atop';
+      x.fillStyle = 'rgba(4,47,40,.45)'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = 'rgba(52,211,153,.38)'; x.fillRect(0, 0, c.width, c.height);
+      Object.assign(c, { complete: true, naturalWidth: c.width, naturalHeight: c.height }); tints.set(src, c);
+    }
+    return c;
+  }
   // perso sur la montagne : le champion choisi (portrait carré sur un petit corps), sinon Clawd
   function drawAvatar(m, t) {
     const ph = m.me ? 0 : m.t * 40;
     const bob = reduce.matches ? 0 : Math.round(Math.abs(Math.sin(t / 220 + ph)) * -zoom);
-    const [X, Y0] = at(m.t); const Y = Y0 + bob; const k = Math.max(1, zoom * 1.05);
+    const [X, Y0] = m.pos || at(m.t); const Y = Y0 + bob; const k = Math.max(1, zoom * 1.05);
     g.fillStyle = 'rgba(0,0,0,.35)'; R(X - 4 * k, Y - 0.5 * k, 8 * k, 1.5 * k);
     const f = m.me ? state.fav : m.fav;
     if (!f) {
@@ -267,7 +292,7 @@ export function createVoxelMountain() {
     }
     // sprite 2.5D pixelisé du champion (prototype), avec une respiration en idle
     if (f.sprite) {
-      const sp = getImg(f.sprite);
+      const sp = f.corrupted ? tinted(f.sprite) : getImg(f.sprite);
       if (sp.complete && sp.naturalWidth) {
         const br = reduce.matches ? 0 : Math.sin(t / 380 + ph);
         const px = k, h = sp.naturalHeight * px * (1 + 0.04 * br), w = sp.naturalWidth * px * (1 - 0.02 * br); // gros pixels, taille d'un perso de la montagne
@@ -276,7 +301,7 @@ export function createVoxelMountain() {
         return true;
       }
     }
-    const im = getImg(f.icon);
+    const im = f.corrupted ? tinted(f.icon) : getImg(f.icon);
     // la photo de profil EST le corps : bras et jambes de stickman en pixels, directement autour du cadre
     const step = reduce.matches ? 0 : Math.floor(t / 200 + ph) % 2; const ink = '#0b1020';
     const hs = 10 * k; const hx = X - hs / 2, hy = Y - 4 * k - hs;
@@ -331,6 +356,67 @@ export function createVoxelMountain() {
     if (m.me) { R(X - k, Y - 17 * k, 3 * k, k, 'rgba(255,255,255,.9)'); R(X, Y - 18 * k, k, 3 * k); }
   }
 
+  // ---- Brume noire ----
+  // nappe de brume en pixels tramés, dessinée une fois puis agrandie
+  const puffSprites = [0, 1, 2].map((n) => {
+    const c = document.createElement('canvas'); c.width = 44; c.height = 16; const x = c.getContext('2d');
+    const blobs = [[10 + n * 3, 10, 8, 5], [22, 8 - n, 11, 7], [33 - n * 2, 10, 8, 5]];
+    for (let py = 0; py < 16; py++) for (let px = 0; px < 44; px++) {
+      const d = Math.min(...blobs.map(([bx, by, rx, ry]) => Math.hypot((px - bx) / rx, (py - by) / ry)));
+      if (d > 1 || (d > 0.72 && (px + py) % 2) || (d > 0.88 && py % 2)) continue;
+      x.fillStyle = d < 0.4 ? 'rgba(110,231,183,.55)' : d < 0.72 ? 'rgba(45,150,120,.6)' : 'rgba(13,78,66,.7)'; x.fillRect(px, py, 1, 1);
+    }
+    return c;
+  });
+  const drawPuff = (n, X, Y, w, a) => { if (a <= 0.01) return; g.globalAlpha = a; g.imageSmoothingEnabled = false; g.drawImage(puffSprites[n], Math.round(X - w / 2), Math.round(Y - w * 0.2), Math.round(w), Math.round(w * 0.36)); g.globalAlpha = 1; };
+  // le mur de brume, loin derrière la montagne : il roule lentement, des yeux s'y allument
+  function mistWall(t) {
+    const k = fog.wall; if (k < 0.01) return;
+    const drift = reduce.matches ? 0 : t / 90; const base = LH * (1.02 - 0.56 * k) + (zoom - 1) * 26;
+    const gr = g.createLinearGradient(0, base - 70, 0, LH); gr.addColorStop(0, 'rgba(6,46,40,0)'); gr.addColorStop(0.35, `rgba(6,46,40,${0.75 * k})`); gr.addColorStop(1, `rgba(3,22,20,${0.9 * k})`);
+    g.fillStyle = gr; g.fillRect(0, base - 70, LW, LH - base + 70);
+    for (let row = 0; row < 8; row++) for (let i = 0; i < 9; i++) {
+      const span = LW + 160; const x = (((i * span) / 9 + drift * (0.5 + row * 0.35) - angle * 60 * (row + 1) * 0.4) % span + span) % span - 80;
+      const y = base - 42 + row * 24 + Math.sin(i * 2.1 + row + drift / 30) * 9;
+      drawPuff((i + row) % 3, x, y, 120 + ((i * 37 + row * 23) % 60), k * Math.min(0.95, 0.42 + row * 0.13));
+    }
+    if (!reduce.matches) for (let i = 0; i < 6; i++) { // paires d'yeux
+      const q = (t / 1000 + i * 1.7) % 7; if (q > 1.6) continue;
+      const a = Math.sin((q / 1.6) * Math.PI) * k; const x = LW * ((i * 0.37 + 0.06) % 1), y = base - 24 + ((i * 17) % 30);
+      g.fillStyle = `rgba(167,243,208,${a})`; g.fillRect(Math.round(x), Math.round(y), 2, 1); g.fillRect(Math.round(x) + 5, Math.round(y), 2, 1);
+    }
+  }
+  const orbit = (w, i, t) => { const a = (reduce.matches ? 0 : t / 14000) + i * 2.4; const p = project(Math.cos(a) * (13 + (i % 3) * 2.5), Math.sin(a) * (13 + (i % 3) * 2.5), 15 + (i % 4) * 4 + (reduce.matches ? 0 : Math.sin(t / 900 + i) * 1.2)); return { w, p, i }; };
+  function drawSpectre({ w, p, i }, t) {
+    const k = Math.max(1, zoom * 0.85); const [X, Y] = p; const sp = w.sprite && tinted(w.sprite);
+    g.globalAlpha = 0.72 + (reduce.matches ? 0 : 0.18 * Math.sin(t / 500 + i));
+    // traînée
+    for (let q = 1; q <= 3; q++) { g.fillStyle = `rgba(110,231,183,${0.22 / q})`; R(X - 3 * k, Y + (q - 1) * 2 * k, (7 - q * 2) * k, 2 * k); }
+    if (sp?.complete && sp.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(sp, X - sp.naturalWidth * k / 2, Y - sp.naturalHeight * k, sp.naturalWidth * k, sp.naturalHeight * k); }
+    else sprite(X, Y, k, GHOST, GHOST_PAL);
+    g.globalAlpha = 1;
+  }
+  // position continue sur le sentier (les prisonniers marchent sans à-coups)
+  const along = (t) => { const f = Math.max(0, Math.min(1, t)) * (path.length - 1), a = path[Math.floor(f)], b = path[Math.min(path.length - 1, Math.ceil(f))], q = f % 1; const mix = (x, y) => x + (y - x) * q; return project(mix(a[0], b[0]) - cx, mix(a[1], b[1]) - cx, mix(H[a[0]][a[1]], H[b[0]][b[1]])); };
+  function drawCaptive(w, t) {
+    w.pos = along(w.t); drawAvatar({ t: w.t, pos: w.pos, fav: { icon: w.icon, sprite: w.sprite, corrupted: true }, color: '#34d399' }, t);
+    const k = Math.max(1, zoom); // fumerolles
+    if (!reduce.matches) for (let q = 0; q < 3; q++) { const f = (t / 900 + q / 3) % 1; g.fillStyle = `rgba(52,211,153,${0.7 * (1 - f)})`; R(w.pos[0] + (q - 1) * 4 * k + Math.sin(f * 6 + q) * k, w.pos[1] - (4 + f * 14) * k, k, k); }
+  }
+  function drawViego(t) {
+    const [X, Y0] = at(VIEGO_T); const k = Math.max(1.5, zoom * 1.25); const f = fog.king;
+    const Y = Y0 - (1 - f) * 40 - (reduce.matches ? 0 : (1 + Math.sin(t / 420)) * 0.8 * k);
+    g.globalAlpha = f;
+    const pulse = reduce.matches ? 1 : 0.85 + 0.15 * Math.sin(t / 300);
+    const au = g.createRadialGradient(X, Y - 9 * k, 1, X, Y - 9 * k, 22 * k * pulse); au.addColorStop(0, 'rgba(52,211,153,.55)'); au.addColorStop(1, 'rgba(52,211,153,0)');
+    g.fillStyle = au; g.fillRect(X - 24 * k, Y - 33 * k, 48 * k, 48 * k);
+    g.fillStyle = 'rgba(0,0,0,.4)'; R(X - 5 * k, Y0 - 0.5 * k, 10 * k, 1.5 * k);
+    sprite(X + 2 * k, Y, k, VIEGO, VIEGO_PAL);
+    if (!reduce.matches) for (let q = 0; q < 6; q++) { const e = (t / 1300 + q / 6) % 1; g.fillStyle = `rgba(167,243,208,${0.8 * (1 - e) * f})`; R(X + Math.sin(q * 2.1 + e * 3) * 8 * k, Y - e * 26 * k, k * 0.8, k * 0.8); }
+    g.globalAlpha = 1;
+    return { x: X + k, y: Y - 20 * k, text: 'Viego', color: '#34d399', id: 'viego', bold: true };
+  }
+
   // ---- décors d'event ----
   function balloon(t, label) {
     const a = t / 2600; const rr = 23;
@@ -355,14 +441,15 @@ export function createVoxelMountain() {
     R(X - 3 * k, Y - 2 * k, k, k, '#ef4444'); R(X + 2 * k, Y - 2 * k, k, k, '#ef4444'); R(X - 0.5 * k, Y - 0.5 * k, k, k, '#fff');
     return { x: X, y: Y - 7 * k, text: 'Super Ball : drops doublés', color: '#93c5fd' };
   }
+  // chaque touffe est dessinée avec sa case : le relief devant elle la cache
   function tallGrass(t) {
     const k = Math.max(1, zoom);
-    for (const [i, j] of grass) {
+    for (const [i, j] of grass) anchor(i, j, () => {
       const [X, Y] = project(i - cx, j - cx, H[i][j]);
-      if (X < -10 || X > LW + 10 || Y < -10 || Y > LH + 10) continue;
+      if (X < -10 || X > LW + 10 || Y < -10 || Y > LH + 10) return;
       const sw = reduce.matches ? 0 : Math.round(Math.sin(t / 300 + i + j) * k * 0.6);
       R(X - 2 * k, Y - 3 * k, k, 3 * k, '#4ade80'); R(X + sw, Y - 4 * k, k, 4 * k, '#22c55e'); R(X + 2 * k, Y - 3 * k, k, 3 * k, '#86efac');
-    }
+    });
   }
   function gift(t, i, j) {
     const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1, zoom); const x = Math.round(X - 3 * k);
@@ -399,7 +486,7 @@ export function createVoxelMountain() {
       climb.p = p; me.t = climb.from + (climb.to - climb.from) * e;
       if (p >= 1) { const cb = climb.onEnd; climb = null; me.t = me.t; cb?.(); }
     }
-    const foc = (focusId && state.markers.find((m) => m.id === focusId)) || me;
+    const foc = (focusId && spot(focusId)) || me;
     const k = Math.min(1, (zoom - 1) / 0.9);
     let target = [0, 0, FH];
     if (foc) { const [i, j] = pathAt(Math.min(1, foc.t)); target = [i - cx, j - cx, H[i][j] + 4]; }
@@ -413,7 +500,15 @@ export function createVoxelMountain() {
     // nuages accrochés au monde : ils tournent avec la montagne et grossissent au zoom
     const cl = clouds.map((c) => { if (!reduce.matches) c.a += 0.0012 * fs; const p = project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h); return { c, p }; });
     const cloud = ({ c, p }, alpha) => { const w = c.w * zoom * 0.8, X = p[0] - w / 2, Y = p[1]; g.fillStyle = `rgba(226,232,255,${alpha})`; R(X, Y, w, 3 * zoom); R(X + w * 0.15, Y - 2 * zoom, w * 0.6, 2 * zoom); R(X + w * 0.3, Y - 4 * zoom, w * 0.3, 2 * zoom); };
+    const mist = state.mist; const slide = (key, to) => { fog[key] += (to - fog[key]) * (reduce.matches ? 1 : ease(key === 'king' ? 0.06 : 0.025)); if (Math.abs(to - fog[key]) < 0.004) fog[key] = to; };
+    slide('wall', mist ? (mist.phase === 'horizon' ? 0.62 : 1) : 0); slide('over', mist && mist.phase !== 'horizon' ? 1 : 0); slide('king', mist?.phase === 'viego' ? 1 : 0);
+    mistWall(t);
     for (const x of cl) if (x.p[2] < 0) cloud(x, 0.16);
+    const pf2 = fog.over > 0.01 ? puffs.map((c) => { if (!reduce.matches) c.a += 0.0022 * c.v * fs; return { c, p: project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h) }; }) : [];
+    const puff = ({ c, p }, a) => drawPuff(c.n, p[0], p[1], c.w * zoom * 1.35, a * fog.over);
+    for (const x of pf2) if (x.p[2] < 0) puff(x, 0.8);
+    const walkers = state.walkers || []; const ghosts = walkers.filter((w) => w.kind === 'spectre').map((w, i) => orbit(w, i, t));
+    for (const x of ghosts) if (x.p[2] < 0) drawSpectre(x, t);
     // tout ce qui est posé sur la montagne est dessiné avec sa case : le relief peut le cacher
     anchors = new Map();
     const atCell = (t) => pathAt(Math.min(1, Math.max(0, t)));
@@ -422,13 +517,33 @@ export function createVoxelMountain() {
     if (zoom >= 1.45) for (const d of state.divisions) { const [i, j] = atCell(d.t); anchor(i, j, () => drawDivision(d)); }
     for (const m of state.markers) { const [i, j] = atCell(m.t); anchor(i, j, () => drawMarker(m, t)); }
     state.graves.forEach((gr, n) => { const [i, j] = graveCell(atCell(gr.t), n); gr.cell = [i, j]; anchor(i, j, () => drawGrave(i, j, gr, t)); });
+    // prisonniers de Viego : ils arpentent le sentier, chacun sur son tronçon
+    walkers.filter((w) => w.kind === 'captive').forEach((w, i) => {
+      const q = reduce.matches ? 0.5 : (t / 52000 + i * 0.41) % 1; const tri = q < 0.5 ? q * 2 : 2 - q * 2;
+      w.t = 0.12 + ((i * 0.29) % 0.5) + tri * 0.3; const [a, b] = atCell(w.t); anchor(a, b, () => drawCaptive(w, t));
+    });
     if (ev === 'role' && me) { const [i, j] = groundNear(...atCell(me.t)); anchor(i, j, () => labels.push(signpost(i, j, state.event.role))); }
     if (ev === 'pc') { const [i, j] = groundNear(...atCell(0.012)); anchor(i, j, () => labels.push(pcBuilding(i, j))); }
     if ((ev === 'gift' || ev === 'candy') && me) { const [i, j] = groundNear(...atCell(me.t)); anchor(i, j, () => gift(t, i, j)); }
-    drawTerrain();
     if (ev === 'tallGrass') tallGrass(t);
+    // le ballon passe derrière la montagne quand il est du côté caché
+    const rocket = ev === 'teamRocket' ? () => labels.push(balloon(t, `Team One${state.event.name ? ` : ${state.event.name} enlevé` : ''}`)) : null;
+    const behind = rocket && project(Math.cos(t / 2600), Math.sin(t / 2600), 0)[2] < 0;
+    if (behind) rocket();
+    drawTerrain();
+    if (fog.over > 0.01) { // teinte verte de tout ce qui est déjà dessiné, puis la brume qui passe devant
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = `rgba(3,34,31,${0.34 * fog.over})`; g.fillRect(0, 0, LW, LH); g.fillStyle = `rgba(52,211,153,${0.13 * fog.over})`; g.fillRect(0, 0, LW, LH);
+      g.globalCompositeOperation = 'source-over';
+      for (const x of pf2) if (x.p[2] >= 0) puff(x, 0.62 / Math.max(1, zoom * 0.75));
+    }
+    if (fog.king > 0.01) labels.push(drawViego(t));
+    for (const x of ghosts) if (x.p[2] >= 0) drawSpectre(x, t);
+    if (mist?.phase === 'horizon' && zoom < 1.5) labels.push({ x: LW * 0.2, y: LH * 0.62, text: 'La brume approche…', color: '#34d399' });
+    for (const w of walkers) if (w.kind === 'captive' && w.pos) labels.push({ x: w.pos[0], y: w.pos[1] - 19 * Math.max(1, zoom), text: w.label, color: '#34d399', id: w.id, soft: true });
+    if (zoom >= 1.3) for (const x of ghosts) if (x.p[2] >= 0) labels.push({ x: x.p[0], y: x.p[1] - 11 * Math.max(1, zoom), text: x.w.label, color: '#6ee7b7', soft: true });
     if (ev === 'superBall') labels.push(floatingBall(t));
-    if (ev === 'teamRocket') labels.push(balloon(t, `Team One${state.event.name ? ` : ${state.event.name} enlevé` : ''}`));
+    if (rocket && !behind) rocket();
     for (const x of cl) if (x.p[2] >= 0) cloud(x, 0.12);
     g.fillStyle = 'rgba(255,255,255,.8)';
     for (const f of snow) { f.y += f.s * fs; f.x += Math.sin((t / 900) + f.y * 0.05) * 0.15 * fs; if (f.y > LH) { f.y = -2; f.x = Math.random() * LW; } if (f.x > LW) f.x -= LW; g.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); }
@@ -476,7 +591,7 @@ export function createVoxelMountain() {
     for (const m of state.markers) { if (!m.label) continue; const [X, Y, dz] = at(m.t); if (!m.me && m.id !== focusId && dz < -1) continue; const av = m.me || m.avatar; chip(X + 3, Y - (av ? 21 : 20) * Math.max(1, zoom * (av ? 1.1 : 0.9)), m.label, m.color, { bold: m.me || (focusId && m.id === focusId), size: m.me || m.id === focusId ? 13 : 11, id: m.id }); }
     if (zoom >= 1.9) for (const gr of state.graves) { if (!gr.cell) continue; const [X, Y, dz] = project(gr.cell[0] - cx, gr.cell[1] - cx, H[gr.cell[0]][gr.cell[1]]); if (dz < 0) continue; chip(X, Y - 9 * zoom, `✝ ${gr.label}`, '#94a3b8', { size: 10, dim: true, key: 'g:' + gr.label }); }
     if (climb && me) { const [X, Y] = at(me.t); const p = climb.p || 0; chip(X + 24 * zoom * 0.4, Y - 30 * zoom - p * 14, `${climb.meters > 0 ? '+' : '−'}${Math.abs(climb.meters).toLocaleString('fr-FR')} m`, climb.down ? '#ef4444' : '#34d399', { bold: true, size: 15, text: climb.down ? '#fecaca' : '#bbf7d0', key: 'alt' }); }
-    for (const l of extra) chip(l.x, l.y, l.text, l.color, { bold: true, size: 12 });
+    for (const l of extra) chip(l.x, l.y, l.text, l.color, { bold: !l.soft, size: l.soft ? 11 : 12, id: l.id });
     // étiquettes qui viennent de disparaître : petite animation de sortie (180 ms) à leur dernière place
     for (const key of appear.keys()) if (!shown.has(key)) { appear.delete(key); if (lastLbl.has(key) && !reduce.matches) leaving.set(key, now); }
     for (const [key, t0] of leaving) {
@@ -505,7 +620,7 @@ export function createVoxelMountain() {
       const down = to < from; focusId = null; aim = null; zTarget = Math.max(zTarget, 2.5);
       climb = { from, to, start: performance.now() + 500, dur: down ? 1100 : Math.min(3600, 1400 + Math.abs(to - from) * 9000), down, meters, onEnd: () => { if (tierUp) { zTarget = 3.4; setTimeout(() => { zTarget = 2.6; }, 1600); } onEnd?.(); } };
     },
-    update(s) { state = { camps: [], markers: [], divisions: [], event: null, graves: [], ...s }; if (reduce.matches) draw(performance.now()); },
+    update(s) { state = { camps: [], markers: [], divisions: [], event: null, graves: [], walkers: [], mist: null, ...s }; if (!fog.ready) { fog.ready = true; const m = state.mist; fog.wall = m ? (m.phase === 'horizon' ? 0.62 : 1) : 0; fog.over = m && m.phase !== 'horizon' ? 1 : 0; fog.king = m?.phase === 'viego' ? 1 : 0; } if (reduce.matches) draw(performance.now()); },
   };
   return api;
 }

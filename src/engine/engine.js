@@ -2,30 +2,11 @@
 // { state, effects }. L'aléatoire vient d'une graine stockée dans l'état (rejouable).
 
 import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt, TIER_FR } from './rules.js';
+import { RuleError, rand, pick, sample, weighted, log, isAlive, team, slotsUsed, nameOf, kill } from './core.js';
+import { mistCheckPick, mistAfterGame, mistStart, mistRolls, mistFrozen, mistCaptives, mistBlocksPc, mistDev, mistOver, mistNobodyLeft } from './mist.js';
 
-export class RuleError extends Error {}
-
-// ---------- hasard ----------
-function rand(s) {
-  // mulberry32
-  s.rng = (s.rng + 0x6d2b79f5) >>> 0;
-  let t = s.rng;
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-}
-function pick(s, arr) { return arr[Math.floor(rand(s) * arr.length)]; }
-function sample(s, arr, n) {
-  const a = [...arr];
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a.slice(0, n);
-}
-function weighted(s, items) {
-  const total = items.reduce((t, i) => t + i.weight, 0);
-  let r = rand(s) * total;
-  for (const i of items) { if ((r -= i.weight) < 0) return i; }
-  return items[items.length - 1];
-}
+export { RuleError, isAlive, team };
+export { mistHint, mistSelect, mistChampionFor } from './mist.js';
 
 // ---------- état ----------
 export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), champions, now = Date.now(), excluded = [] }) {
@@ -52,6 +33,8 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     log: [],
     trainerClaimed: [],
     arena: null,
+    world: null, // événement mondial en cours (Brume noire)
+    blade: false, // Lame du roi déchu activée
     rival: null,
     friendRivals: [],
   };
@@ -67,19 +50,7 @@ function offerStarters(s, champions, excluded) {
   return sample(s, pool, s.rules.starter.choices);
 }
 
-function log(s, t, type, msg, data) {
-  s.log.push({ t, type, msg, ...(data ? { data } : {}) });
-  if (s.log.length > 500) s.log.splice(0, s.log.length - 500);
-}
-
-const ALIVE = new Set(['team', 'pc', 'pension', 'kidnapped']);
-export const isAlive = (c) => ALIVE.has(c.status);
-export const team = (s) => Object.values(s.champions).filter((c) => c.status === 'team');
-// places prises dans l'équipe : un champion kidnappé garde sa place (il revient après la prochaine victoire)
-const slotsUsed = (s) => Object.values(s.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped').length;
-const nameOf = (ctx, key) => ctx?.names?.[key] || key;
-
-function addChampion(s, key, { source, shiny = false, build = null, now, level = 1 }) {
+export function addChampion(s, key, { source, shiny = false, build = null, now, level = 1 }) {
   const inTeam = slotsUsed(s) < s.rules.team.size;
   const c = {
     key, status: inTeam ? 'team' : 'pc', source, shiny, level, xp: 0, stage: 0,
@@ -137,24 +108,14 @@ function levelUp(s, c, now, ctx, effects) {
   }
 }
 
-function kill(s, c, now, ctx, effects, reason) {
-  c.status = 'dead';
-  c.diedAt = now;
-  c.diedGame = s.counters.counted;
-  c.diedLadder = ladder(s.lastRank) ?? 0; // pour sa tombe sur la montagne
-  c.deathReason = reason;
-  c.resting = false;
-  log(s, now, 'death', `${nameOf(ctx, c.key)} est mort (${reason}).`, { key: c.key });
-  effects.push({ type: 'death', key: c.key, link: c.link, reason });
-}
-
 function checkOver(s, now, effects) {
   if (s.status !== 'active') return;
   if (!Object.values(s.champions).some(isAlive)) {
     s.status = 'over';
+    mistOver(s);
     log(s, now, 'over', `Plus aucun champion en vie : la run est terminée après ${s.counters.counted} parties.`);
     effects.push({ type: 'runOver' });
-  }
+  } else mistNobodyLeft(s, now, effects);
 }
 
 const clone = (s) => structuredClone(s);
@@ -206,6 +167,8 @@ export function move(state, key, to, { now = Date.now(), ctx } = {}) {
   if (c.status === to) return { state: s, effects: [] };
   const r = s.rules;
   const pcMove = c.status === 'pc' || to === 'pc';
+  if (pcMove && mistBlocksPc(s)) throw new RuleError('La Brume noire bloque l\'accès au PC jusqu\'au départ de Viego.');
+  if (c.corrupted) throw new RuleError(`${nameOf(ctx, key)} est corrompu : il ne peut pas quitter l'équipe.`);
   if (pcMove && r.team.pcAccess === 'event' && !s.pcOpen) throw new RuleError('Le PC est fermé : attends l\'event « Centre Pokémon ».');
   if (to === 'team' && slotsUsed(s) >= r.team.size) throw new RuleError(`Équipe pleine (${r.team.size}).`);
   if (to === 'pension') {
@@ -247,10 +210,11 @@ export function checkPick(state, key, ctx) {
   if (!c && state.joker?.key === key) return null; // champion joker tiré à la sélection
   if (!c) return `${n} n'est pas dans ton équipe : partie à vide.`;
   if (c.status === 'dead') return `${n} est mort : partie à vide.`;
+  if (c.status === 'kidnapped' && c.kidnappedBy === 'viego') return `${n} est prisonnier de Viego : partie à vide.`;
   if (c.status === 'kidnapped') return `${n} est kidnappé par la Team One : partie à vide.`;
   if (c.status !== 'team') return `${n} n'est pas dans ton équipe (${c.status === 'pc' ? 'PC' : 'pension'}) : partie à vide.`;
   if (c.resting) return `${n} refuse d'obéir (trop de parties d'affilée) : partie à vide.`;
-  return null;
+  return mistCheckPick(state, key, ctx);
 }
 
 /**
@@ -302,6 +266,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   const ev = s.event;
   s.event = null;
   s.pcOpen = false;
+  const frozen = mistFrozen(s); // Brume noire : ni fatigue ni négligence
   const boost = s.boost || {};
   s.boost = {};
 
@@ -324,8 +289,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   me.kills += totalKills;
   effects.push({ type: 'result', win, key: me.key, kills: totalKills });
   for (const c of joker ? [] : team(s)) {
-    if (c.key === me.key) { c.sinceLastPlayed = 0; c.mood = 'ok'; c.inARow++; }
-    else { c.sinceLastPlayed++; c.inARow = 0; c.resting = false; }
+    if (c.key === me.key) { c.sinceLastPlayed = 0; c.mood = 'ok'; if (!frozen) c.inARow++; }
+    else if (!frozen) { c.sinceLastPlayed++; c.inARow = 0; c.resting = false; }
   }
   log(s, now, win ? 'win' : 'loss', `Partie ${n} : ${win ? 'victoire' : 'défaite'} avec ${champName}${joker ? ' (joker)' : ''} (${totalKills} kill${totalKills > 1 ? 's' : ''}).`, { key: me.key, gameId: game.gameId, ...(game.kda ? { kda: game.kda } : {}) });
 
@@ -351,6 +316,19 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   const maxLevel = r.levels.enabled && me.level >= r.levels.max;
   const season = r.seasons.enabled ? seasonAt(now) : null;
   const shinyChance = r.shiny.chance * (maxLevel ? r.levels.maxLevelShinyMultiplier : 1) * (season?.shinyMult || 1);
+
+  // --- Lame du roi déchu : le premier adversaire tué que tu n'as jamais eu est capturé d'office, même en défaite ---
+  // (les kills sont rangés dans l'ordre où chaque champion est tombé pour la première fois)
+  if (s.blade) {
+    const k = Object.keys(game.kills || {}).find((x) => game.kills[x] > 0 && !owned.has(x) && !excluded.has(x) && (!ctx.champions || ctx.champions.some((c) => c.key === x)));
+    if (k) {
+      const shiny = rand(s) < shinyChance;
+      const c = addChampion(s, k, { source: 'blade', shiny, build: r.build.inherit ? game.builds?.[k] || null : null, now });
+      owned.add(k); s.blade = false; s.counters.bladeUsed = (s.counters.bladeUsed || 0) + 1;
+      log(s, now, 'capture', `La Lame du roi déchu capture ${nameOf(ctx, k)}, envoyé ${c.status === 'team' ? 'dans l\'équipe' : 'au PC'} !${shiny ? ' ✨ Shiny !' : ''}`, { key: k });
+      effects.push({ type: 'capture', key: k, source: 'blade', shiny, link: c.link });
+    } else log(s, now, 'item', 'La Lame du roi déchu n\'a trouvé aucun nouveau champion : elle reste active.');
+  }
 
   // --- drops ---
   if (r.drops.enabled && (winCounts || r.drops.onDefeat)) {
@@ -425,7 +403,11 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   // --- mort ---
   if (!win && r.death.onDefeat && joker) log(s, now, 'void', `${champName} n'était qu'un joker : personne ne meurt.`);
   else if (!win && r.death.onDefeat) {
-    if (me.held === 'focusSash') {
+    if (me.fragment) {
+      me.fragment = false;
+      log(s, now, 'item', `Le fragment d'Isolde protège ${champName} de la mort, puis disparaît.`, { key: me.key });
+      effects.push({ type: 'fragmentBreak', key: me.key });
+    } else if (me.held === 'focusSash') {
       me.held = null;
       log(s, now, 'item', `${champName} tient bon grâce à sa Ceinture Force ! La ceinture se brise.`, { key: me.key });
       effects.push({ type: 'sash', key: me.key });
@@ -457,15 +439,20 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   // Team One : le champion kidnappé est indisponible jusqu'à la prochaine victoire, puis il revient
   if (winCounts) {
     for (const k of Object.values(s.champions)) {
-      if (k.status !== 'kidnapped') continue;
+      if (k.status !== 'kidnapped' || k.kidnappedBy === 'viego') continue;
       k.status = team(s).length < r.team.size ? 'team' : 'pc'; k.rescued = true; s.counters.rescued = (s.counters.rescued || 0) + 1;
       log(s, now, 'event', `${nameOf(ctx, k.key)} est libéré de la Team One !`);
       effects.push({ type: 'rescued', key: k.key });
     }
   } else if (ev?.type === 'teamRocket' && s.champions[ev.key]?.status === 'kidnapped') log(s, now, 'event', `${nameOf(ctx, ev.key)} reste prisonnier de la Team One : gagne une partie pour le libérer.`);
 
+  // --- Brume noire ---
+  mistCaptives(s, now, ctx, effects);
+  mistAfterGame(s, { me, win, joker: !!joker, excluded, now, ctx, effects });
+
   // --- négligence et obéissance ---
-  if (r.neglect.enabled) {
+  const calm = frozen || mistFrozen(s); // la brume vient peut-être d'arriver
+  if (r.neglect.enabled && !calm) {
     for (const c of team(s)) {
       if (c.sinceLastPlayed >= r.neglect.leaveAfter) {
         c.status = 'gone';
@@ -477,7 +464,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
       }
     }
   }
-  if (r.obedience.enabled && me.status === 'team' && me.inARow >= r.obedience.maxInARow) {
+  if (r.obedience.enabled && !calm && me.status === 'team' && me.inARow >= r.obedience.maxInARow) {
     me.resting = true;
     me.inARow = 0;
     log(s, now, 'obedience', `${champName} est fatigué après ${r.obedience.maxInARow} parties d'affilée : il n'obéira pas à la prochaine.`, { key: me.key });
@@ -506,7 +493,9 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   checkOver(s, now, effects);
 
   // --- nouvel event ---
-  if (s.status === 'active' && r.events.enabled && r.events.pool.length && rand(s) < r.events.chance * (season?.eventMult || 1)) rollEvent(s, now, ctx, effects);
+  if (s.status === 'active' && r.events.enabled && !s.world && !frozen && mistRolls(s, season)) mistStart(s, now, ctx, effects);
+  // pendant un événement mondial, aucun autre event ne tombe
+  else if (s.status === 'active' && !s.world && !frozen && r.events.enabled && r.events.pool.length && rand(s) < r.events.chance * (season?.eventMult || 1)) rollEvent(s, now, ctx, effects);
 
   return { state: s, effects };
 }
@@ -534,8 +523,8 @@ function triggerEvent(s, type, now, ctx, effects) {
   let text;
   const ev = { type, name: def.name };
   if (type === 'teamRocket') {
-    const t = team(s);
-    if (t.length < 2) return; // ne pas finir une run sur un kidnapping
+    const t = team(s).filter((c) => !c.fragment); // un fragment d'Isolde protège de tout kidnapping
+    if (team(s).length < 2 || !t.length) return; // ne pas finir une run sur un kidnapping
     const c = pick(s, t);
     c.status = 'kidnapped';
     ev.key = c.key;
@@ -552,7 +541,7 @@ function triggerEvent(s, type, now, ctx, effects) {
     effects.push({ type: 'event', event: { ...ev, text } });
     return; // effet immédiat, pas d'event en attente
   } else if (type === 'gift') {
-    const common = Object.keys(ITEMS).filter((k) => k !== 'focusSash');
+    const common = Object.keys(ITEMS).filter((k) => k !== 'focusSash' && !ITEMS[k].legendary);
     const item = rand(s) < 0.08 ? 'focusSash' : pick(s, common);
     s.bag[item] = (s.bag[item] || 0) + 1;
     text = def.text(ITEMS[item].name);
@@ -748,6 +737,7 @@ export function updateFriendRanks(state, ranks, now = Date.now()) {
 // ---------- échanges entre joueurs ----------
 export function canTrade(s, key) {
   const c = s.champions[key];
+  if (c?.corrupted) return 'Un champion corrompu ne peut pas être échangé.';
   if (!c || !['team', 'pc', 'pension'].includes(c.status)) return 'Ce champion ne peut pas être échangé.';
   const alive = Object.values(s.champions).filter((x) => ['team', 'pc', 'pension'].includes(x.status));
   if (alive.length <= 1) return 'Impossible d\'échanger ton dernier champion.';
@@ -785,9 +775,10 @@ export function publicView(s) {
     lastRank: s.lastRank,
     badges: s.badges,
     event: s.event,
+    world: s.world ? { type: s.world.type, phase: s.world.phase, gauge: s.world.gauge } : null,
     favorite: s.favorite || null,
-    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons }) =>
-      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons })),
+    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted, fragment }) =>
+      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted: !!corrupted, fragment: !!fragment })),
   };
 }
 
@@ -832,6 +823,10 @@ export function useItem(state, item, { key = null, skins = null, now = Date.now(
     if (s.boost.superBall) throw new RuleError('Une Super Ball est déjà active.');
     s.boost.superBall = true;
     log(s, now, 'item', 'Super Ball active : drops doublés à la prochaine partie.');
+  } else if (item === 'ruinedBlade') {
+    if (s.blade) throw new RuleError('Une Lame du roi déchu est déjà active.');
+    s.blade = true;
+    log(s, now, 'item', 'Lame du roi déchu activée : le premier adversaire tué que tu n\'as jamais eu sera capturé d\'office.');
   } else if (item === 'candy') {
     const c = s.champions[key];
     if (!c || !isAlive(c)) throw new RuleError('Choisis un champion en vie.');
@@ -856,7 +851,7 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
     case 'arenaWin': if (!s.arena) throw new RuleError('Aucune arène en cours.'); s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier, arena: true }); log(s, now, 'badge', `Arène ${s.arena.tier} validée (console).`); s.arena = null; break;
     case 'rival': if (s.rival) s.rival.ladder = Math.max(0, s.rival.ladder + (Number(p.lp) || 100)); break;
     case 'kill': if (!isAlive(need())) throw new RuleError('Déjà mort.'); kill(s, c, now, ctx, effects, 'console dev'); checkOver(s, now, effects); break;
-    case 'revive': need().status = slotsUsed(s) < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
+    case 'revive': need().status = slotsUsed(s) < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; c.kidnappedBy = null; c.kidnapLeft = 0; c.corrupted = false; c.spectre = false; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
     case 'levelUp': for (let i = 0; i < (p.n || 1); i++) levelUp(s, need(), now, ctx, effects); break;
     case 'xp': gainXp(s, need(), Number(p.n) || 50, now, ctx, effects); break;
     case 'add': {
@@ -882,6 +877,7 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
       log(s, now, 'dev', `Rang : ${next.tier} ${next.division} ${next.leaguePoints} LP (console).`);
       break;
     }
+    case 'mist': mistDev(s, p, { now, ctx, effects }); checkOver(s, now, effects); break;
     case 'event': if (!EVENTS[p.type]) throw new RuleError('Event inconnu.'); triggerEvent(s, p.type, now, ctx, effects); break;
     case 'clearEvent': if (s.event?.type === 'pc') s.pcOpen = false; if (s.event?.type === 'teamRocket' && s.champions[s.event.key]?.status === 'kidnapped') s.champions[s.event.key].status = team(s).length < s.rules.team.size ? 'team' : 'pc'; s.event = null; break;
     case 'give': if (!ITEMS[p.item]) throw new RuleError('Objet inconnu.'); s.bag[p.item] = (s.bag[p.item] || 0) + (Number(p.n) || 1); break;
@@ -922,10 +918,12 @@ export function normalize(state) {
   if (s.event?.type === 'teamRocket') { s.event.name = 'Team One'; if (typeof s.event.text === 'string') s.event.text = s.event.text.replace(/Team (Rocket|Jailbreak)/g, 'Team One'); }
   { const size = s.rules?.team?.size || 6; const over = Object.values(s.champions || {}).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => (b.status === 'kidnapped') - (a.status === 'kidnapped') || a.link - b.link);
     over.slice(size).forEach((c) => { if (c.status === 'team') c.status = 'pc'; }); } // jamais plus de 6 dans l'équipe
-  for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.skins ||= []; c.skin ??= null; c.skinTickets ??= 0; c.ticketsEarned ??= 0; c.nickPending ??= false; c.legendary ??= LEGENDARIES.includes(c.key); }
+  for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.skins ||= []; c.skin ??= null; c.skinTickets ??= 0; c.ticketsEarned ??= 0; c.nickPending ??= false; c.legendary ??= LEGENDARIES.includes(c.key); c.corrupted ??= false; c.fragment ??= false; }
   s.trainerClaimed ||= [];
   s.casuDone ||= [];
   s.arena ??= null;
+  s.world ??= null;
+  s.blade ??= false;
   s.friendRivals ||= [];
   s.favorite ??= null;
   if (s.rival === undefined) s.rival = s.rules.rival.enabled ? { name: 'Kaï', ladder: Math.max(900, (ladder(s.lastRank) ?? 900) - 150) } : null;
