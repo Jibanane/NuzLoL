@@ -35,6 +35,7 @@ export const ACHIEVEMENTS = [
   { id: 'gold', icon: '🥇', name: 'Au sommet de la colline', text: 'Atteindre Or pendant une run.', rarity: 'rare', test: (s) => tierAt(s, 'GOLD') },
   { id: 'diamond', icon: '💎', name: 'Diamant brut', text: 'Atteindre Diamant pendant une run.', rarity: 'epic', test: (s) => tierAt(s, 'DIAMOND') },
   { id: 'master5', icon: '🏔', name: 'Sommet de la montagne', text: 'Atteindre Maître pendant une run.', rarity: 'legendary', test: (s) => tierAt(s, 'MASTER') },
+  { id: 'mist', icon: '🌫', name: 'Le roi est déchu', text: 'Repousser Viego avec une jauge à 0.', rarity: 'legendary', test: (s) => (s.counters.mistPerfect || 0) >= 1 },
   { id: 'hardcore', icon: '💀', name: 'Sans filet', text: 'Gagner 10 parties en mode Hardcore.', rarity: 'legendary', test: (s) => !!s.rules.hardcore && s.counters.wins >= 10 },
 ];
 export const ACH = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));

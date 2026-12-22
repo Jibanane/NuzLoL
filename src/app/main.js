@@ -31,25 +31,59 @@ let stateFile = fileFor(profile);
 // ---------- persistance ----------
 const EMPTY = () => ({ run: null, room: null, trainer: '', history: [], dex: {}, trophies: {}, settings: { discord: '' } });
 let store = EMPTY();
-async function loadStore() {
-  store = EMPTY();
-  try { store = { ...store, ...JSON.parse(await readFile(stateFile, 'utf8')) }; } catch { /* premier lancement */ }
+async function readStore(file) {
+  try { return { ...EMPTY(), ...JSON.parse(await readFile(file, 'utf8')) }; } catch { return EMPTY(); } // premier lancement
 }
 let saving = Promise.resolve();
 function saveStore() {
+  // le fichier et son contenu sont fixés tout de suite : changer de sauvegarde ne peut pas écrire l'une dans l'autre
+  const file = stateFile, data = JSON.stringify(store);
   saving = saving.then(async () => {
     await mkdir(dataDir, { recursive: true });
-    await writeFile(stateFile + '.tmp', JSON.stringify(store));
-    await rename(stateFile + '.tmp', stateFile);
+    await writeFile(file + '.tmp', data);
+    await rename(file + '.tmp', file);
   }).catch((e) => console.error('Sauvegarde impossible :', e.message));
   return saving;
 }
 
-await loadStore();
+store = await readStore(stateFile);
 store.run = E.normalize(store.run);
 const catalog = await loadData(dataDir);
 const ctx = () => ({ champions: catalog.champions, names: catalog.names, excluded: room.othersChampions() });
 const name = (k) => catalog.names[k] || k;
+
+// ---------- sauvegarde admin ----------
+// Copie de la vraie sauvegarde (run, Pokédex, succès) pour tester sans conséquence : ni salon, ni Discord.
+function adminCopy(real) {
+  const { run, trainer, history, dex, dexResetAt, trophies, settings } = structuredClone(real);
+  return { ...EMPTY(), run, trainer, history, dex, dexResetAt, trophies, settings: { ...settings, discord: '' } };
+}
+async function switchProfile(to) {
+  if (to === profile) return;
+  await saveStore();
+  let next = await readStore(fileFor(to));
+  // première visite (ou aucune run de test) : on part d'une copie de la vraie run
+  if (to === 'admin' && !next.run) next = adminCopy(store);
+  if (to === 'admin') next.settings = { ...store.settings, discord: '' }; else next.settings ||= store.settings;
+  room.disconnect();
+  forgetPending();
+  profile = to; stateFile = fileFor(to);
+  store = next; store.run = E.normalize(store.run);
+  await writeFile(profileFile, JSON.stringify({ profile }));
+  if (store.room) room.connect(store.room);
+  await saveStore(); push();
+}
+// rien de ce qui était en attente sur une sauvegarde ne doit tomber sur l'autre
+function forgetPending() {
+  pendingGame = null; lastUndo = null; trades = { incoming: [], outgoing: [] };
+  clearTimeout(spinTimer); spinTimer = null;
+  if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveEnemies: null, phase: null, pick: null });
+  lol.pickWarning = null;
+}
+// Les triches ne sont acceptées que sur la sauvegarde admin (ou en mode démo).
+function cheat() {
+  if (profile !== 'admin' && !DEMO) throw new E.RuleError('Les triches ne marchent que sur la sauvegarde admin : ta vraie run et ton Pokédex sont protégés.');
+}
 
 // ---------- état en direct ----------
 const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, liveEnemies: null, demo: DEMO, fake: false, windowMode: DEMO ? 0 : null, overlay: false, overlayStatus: null };
@@ -67,7 +101,7 @@ function snapshot() {
     run: store.run,
     trainer: store.trainer,
     history: store.history.slice(-20),
-    lol,
+    lol: { ...lol, pickHint: lol.pick && store.run ? E.mistHint(store.run, lol.pick, ctx()) : null },
     pendingGame,
     room: store.room ? { ...room.room, me: store.room.playerId, server: store.room.server, code: store.room.code, online: room.online } : null,
     catalog: { version: catalog.version },
@@ -89,6 +123,7 @@ function snapshot() {
     trainerLevel: store.run ? E.trainerLevel(store.run) : 0,
     trophies: store.trophies,
     profile,
+    cheats: profile === 'admin' || DEMO,
     dex: store.dex,
     dexResetAt: store.dexResetAt || 0,
     presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { name: v.name, text: v.text }])),
@@ -202,15 +237,22 @@ function notifyDiscord(effects, s) {
   }
   if (lines.length) discordSend(lines.join('\n'));
 }
+const MIST_FEED = {
+  horizon: () => 'voit la Brume noire se lever à l\'horizon',
+  arrive: () => 'est recouvert par la Brume noire',
+  viego: (e) => `affronte Viego (jauge de brume : ${e.gauge})`,
+  end: (e) => (e.gauge ? `voit Viego repartir avec ${e.kidnapped.length} champion${e.kidnapped.length > 1 ? 's' : ''}` : 'repousse Viego sans perdre personne'),
+};
 function shareEffects(effects) {
   if (!store.room) return;
   for (const e of effects) {
     let msg = null;
-    if (e.type === 'capture') msg = `capture ${name(e.key)}${e.shiny ? ' ✨ shiny' : ''} (${{ starter: 'starter', drop: 'drop', wheel: 'roue', egg: 'œuf' }[e.source] || e.source})`;
+    if (e.type === 'capture') msg = `capture ${name(e.key)}${e.shiny ? ' ✨ shiny' : ''} (${{ starter: 'starter', drop: 'drop', wheel: 'roue', egg: 'œuf', blade: 'Lame du roi déchu', mist: 'Brume noire' }[e.source] || e.source})`;
     else if (e.type === 'death') msg = `perd ${name(e.key)} (${e.reason})`;
     else if (e.type === 'evolution') msg = `fait évoluer ${name(e.key)} (stade ${e.stage})`;
     else if (e.type === 'badge') msg = `obtient le badge ${TIER_FR[e.tier] || e.tier}`;
     else if (e.type === 'event') msg = `subit l'event ${e.event.name} : ${e.event.text}`;
+    else if (e.type === 'mist' && MIST_FEED[e.step]) msg = MIST_FEED[e.step](e);
     else if (e.type === 'gone') msg = `voit partir ${name(e.key)}`;
     else if (e.type === 'runOver') msg = 'n\'a plus de champion : run terminée';
     if (msg) room.event({ type: e.type, msg, data: { key: e.key, link: e.link, linked: !!e.linked } });
@@ -273,8 +315,11 @@ let watcher = null;
 async function onSelect(sel) {
   const run = store.run;
   if (!tracking() || !run || run.status !== 'active' || sel.locked) return;
-  if (run.joker && run.joker.selId === sel.selId) return;
-  const usable = Object.values(run.champions).filter((c) => c.status === 'team' && !c.resting).map((c) => c.key);
+  const mist = E.mistSelect(run, sel, { ctx: ctx() });
+  if (mist) { await apply(() => mist); if (lol.pick) lol.pickWarning = E.checkPick(store.run, lol.pick, ctx()); }
+  if (store.run.joker && store.run.joker.selId === sel.selId) return;
+  const must = E.mistChampionFor(store.run); // Viego impose un champion : les autres ne comptent pas
+  const usable = Object.values(store.run.champions).filter((c) => c.status === 'team' && !c.resting && (!must || must.includes(c.key))).map((c) => c.key);
   if (!usable.length) return;
   const blocked = new Set([...sel.bans, ...sel.taken]);
   if (!usable.every((k) => blocked.has(k))) return;
@@ -348,6 +393,15 @@ function randomGame(body) {
   return { kda: { k: Math.floor(Math.random() * 12), d: Math.floor(Math.random() * 9), a: Math.floor(Math.random() * 15) }, gameId: 'test-' + Date.now(), queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, enemies, builds, items: [], spells: [4, 14] };
 }
 
+// Brume noire : quel champion joue la partie simulée
+function pickFor(who) {
+  const s = store.run; const must = E.mistChampionFor(s);
+  const ok = E.team(s).filter((c) => !must || must.includes(c.key));
+  const list = who === 'corrupted' ? ok.filter((c) => c.corrupted) : who === 'fragment' ? ok.filter((c) => c.fragment) : who === 'healthy' ? ok.filter((c) => !c.corrupted && !c.fragment) : ok;
+  if (!list.length) throw new E.RuleError(must ? 'Viego impose un autre champion pour cette partie.' : { corrupted: 'Aucun champion corrompu dans l\'équipe.', fragment: 'Personne ne porte de fragment d\'Isolde.', healthy: 'Aucun champion sain dans l\'équipe.' }[who] || 'Équipe vide.');
+  return list[Math.floor(Math.random() * list.length)].key;
+}
+
 async function route(req, res, url) {
   const p = url.pathname;
   if (req.method === 'GET' && p === '/api/state') return json(res, 200, snapshot());
@@ -409,12 +463,14 @@ async function routeAction(p, b, c, res) {
     case '/api/run/favorite': await apply((s) => E.setFavorite(s, b.key ?? null)); break;
     case '/api/run/skin': await apply((s) => E.setSkin(s, b.key, b.num)); break;
     case '/api/dev': {
+      cheat();
       if (!store.run) throw new E.RuleError('Lance d\'abord une run.');
       await apply((s) => E.dev(s, String(b.action), b, { ctx: c }));
       break;
     }
     case '/api/dev/joker': {
       // simule une sélection où tous tes champions sont bannis
+      cheat();
       if (!store.run || store.run.status !== 'active') throw new E.RuleError('Pas de run active.');
       const bans = Object.values(store.run.champions).filter((c) => c.status === 'team').map((c) => c.key);
       store.run.joker = null;
@@ -422,7 +478,9 @@ async function routeAction(p, b, c, res) {
       break;
     }
     case '/api/dev/game': {
+      cheat();
       if (!store.run || store.run.status !== 'active') throw new E.RuleError('Pas de run active.');
+      if (b.who) b.champion = pickFor(b.who);
       await onGame(randomGame(b));
       break;
     }
@@ -496,20 +554,20 @@ async function routeAction(p, b, c, res) {
       if (store.room && room.room?.host === store.room.playerId) await room.setRules(store.run.rules).catch(() => null);
       break;
     }
-    case '/api/dex/reset': { store.dex = {}; store.dexResetAt = Date.now(); await saveStore(); push(); break; } // seulement le Pokédex de ce PC
+    case '/api/dex/reset': { cheat(); store.dex = {}; store.dexResetAt = Date.now(); await saveStore(); push(); break; } // seulement le Pokédex de ce PC
     case '/api/profile': {
-      const to = b.profile === 'admin' ? 'admin' : 'normal';
-      if (to !== profile) {
-        await saveStore(); await saving;
-        const settings = store.settings; // le webhook Discord reste celui de la vraie sauvegarde
-        if (store.room) room.disconnect();
-        profile = to; stateFile = fileFor(profile);
-        await loadStore(); store.run = E.normalize(store.run); if (to === 'admin') store.settings = { ...settings, discord: '' }; else store.settings ||= settings;
-        pendingGame = null;
-        await mkdir(dataDir, { recursive: true }); await writeFile(profileFile, JSON.stringify({ profile }));
-        if (store.room) room.connect(store.room);
-        await saveStore(); push();
-      }
+      await switchProfile(b.profile === 'admin' ? 'admin' : 'normal');
+      break;
+    }
+    case '/api/profile/copy': {
+      // repartir d'une copie toute fraîche de la vraie sauvegarde (efface la run de test)
+      if (profile !== 'admin') throw new E.RuleError('Passe d\'abord sur la sauvegarde admin.');
+      await saving;
+      const real = await readStore(fileFor('normal'));
+      if (!real.run) throw new E.RuleError('Ta vraie sauvegarde n\'a pas de run à copier.');
+      forgetPending();
+      store = adminCopy(real); store.run = E.normalize(store.run);
+      await saveStore(); push();
       break;
     }
     case '/api/run/abandon': {

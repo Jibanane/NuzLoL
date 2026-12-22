@@ -77,6 +77,12 @@ export const DEFAULT_RULES = {
     chance: 0.2,           // probabilité qu'un event tombe après une partie comptée
     pool: ['teamRocket', 'pc', 'role', 'superBall', 'candy', 'gift', 'tallGrass', 'rival'],
   },
+  mist: {
+    enabled: true,         // événement mondial « Brume noire » : Viego attaque la montagne sur plusieurs parties
+    chance: 0.03,          // probabilité qu'elle se lève après une partie comptée
+    minTeam: 4,            // il faut au moins autant de champions dans l'équipe
+    cooldown: 20,          // parties minimum entre deux brumes (et avant la première)
+  },
   multiplayer: {
     exclusive: true,       // un champion ne peut appartenir qu'à un seul joueur du salon
     soulLink: false,       // lien d'âme : le n-ième champion de chacun est lié ; si l'un meurt, les autres aussi
@@ -111,6 +117,8 @@ export const ITEMS = {
   focusSash: { name: 'Ceinture Force', icon: '🥋', held: true, rarity: 'peu commun', text: 'Tenue : le champion survit à une défaite (une seule fois), puis la ceinture se brise.' },
   luckyEgg: { name: 'Œuf Chance', icon: '🥚', held: true, rarity: 'commun', text: 'Tenu : +50 % d\'XP pour ce champion.' },
   scopeLens: { name: 'Lentille Zoom', icon: '🔍', held: true, rarity: 'commun', text: 'Tenue : +2 % de chance de drop sur chaque champion tué avec ce champion.' },
+  // objet légendaire, gagné seulement en repoussant Viego
+  ruinedBlade: { name: 'Lame du roi déchu', icon: '🗡', legendary: true, rarity: 'légendaire', text: 'Une fois activée, le premier adversaire que tu tues et que tu n\'as jamais eu est capturé d\'office, même si tu perds. Elle reste active tant qu\'elle n\'a rien capturé.' },
 };
 
 // Progression de dresseur : niveau total de tous les champions de la run.
