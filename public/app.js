@@ -11,6 +11,7 @@ import { createWorlds, isWorld, isFirst } from '/worlds.js';
 import { createArrival } from '/arrival.js';
 import { edge, skinOf } from '/stages.js';
 import { createRivals } from '/rivals.js';
+import { createProfiles } from '/profile.js';
 import { createItemUse } from '/useitem.js';
 import { THEMES as WORLD_THEMES, bossSvg } from '/bosses.js';
 import { createPatchnote } from '/patchnote.js';
@@ -390,7 +391,7 @@ function render() {
   if (tab === 'mountain' && run && run.status !== 'starter') mountVoxel();
   if (tab === 'team' && run && run.status !== 'starter') mountPix();
   afterRender();
-  worlds.refresh();
+  worlds.refresh(); profiles.refresh();
   checkNick();
 }
 
@@ -559,8 +560,8 @@ function champTitles(c, all = Object.values(S.run.champions)) {
   const alive = all.filter((x) => ['team', 'pc', 'pension', 'kidnapped', 'revenant'].includes(x.status));
   const best = alive.reduce((a, x) => (score(x) > score(a || { kills: -1 }) ? x : a), null);
   const wr = c.games ? c.wins / c.games : 0;
-  if (best && best.key === c.key && score(c) > 0) out.push(['Carry', '#f5c542', 'Le champion qui porte la run : le plus de victoires et de kills de tes champions encore en vie.']);
-  if (c.source === 'starter') out.push(['Le Premier', '#60a5fa', 'Ton starter : il est là depuis le début de l\'aventure.']);
+  if (best && best.key === c.key && score(c) > 0) out.push(['Carry', '#f5c542', 'Le champion qui porte la run : le plus de victoires et de kills parmi les champions encore en vie.']);
+  if (c.source === 'starter') out.push(['Le Premier', '#60a5fa', 'Le starter : il est là depuis le début de l\'aventure.']);
   if (c.kills >= 15) out.push(['Boucher', '#ef4444', `${c.kills} kills au compteur.`]);
   if (c.games >= 5 && wr >= 0.6) out.push(['Increvable', '#34d399', `${Math.round(wr * 100)} % de victoires sur ${c.games} parties.`]);
   if (c.wins >= 10) out.push(['Machine à gagner', '#34d399', `${c.wins} victoires avec lui.`]);
@@ -1060,38 +1061,7 @@ function goEvent() {
 }
 
 function multiView() {
-  const R = S.room;
-  if (!R) {
-    const saved = localStorage.getItem('nuzlol-server') || '';
-    return `<div class="panel"><h2>Jouer à plusieurs</h2>
-      <p class="muted">Chaque joueur lance l'app sur son PC (elle lit son propre client LoL). Le salon partage les équipes, les captures et les morts en direct, et applique les règles de l'hôte.
-      Il faut un serveur de salon : l'un de vous lance <code>Lancer_Serveur.bat</code> et donne son adresse aux autres, ou vous le déployez sur un hébergeur Node.</p>
-      <div class="row" style="margin:12px 0"><label class="grow">Adresse du serveur <input id="srv" class="grow" style="width:100%" placeholder="http://192.168.1.20:8787" value="${esc(saved)}"></label></div>
-      <div class="row"><button class="primary" data-action="roomCreate">Créer un salon</button><span class="muted">ou</span>
-        <input id="roomCode" placeholder="CODE" maxlength="8" style="width:120px;text-transform:uppercase"><button data-action="roomJoin">Rejoindre</button></div>
-      <p class="muted" style="margin-top:14px">Règles multijoueur (onglet Règles) : <b>captures exclusives</b> et <b>lien d'âme</b>.</p></div>`;
-  }
-  const me = R.me; const host = R.host === me;
-  const players = (R.players || []).map((p) => {
-    const v = p.view;
-    const alive = v ? v.champions.filter((c) => ['team', 'pc', 'pension', 'kidnapped'].includes(c.status)).length : 0;
-    const team = v ? v.champions.filter((c) => c.status === 'team') : [];
-    const dead = v ? v.champions.filter((c) => c.status === 'dead' || c.status === 'gone') : [];
-    return `<div class="panel player"><div class="row"><span class="dot ${p.online ? 'on' : ''}"></span><b>${esc(p.name)}</b>${p.id === R.host ? '<span class="tag">Hôte</span>' : ''}${p.id === me ? '<span class="tag">Toi</span>' : ''}<span class="grow"></span>
-      ${v ? `<span class="muted">${v.status === 'over' ? 'Run terminée' : `${alive} en vie · ${v.counters.counted} parties · ${v.counters.wins}V`}</span>` : '<span class="muted">pas encore de run</span>'}</div>
-      ${v?.lastRank ? `<div class="muted">${esc(S.tiers[v.lastRank.tier] || v.lastRank.tier)} ${esc(v.lastRank.division || '')} ${v.lastRank.leaguePoints} LP · ${v.badges.length} badge(s)</div>` : ''}
-      ${v?.event ? `<div class="muted">Event : ${esc(v.event.name)}</div>` : ''}
-      <div class="mini">${team.map((c) => `<span class="mc"><img class="${c.shiny ? 'shiny' : ''}" src="${img(c.key)}" title="${esc(cname(c.key))} niv. ${c.level}${S.run?.rules.multiplayer.soulLink ? ` · lien ${c.link + 1}` : ''}" alt=""><i>${c.level}</i></span>`).join('')}</div>
-      ${dead.length ? `<div class="mini">${dead.map((c) => `<img class="dead" src="${img(c.key)}" title="${esc(cname(c.key))}" alt="">`).join('')}</div>` : ''}</div>`;
-  }).join('');
-  const feed = [...(R.feed || [])].reverse().slice(0, 80).map((f) => `<div class="item ${esc(f.type)}"><time>${new Date(f.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time><span><b>${esc(f.name)}</b> ${esc(f.msg)}${f.conflict ? ` <span class="conflict">(déjà possédé par ${esc(f.conflict)})</span>` : ''}</span></div>`).join('');
-  return `<div class="panel"><div class="row"><h2 style="margin:0">${esc(R.name || 'Salon')}</h2><span class="code priv">${esc(R.code)}</span><span class="muted">Donne ce code et l'adresse du serveur (<span class="priv">${esc(R.server)}</span>) à tes amis.</span><span class="grow"></span>
-    ${host ? '<button class="small" data-action="roomPushRules">Appliquer mes règles au salon</button>' : '<span class="muted">Règles fixées par l\'hôte</span>'}
-    <button class="small" data-action="roomLeave">Quitter</button></div></div>
-    ${leaderboard(R)}
-    ${tradesPanel(R)}
-    <div class="players">${players}</div>
-    <div class="panel"><h2>Fil du salon</h2><div class="log">${feed || '<div class="muted">Rien pour l\'instant.</div>'}</div></div>`;
+  return profiles.view(localStorage.getItem('nuzlol-server') || '');
 }
 
 // ---------- règles ----------
@@ -1601,6 +1571,7 @@ function trainerView() {
       <div class="grow"><div class="th-title"><span class="priv">${esc(run.trainer)}</span>, <span class="gold">${esc(T.title)}</span></div>
       <div class="th-bar"><div style="width:${T.pct}%"></div></div>
       <div class="th-legend"><span>${T.from ? `Palier ${T.from}` : 'Départ'}</span><span class="grow">${T.next ? `Plus que <b>${T.next.at - T.total}</b> niveau${T.next.at - T.total > 1 ? 'x' : ''} pour devenir <b class="gold">${esc(T.next.title)}</b>` : '<b class="gold">Progression terminée, Légende !</b>'}</span><span>${T.next ? `Palier ${T.next.at}` : ''}</span></div></div></div>
+    ${profiles.editor()}
     ${casuPanel(run)}
     <div class="panel"><h2>Récompenses de dresseur</h2>${trainerSteps(T, R)}</div>
     <div class="panel superball"><h2>Niveau des Champions</h2><div class="tcontrib">${alive.map((c) => `<span class="tc ${['dead', 'gone'].includes(c.status) ? 'dead' : ''}" data-action="detail" data-key="${esc(c.key)}"><img src="${img(c.key)}" alt=""><b>${c.level}</b></span>`).join('')}</div></div>
@@ -1939,6 +1910,12 @@ const worlds = createWorlds({ play: arrival.play, visit: () => goEvent(), esc, i
 // fiche d'un rival, au-dessus de son personnage sur la montagne
 const rivals = createRivals({ S: () => S, esc, ico, img, cname, tiers: TIER_COLORS, shinyMark: PLAT, loadSkins, art: (key, num) => `${DD}/img/champion/loading/${encodeURIComponent(key)}_${num}.jpg`,
   skinNum: (c) => c.skin ?? skinFor(c.key, c.stage, c.skins)?.num ?? 0, skinName: (key, num) => (num ? skinCache[key]?.find((x) => x.num === num)?.name : 'Classique') });
+// skins possédés : le classique, ceux des évolutions atteintes et ceux gagnés au ticket
+const ownedSkins = (c) => [...new Set([0, ...(c.stage ? [skinFor(c.key, 1, c.skins)?.num] : []), ...(c.stage >= 2 ? [skinFor(c.key, 2, c.skins)?.num] : []), ...(c.skins || []), c.skin])].filter((n) => n != null);
+const profiles = createProfiles({ S: () => S, esc, ico, img, cname, tiers: TIER_COLORS, shinyMark: PLAT, loadSkins, ownedSkins, statusFr, render: () => render(), leaderboard, trades: tradesPanel, chips: titleChips,
+  art: (key, num) => `${DD}/img/champion/loading/${encodeURIComponent(key)}_${num}.jpg`, splash: (key, num) => `${DD}/img/champion/splash/${encodeURIComponent(key)}_${num}.jpg`,
+  skinNum: (c) => c.skin ?? skinFor(c.key, c.stage, c.skins)?.num ?? 0, skinName: (key, num) => (num ? skinCache[key]?.find((x) => x.num === num)?.name : 'Classique'),
+  titleOf: (lv) => [...(S.trainerRewards || [])].reverse().find((r) => lv >= r.at)?.title || 'Débutant' });
 // le patchnote passe en dernier : après l'intro, le tutoriel, les animations, les surnoms et les décisions d'event
 const BUSY = '#intro, #weStage, #tuto, #weTuto, #weAsk, #useBar, .modal, .catch, .cine, .trophypop, .pop:not(.hidden), #toasts .toast';
 const patchnote = createPatchnote({ esc, sfx, S: () => S, onClose: () => checkNick(), calm: () => {
@@ -2044,6 +2021,7 @@ document.addEventListener('click', async (ev) => {
   if (tb) { sfx.click(); tab = tb.dataset.tab; location.hash = tab; render(); centerTab(true); tabAnim(); return; }
   if (ev.target.id === 'detail') { closeDetail(); return; }
   if (['skinModal', 'dexModal'].includes(ev.target.id)) { sfx.close(); ev.target.remove(); return; }
+  if (ev.target.id === 'profileModal') { sfx.close(); profiles.close(); return; }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action; const key = el.dataset.key;
@@ -2078,6 +2056,15 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'unequip') await api('/api/run/item', { item: 'unequip', key });
     else if (a === 'tradeAnswer') await api('/api/trade/answer', { id: el.dataset.id, accept: el.dataset.ok === '1' });
     else if (a === 'rivalCard') { sfx.close(); rivals.close(); }
+    else if (a === 'profile') { if (profiles.show(el.dataset.id)) sfx.open(); }
+    else if (a === 'profileClose') { sfx.close(); profiles.close(); }
+    else if (a === 'profileMine') { profiles.close(); tab = 'trainer'; location.hash = tab; profiles.toggleEdit(true); }
+    else if (a === 'profileEdit') { sfx.open(); profiles.toggleEdit(); }
+    else if (a === 'profileChamp') profiles.pickChamp(key);
+    else if (a === 'profilePic') { if (S.run.favorite !== key) { await api('/api/run/favorite', { key }); sfx.shling(); } }
+    else if (a === 'profileBg') { await api('/api/run/backdrop', { key, num: Number(el.dataset.num) }); sfx.item(); }
+    else if (a === 'profileBgReset') { await api('/api/run/backdrop', { key: null }); sfx.close(); }
+    else if (a === 'roomCopy') { await navigator.clipboard.writeText(el.dataset.text); sfx.item(); toast('Invitation copiée', null, 'gold', 'Envoie-la à tes amis : il leur suffit de la coller dans Multijoueur.'); }
     else if (a === 'rivalPick') rivalPicker();
     else if (a === 'rivalClose') $('#rivalModal')?.remove();
     else if (a === 'rivalToggle') { const p = el.dataset.p; if (rivalSel.has(p)) rivalSel.delete(p); else if (rivalSel.size < 2) rivalSel.add(p); else { sfx.warn(); toast('Deux rivaux maximum', null, 'death'); } sfx.click(); const q = $('#rivalSearch')?.value; rivalPicker.draw(); if (q) { $('#rivalSearch').value = q; $('#rivalSearch').dispatchEvent(new Event('input')); } }
@@ -2125,10 +2112,11 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'skipGame') await api('/api/game/skip');
     else if (a === 'abandon') { if (await askOk('Abandonner la run ?', 'Tes champions et ta progression dans cette run seront perdus.', 'Abandonner')) await api('/api/run/abandon'); }
     else if (a === 'rulesReset') { if (await askOk('Remettre les règles par défaut ?', '', 'Remettre')) await api('/api/run/rules', { rules: S.defaults }); }
-    else if (a === 'roomCreate' || a === 'roomJoin') {
-      const server = $('#srv').value.trim(); localStorage.setItem('nuzlol-server', server);
-      if (a === 'roomCreate') await api('/api/room/create', { server }); else await api('/api/room/join', { server, code: $('#roomCode').value });
-    } else if (a === 'roomLeave') { if (await askOk('Quitter le salon ?', '', 'Quitter')) await api('/api/room/leave'); }
+    else if (a === 'roomCreate') await api('/api/room/create', {});
+    else if (a === 'roomCreateOn') {
+      const server = $('#srv').value.trim(); if (!server) return; localStorage.setItem('nuzlol-server', server);
+      await api('/api/room/create', { server }); document.activeElement?.blur(); render();
+    } else if (a === 'roomLeave') { if (await askOk('Quitter le salon ?', S.room?.hosted ? 'Il tourne sur ton PC : tes amis le perdront quand tu fermeras NuzLoL.' : '', 'Quitter')) await api('/api/room/leave'); }
     else if (a === 'roomPushRules') { await api('/api/run/rules', { rules: S.run.rules }); toast('Règles partagées avec le salon'); }
     else if (a === 'mute') { setMuted(!isMuted()); render(); if ($('#soundPop') && !$('#soundPop').classList.contains('hidden')) soundPop(); }
     else if (a === 'soundMenu') { const p = soundPop(); p.classList.toggle('hidden'); }
@@ -2160,6 +2148,7 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F2' || (e.key === '²' && !e.target.matches('input,textarea'))) { e.preventDefault(); devOpen = !devOpen; localStorage.setItem('nuzlol-dev', devOpen ? '1' : '0'); render(); }
   if (e.key === 'Escape' && ($('#skinModal') || $('#dexModal'))) { sfx.close(); $('#skinModal')?.remove(); $('#dexModal')?.remove(); return; }
+  if (e.key === 'Escape' && profiles.close()) { sfx.close(); return; }
   if (e.key === 'Escape' && detailKey) closeDetail(); else if (e.key === 'Escape' && !$('.modal') && rivals.close()) sfx.close();
 });
 
@@ -2167,7 +2156,7 @@ document.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   try {
-    if (f.id === 'killsForm') {
+    if (f.id === 'joinForm') { await api('/api/room/join', { invite: new FormData(f).get('invite') }); document.activeElement?.blur(); render(); } else if (f.id === 'killsForm') {
       const kills = {}; new FormData(f).forEach((v, k) => { if (Number(v) > 0) kills[k] = Number(v); });
       await api('/api/game/kills', { kills });
     } else if (f.id === 'nickForm') {

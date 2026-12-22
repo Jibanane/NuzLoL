@@ -8,6 +8,8 @@ import { readSave, writeSave } from '../src/app/save.js';
 import { replaceFiles } from '../src/app/updater.js';
 import { cleanView } from '../src/sync/view.js';
 import { playerOf } from '../public/rivals.js';
+import { backdropOf } from '../public/profile.js';
+import { addresses, invites, parseInvite } from '../src/sync/host.js';
 import { RoomClient } from '../src/sync/client.js';
 import { Watcher, rawToKey } from '../src/lol/watcher.js';
 import * as E from '../src/engine/engine.js';
@@ -110,4 +112,26 @@ test('client LoL : Fiddlesticks, et la file demandée quand l\'app s\'ouvre sur 
   w.lcu = { eog: async () => ({ gameId: 7, teams: [], localPlayer: { championId: 1 } }), session: async () => ({ gameData: { queue: { id: 450 } } }) };
   const g = await new Promise((r) => { w.on('game', r); w.finish(); });
   assert.equal(g.queueId, 450);
+});
+
+test('salon : une invitation se relit telle qu\'elle a été copiée', () => {
+  const nets = { 'Wi-Fi': [{ family: 'IPv4', address: '192.168.1.20', internal: false }], Tailscale: [{ family: 'IPv4', address: '100.101.2.3', internal: false }], 'vEthernet (WSL)': [{ family: 'IPv4', address: '172.20.0.1', internal: false }], lo: [{ family: 'IPv4', address: '127.0.0.1', internal: true }] };
+  assert.deepEqual(addresses(nets).map((a) => a.net), ['Tailscale', 'Même Wi-Fi']);
+  const [vpn, wifi] = invites({ code: 'ABC234', hosted: true }, nets);
+  assert.deepEqual(parseInvite(vpn.text), { code: 'ABC234', server: 'http://100.101.2.3:8787' });
+  assert.deepEqual(parseInvite(` ${wifi.text} `), { code: 'ABC234', server: 'http://192.168.1.20:8787' });
+  for (const server of ['https://nuzlol.example.fr', 'http://10.0.0.4:9000']) assert.deepEqual(parseInvite(invites({ code: 'ABC234', server })[0].text), { code: 'ABC234', server });
+  assert.equal(parseInvite('abc234@192.168.1.20').server, 'http://192.168.1.20:8787');
+  for (const bad of ['', 'ABC234', '@x', 'ABC234@file:///etc/passwd', null]) assert.equal(parseInvite(bad), null, String(bad));
+});
+test('profil : fond choisi parmi ses skins, sinon le favori, et il passe le salon', () => {
+  let s = started(); const k = Object.keys(s.champions)[0]; s.champions[k].skins = [7];
+  assert.throws(() => E.setBackdrop(s, k, 9), /non obtenu/); assert.throws(() => E.setBackdrop(s, 'Personne', 0), /inconnu/);
+  s = E.setBackdrop(s, k, 7).state;
+  const v = cleanView(JSON.parse(JSON.stringify(E.publicView(s))));
+  assert.deepEqual(backdropOf(v, () => 0), { key: k, num: 7 }); assert.equal(v.trainerLevel, E.trainerLevel(s));
+  assert.equal(E.setBackdrop(s, null).state.backdrop, null);
+  assert.deepEqual(backdropOf({ favorite: 'Lux', champions: [{ key: 'Ahri', level: 9, status: 'team' }, { key: 'Lux', level: 2, status: 'pc' }] }, () => 3), { key: 'Lux', num: 3 });
+  assert.equal(cleanView({ backdrop: { key: '<img>', num: 1 } }).backdrop, null);
+  assert.equal(backdropOf({ backdrop: { key: 'Zed', num: 1 }, champions: [] }, () => 0), null); // champion échangé depuis
 });

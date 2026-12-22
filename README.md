@@ -111,12 +111,14 @@ Cas particuliers : si tous tes corrompus sont bannis ou pris, jouer un autre cha
 
 ## Jouer à plusieurs
 
-Chaque joueur lance l'app sur son PC : elle suit son propre client LoL. Il faut aussi **un serveur de salon** :
+Chaque joueur lance l'app sur son PC : elle suit son propre client LoL. Dans l'onglet **Multijoueur** :
 
-- **Le plus simple** : l'un de vous double-clique sur `Lancer_Serveur.bat` (port 8787) et donne son adresse aux autres, par exemple `http://192.168.1.20:8787` sur le même réseau. À distance, utilise un VPN comme Tailscale ou ZeroTier, ou ouvre le port 8787 sur ta box.
-- **En ligne** : `src/sync/relay.js` tourne sur n'importe quel hébergeur Node (Render, Railway, Fly.io, un VPS…) avec la commande `npm run serveur`. Il écoute sur la variable `PORT`.
+1. L'un de vous clique sur **Créer mon salon**. NuzLoL l'ouvre sur son PC (port 8787), et il reste ouvert tant que l'app tourne.
+2. Il copie l'invitation (`CODE@adresse`) et l'envoie. Les autres la collent dans **Rejoindre un ami**.
 
-Ensuite, onglet **Multijoueur** : l'un crée le salon et partage le code, les autres le rejoignent. L'hôte fixe les règles pour tout le monde. On voit en direct l'équipe, le rang, les morts et les events de chacun, et un fil commun raconte la session.
+À distance, il faut un réseau commun comme Tailscale, Hamachi ou Radmin VPN : l'invitation propose alors l'adresse de ce réseau. Pour un salon toujours allumé, `src/sync/relay.js` tourne aussi sur n'importe quel hébergeur Node (`npm run serveur`, variable `PORT`), ou avec `Lancer_Serveur.bat`.
+
+L'hôte fixe les règles pour tout le monde. Un clic sur la carte d'un joueur ouvre son profil. Le tien se modifie dans l'onglet **Dresseur** : photo (champion favori) et fond (un de tes skins). On voit en direct l'équipe, le rang, les morts et les events de chacun, et un fil commun raconte la session.
 
 Un clic sur un rival (liste de l'Aventure ou montagne) ouvre sa fiche : équipe, niveaux, victoires, défaites et numéro de run, avec surnoms et skins au survol. Un ami LoL est relié au joueur du salon par son compte, ou par son nom si le compte n'est pas connu. S'il n'est pas dans le salon, seul son rang s'affiche.
 
@@ -146,7 +148,7 @@ npm run serveur   # serveur de salon
 ```
 src/engine/   règles du jeu (fonctions pures, testées)
 src/lol/      connexion au client LoL (LCU, Live Client Data)
-src/sync/     serveur de salon et client multijoueur
+src/sync/     serveur de salon, invitations et client multijoueur
 src/app/      app locale (serveur HTTP + API)
 public/       interface et overlay
 ```

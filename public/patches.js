@@ -9,14 +9,17 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
-    version: '2.2.0', date: '22 décembre 2026', name: 'Face aux rivaux',
+    version: '2.2.0', date: '22 décembre 2026', name: 'Profils et salon',
     theme: { sky: ['#10122b', '#7a2f4f'], land: '#1c1730', color: '#f9a8d4' },
     stars: [
-      { ico: 'swords', name: 'La fiche des rivaux', text: 'Clique sur un rival : son équipe, ses niveaux, son bilan et son numéro de run s\'affichent au-dessus de son personnage.' },
-      { ico: 'palette', name: 'Surnoms et skins', text: 'Survole un de ses champions pour voir son surnom et le skin qu\'il porte.' },
+      { ico: 'multi', name: 'Le salon en un clic', text: 'NuzLoL l\'ouvre sur ton PC. Tu copies l\'invitation, ton ami la colle, et vous vous voyez.' },
+      { ico: 'trainer', name: 'Ton profil', text: 'Ton champion favori en photo, un de tes skins en fond. Tu le modifies dans Dresseur.' },
+      { ico: 'swords', name: 'La fiche des rivaux', text: 'Clique sur un rival : son équipe et son bilan s\'affichent au-dessus de son personnage.' },
     ],
     news: [
-      'Un clic sur un rival, dans la liste ou sur la montagne, ouvre sa fiche. Il faut être dans le même salon pour voir son équipe et sa run.',
+      'Dans Multijoueur, chaque joueur du salon a sa carte. Un clic ouvre son profil : ses stats, ses champions, leurs titres, leurs surnoms et leurs skins.',
+      'Plus besoin de Lancer_Serveur.bat : le salon tourne dans NuzLoL, tant que son créateur le garde ouvert.',
+      'Un clic sur un rival, dans la liste ou sur la montagne, ouvre sa fiche. Son équipe s\'affiche si vous êtes dans le même salon.',
     ],
     better: [
       'Un ami qui est aussi dans ton salon n\'apparaît plus en double dans les rivaux et sur la montagne.',

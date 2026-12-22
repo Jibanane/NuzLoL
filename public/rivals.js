@@ -18,8 +18,8 @@ export function createRivals({ S, esc, ico, img, cname, tiers, shinyMark, loadSk
   function find(id) {
     const s = S(); const run = s?.run; if (!run || !id) return null;
     if (id === 'ghost') return run.rival ? { name: run.rival.name, ghost: true } : null;
-    if (id.startsWith('friend:')) { const f = (run.friendRivals || []).find((x) => `friend:${x.puuid}` === id); const p = f && player(f); return f ? { name: f.name.split('#')[0], rank: f.rank, view: p?.view, online: p?.online } : null; }
-    if (id.startsWith('room:')) { const p = (s.room?.players || []).find((x) => `room:${x.id}` === id); return p ? { name: p.name, rank: p.view?.lastRank, view: p.view, online: p.online } : null; }
+    if (id.startsWith('friend:')) { const f = (run.friendRivals || []).find((x) => `friend:${x.puuid}` === id); const p = f && player(f); return f ? { name: f.name.split('#')[0], rank: f.rank, view: p?.view, online: p?.online, pid: p?.id } : null; }
+    if (id.startsWith('room:')) { const p = (s.room?.players || []).find((x) => `room:${x.id}` === id); return p ? { name: p.name, rank: p.view?.lastRank, view: p.view, online: p.online, pid: p.id } : null; }
     return null;
   }
   const teamOf = (r) => (r?.view?.champions || []).filter((c) => c.status === 'team');
@@ -31,7 +31,7 @@ export function createRivals({ S, esc, ico, img, cname, tiers, shinyMark, loadSk
     return `<div class="rc-head">${v ? `<i class="dot ${r.online ? 'on' : ''}" title="${r.online ? 'En ligne' : 'Hors ligne'}"></i>` : ''}<div class="grow"><b class="nickfont">${esc(r.name)}</b><span style="color:${tiers[k?.tier] || 'var(--muted)'}">${esc(rank)}</span></div>${v?.runNo ? `<em>Run n° ${v.runNo}</em>` : ''}<button class="rc-x" data-action="rivalCard" aria-label="Fermer la fiche">${ico('close')}</button></div>
       ${v ? `<div class="rc-score"><b class="w">${n.wins}</b> victoire${n.wins > 1 ? 's' : ''}<b class="l">${n.losses}</b> défaite${n.losses > 1 ? 's' : ''}${total ? `<span>${Math.round((100 * n.wins) / total)} %</span>` : ''}</div>
       ${v.status === 'over' ? '<div class="rc-note">Run terminée</div>' : ''}
-      ${team.length ? `<div class="rc-team">${team.map((c) => `<button type="button" class="${c.shiny ? 'shiny' : ''}" data-tip="rival:${esc(c.key)}" aria-label="${esc(`${c.nickname || cname(c.key)}, ${cname(c.key)}, niveau ${c.level}`)}"><img src="${img(c.key)}" alt=""><i>${c.level}</i></button>`).join('')}</div>` : v.status === 'over' ? '' : '<div class="rc-note">Personne dans l\'équipe pour le moment.</div>'}`
+      ${team.length ? `<div class="rc-team">${team.map((c) => `<button type="button" class="${c.shiny ? 'shiny' : ''}" data-tip="rival:${esc(c.key)}" aria-label="${esc(`${c.nickname || cname(c.key)}, ${cname(c.key)}, niveau ${c.level}`)}"><img src="${img(c.key)}" alt=""><i>${c.level}</i></button>`).join('')}</div>` : v.status === 'over' ? '' : '<div class="rc-note">Personne dans l\'équipe pour le moment.</div>'}<button class="small" data-action="profile" data-id="${esc(r.pid)}">Voir le profil</button>`
         : `<div class="rc-note">${r.ghost ? 'Il grimpe tout seul à côté de toi, sans équipe.' : 'Son équipe et sa run s\'affichent quand vous êtes dans le même salon.'}</div>${r.ghost ? '' : `<button class="small" data-action="goTab" data-t="multi">${s.room ? 'Voir le salon' : 'Ouvrir un salon'}</button>`}`}`;
   }
 

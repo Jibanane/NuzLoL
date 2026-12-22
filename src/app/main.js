@@ -15,6 +15,8 @@ import { Watcher } from '../lol/watcher.js';
 import { startOverlay } from './overlay.js';
 import { fitsRole } from '../data/roles.js';
 import { RoomClient } from '../sync/client.js';
+import { hostRoom, invites, parseInvite } from '../sync/host.js';
+import { cleanView } from '../sync/view.js';
 import { readSave, writeSave } from './save.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -74,7 +76,7 @@ async function switchProfile(to) {
   profile = to; stateFile = fileFor(to);
   store = next; store.run = E.normalize(store.run);
   await writeFile(profileFile, JSON.stringify({ profile }));
-  if (store.room) room.connect(store.room);
+  if (store.room) await reconnect();
   await saveStore(); push();
 }
 // rien de ce qui était en attente sur une sauvegarde ne doit tomber sur l'autre
@@ -101,6 +103,7 @@ const nextPending = () => store.pendingGames?.[0] || null;
 const dropPending = () => { store.pendingGames = (store.pendingGames || []).slice(1); };
 const room = new RoomClient();
 const uiClients = new Set();
+const roomsFile = path.join(dataDir, 'rooms.json');
 
 function snapshot() {
   const run = store.run;
@@ -119,7 +122,8 @@ function snapshot() {
     pendingGame: nextPending(),
     saveNotice,
     playable: run?.status === 'active' ? E.playable(run, ctx()) : [],
-    room: store.room ? { ...room.room, me: store.room.playerId, server: store.room.server, code: store.room.code, online: room.online } : null,
+    me: run && run.status !== 'starter' ? cleanView(myView()) : null, // mon profil, tel que les amis le voient
+    room: store.room ? { ...room.room, invites: invites(store.room), me: store.room.playerId, server: store.room.server, code: store.room.code, online: room.online, hosted: !!store.room.hosted } : null,
     catalog: { version: catalog.version },
     defaults: DEFAULT_RULES,
     events: Object.fromEntries(Object.entries(EVENTS).map(([k, v]) => [k, v.name])),
@@ -205,15 +209,16 @@ function scheduleAutoSpin() {
 }
 
 // ---------- multijoueur ----------
-function publishView() {
-  if (!store.room || !store.run) return;
+const playerName = () => store.run?.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur';
+function myView() {
   const v = E.publicView(store.run);
   v.achievements = Object.keys(store.run.achievements || {}).filter((id) => ACH[id]).length;
   v.hardcore = !!store.run.rules.hardcore;
   v.puuid = lol.summoner?.puuid || null;
   v.runNo = store.history.length + (store.history.some((h) => h.createdAt === store.run.createdAt) ? 0 : 1); // une run finie est déjà dans l'historique
-  room.publish(v);
+  return v;
 }
+function publishView() { if (store.room && store.run) room.publish(myView()); }
 
 // ---------- Pokédex (toutes runs confondues) ----------
 function dexEntry(key) { return (store.dex[key] ||= { runs: [], deaths: 0, seen: 0, shiny: false, maxLevel: 0, first: Date.now() }); }
@@ -322,6 +327,12 @@ async function hostRules(rules) {
 }
 room.on('rules', (rules) => hostRules(rules).catch((e) => console.error(e)));
 room.on('room', (r) => hostRules(r?.rules).then(publishView).catch((e) => console.error(e)));
+// un salon ouvert sur ce PC redémarre avec l'app
+async function reconnect() {
+  const conf = store.room;
+  if (conf.hosted) await hostRoom(roomsFile).catch((e) => console.error('Salon :', e.message));
+  if (store.room === conf) room.connect(conf);
+}
 // la Conquête se termine quand tous les joueurs ont fini, ou après 48 h
 let settling = false;
 async function checkConquest() {
@@ -338,7 +349,7 @@ setInterval(() => checkConquest().catch((e) => console.error(e)), 60 * 1000).unr
 room.on('change', push);
 room.on('online', push);
 room.on('fatal', (msg) => { console.log('Salon :', msg); store.room = null; room.disconnect(); saveStore(); push(); });
-if (store.room) room.connect(store.room);
+if (store.room) reconnect();
 
 // ---------- connexion à LoL ----------
 async function onGame(game) {
@@ -539,7 +550,7 @@ async function route(req, res, url) {
   if (snap && store.run && store.run.counters.counted === counted) lastUndo = snap;
   return out;
 }
-const UNDOABLE = new Set(['/api/run/item', '/api/run/favorite', '/api/run/skin', '/api/run/move', '/api/run/text', '/api/run/close-pc']); // une décision de World Event ne s'annule pas
+const UNDOABLE = new Set(['/api/run/item', '/api/run/favorite', '/api/run/backdrop', '/api/run/skin', '/api/run/move', '/api/run/text', '/api/run/close-pc']); // une décision de World Event ne s'annule pas
 let lastUndo = null;
 async function routeAction(p, b, c, res) {
   switch (p) {
@@ -579,6 +590,7 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/run/rivals': await apply((s) => E.setFriendRivals(s, b.list)); refreshFriendRanks().catch(() => null); break;
     case '/api/run/favorite': await apply((s) => E.setFavorite(s, b.key ?? null)); break;
+    case '/api/run/backdrop': await apply((s) => E.setBackdrop(s, b.key ?? null, b.num)); break;
     case '/api/run/skin': await apply((s) => E.setSkin(s, b.key, b.num)); break;
     case '/api/dev': {
       cheat();
@@ -754,17 +766,18 @@ async function routeAction(p, b, c, res) {
       break;
     }
     case '/api/room/create': {
-      const server = String(b.server || '').trim();
-      if (!/^https?:\/\//.test(server)) throw new E.RuleError('Adresse du serveur invalide (http://… ou https://…).');
-      store.room = await RoomClient.create(server, store.run?.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur', store.run?.rules || null);
+      const online = String(b.server || '').trim(); // vide : le salon s'ouvre sur ce PC
+      if (online && !/^https?:\/\//.test(online)) throw new E.RuleError('Adresse du serveur invalide (http://… ou https://…).');
+      const server = online || await hostRoom(roomsFile);
+      store.room = { ...await RoomClient.create(server, playerName(), store.run?.rules || null), hosted: !online };
       room.connect(store.room);
       await saveStore(); push();
       break;
     }
     case '/api/room/join': {
-      const server = String(b.server || '').trim();
-      if (!/^https?:\/\//.test(server)) throw new E.RuleError('Adresse du serveur invalide (http://… ou https://…).');
-      store.room = await RoomClient.join(server, String(b.code || ''), store.run?.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur');
+      const to = parseInvite(b.invite);
+      if (!to) throw new E.RuleError('Invitation illisible : colle le texte complet envoyé par ton ami.');
+      store.room = await RoomClient.join(to.server, to.code, playerName());
       room.connect(store.room);
       await saveStore(); push();
       break;
