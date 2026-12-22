@@ -345,3 +345,12 @@ test('au hasard : aucun event ne bloque une run ni ne casse l\'état (2 000 runs
   }
   assert.equal(types.size, Object.keys(E.WORLDS).length, [...types].join());
 });
+
+test('rang en direct : il se met à jour sans partie, une seule fois, et passe les paliers', () => {
+  let s = six(); const rk = (tier, leaguePoints) => ({ tier, division: 'II', leaguePoints });
+  s = E.syncRank(s, rk('SILVER', 20)).state; assert.equal(s.lastRank.leaguePoints, 20); assert.equal(s.bestTier, 'SILVER');
+  assert.equal(E.syncRank(s, rk('SILVER', 20)), null); // rien de neuf : rien à enregistrer
+  assert.equal(E.syncRank(s, { tier: 'NONE' }), null);
+  const n = s.counters.counted; s = E.syncRank(s, rk('GOLD', 5)).state;
+  assert.equal(s.bestTier, 'GOLD'); assert.equal(s.counters.counted, n);
+});

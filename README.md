@@ -66,7 +66,7 @@ L'approche est silencieuse : un Centre Pokémon ouvre pour une partie, et quelqu
 | La Brume noire | Viego | 3 parties avec des champions corrompus (détail plus bas) | Lame du roi déchu, Viego |
 | Le Pacte de glace | Lissandra | un champion gelé par partie, un sacrifice à la fin | Glace pure, 1 chance sur 5 d'avoir Lissandra |
 | Le Festival des Masques | Kindred | une victoire peut ramener un mort, une défaite en prend deux | Masques d'Agneau et de Loup, Kindred avec les deux |
-| Return of the Death Realm | Mordekaiser | 3 parties avec tes morts : ils reviennent ou sont exilés | Masse du Royaume spirituel, Mordekaiser |
+| Death Realm | Mordekaiser | 3 parties avec tes morts : ils reviennent ou sont exilés | Masse du Royaume spirituel, Mordekaiser |
 | Frog Market | Tahm Kench | jusqu'à 3 tours de roue offerts | Pièce d'or, Tahm Kench |
 
 Le Frog Market est un **petit event** : il est tiré avec les events ordinaires et accoste sans prévenir.

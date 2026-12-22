@@ -267,7 +267,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
     if (s.status !== 'active') return { state: s, effects };
     // Sablier brisé : on garde l'état d'avant la partie, seulement si le joueur en possède un
     if (s.bag.hourglass > 0) { const { before, log: l, processed, ...snap } = state; s.before = structuredClone(snap); } else delete s.before;
-    if (game.rankAfter) trackRank(s, game.rankAfter, now, effects, true);
+    if (game.rankAfter) { trackRank(s, game.rankAfter, now, effects, true); s.rankQueue = game.queueId; } // file suivie en direct : la dernière jouée
   }
 
   // Joker : champion prêté par la roue de la sélection (tous les tiens étaient bannis ou pris)
@@ -779,6 +779,14 @@ export function casuProgress(s, now = Date.now()) {
     effects.push({ type: 'casuStep', lv: st.lv, name: st.name, item: st.item, itemName: ITEMS[st.item].name });
   }
   return effects;
+}
+// Rang lu en direct dans le client, hors fin de partie : la montagne suit même quand le suivi est en pause.
+// waiting : une partie attend encore ses kills, elle ne doit pas valider une arène ouverte entre-temps.
+export function syncRank(state, rank, { now = Date.now(), waiting = false } = {}) {
+  const s = clone(state); const effects = []; const was = s.lastRank;
+  if (s.status !== 'active' || ladder(rank) == null || (was && was.tier === rank.tier && was.division === rank.division && was.leaguePoints === rank.leaguePoints)) return null;
+  trackRank(s, rank, now, effects, waiting);
+  return { state: s, effects };
 }
 export function setAccountLevel(state, level) {
   const s = clone(state);

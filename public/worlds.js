@@ -4,16 +4,19 @@
 import { ico, itemIco } from '/icons.js';
 import { bossSvg, THEMES } from '/bosses.js';
 import { tutoWindow, FOG } from '/mist.js';
+import { voiceline } from '/voice.js';
 import { stage, factsLeft, hasStage, edge, skinOf, wheelTurns } from '/stages.js';
 
 const pl = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
 export const isWorld = (w) => !!w && w.type !== 'mist' && w.phase !== 'horizon';
+// l'avertissement de Tahm Kench : il prévient, sans dire ce que ça coûte
+const PRICE = '<p class="wprice"><mark>Tout a un prix.</mark></p>';
 // la crête de la frise, comme pour la Brume noire ; les étapes s'y répartissent
 const RIDGE = [[0, 222], [70, 206], [140, 196], [215, 204], [300, 176], [395, 182], [480, 158], [560, 168], [660, 130], [745, 138], [835, 112], [905, 140], [1000, 172]];
 const STOPS = [2, 6, 10];
 const NIGHTS = { ice: ['Premier froid', 'Deuxième froid', 'Le sacrifice'], masks: ['Première danse', 'Deuxième danse', 'Dernière danse'], death: ['Première âme', 'Deuxième âme', 'Dernière âme'], list: ['Premier nom', 'Deuxième nom', 'Dernier nom'], scythe: ['Première moisson', 'Deuxième moisson', 'Le verdict'], sun: ['Premier cran', 'Deuxième cran', 'La Transcendance'], time: ['Première heure', 'Deuxième heure', 'Troisième heure'], conquest: ['Premier assaut', 'Deuxième assaut', 'Dernier assaut'] };
 
-export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S }) {
+export function createWorlds({ esc, img, cname, champId, cine, sfx, burst, toast, api, S }) {
   const info = (type) => S().worlds[type];
   const vars = (type) => `--wc:${THEMES[type].color}`;
   // petit event (Frog Market) : même mise en scène, mais il ne s'appelle ni World Event ni World Boss
@@ -54,7 +57,7 @@ export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S 
     return `<section class="panel mistpanel we ${skinOf(w.type)}" style="${vars(w.type)}">${edge(w.type)}${FOG}<div class="mhead"><div class="mtitle">${I.small ? `<h2>${esc(I.name)}</h2><p>${label(w.type)}</p>` : `<h2>${label(w.type)}</h2><p>${esc(I.name)}</p>`}</div>
         <div class="wside"><span>${esc(chief(w.type))}</span><button class="mhelp" data-action="worldTuto" data-type="${w.type}" aria-label="Revoir l'explication du World Event" title="Comment ça marche ?">?</button></div></div>
       ${hasStage(w.type) ? stage(w.type, { w, view, cname, img, esc }) : trail(w, view)}
-      <div class="mfoot"><div class="mstory"><p>${esc(st.title)}</p><p>${esc(st.text)}</p>${w.phase === 'wait' ? '<p>Tes 3 parties sont jouées. Ta run continue normalement en attendant les autres.</p>' : ''}</div>
+      <div class="mfoot"><div class="mstory"><p>${esc(st.title)}</p><p>${esc(st.text)}</p>${w.type === 'market' ? PRICE : ''}${w.phase === 'wait' ? '<p>Tes 3 parties sont jouées. Ta run continue normalement en attendant les autres.</p>' : ''}</div>
       <div class="mside">${ask?.id === 'market' ? `<div class="wcall"><div><b>${esc(ask.title)}</b><span>${esc(ask.text)}</span></div>${ask.ops.map((o, i) => `<button class="wt-b ${i ? '' : 'main'}" data-action="marketOp" data-op="${o.op}">${esc(o.label)}</button>`).join('')}</div>` : ask ? `<div class="wcall"><div><b>${esc(ask.title === st.title ? 'Une décision t\'attend' : ask.title)}</b><span>Sinon, choix automatique à ta prochaine partie</span></div><button class="wt-b main" data-action="worldAsk">Décider</button></div>` : ''}<div class="wfacts">${factsLeft(w.type, view.facts).map((f) => fact(f, w)).join('')}</div>${trophies(w.type)}</div></div></section>`;
   }
 
@@ -77,7 +80,7 @@ export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S 
     const m = document.createElement('div'); m.id = 'weAsk'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', a.title); m.style.cssText = vars(w.type);
     const snd = own(w.type); const picked = new Set(a.keys.length === a.n && a.keys.length ? a.keys : []);
     const lvl = (k) => run.champions[k]; const where = { pc: 'PC', pension: 'Pension', dead: 'mort' };
-    m.innerHTML = `<div tabindex="-1" class="wa-box ${skinOf(w.type)} ${a.danger ? 'danger' : ''}">${edge(w.type)}${FOG}<button class="wa-x" data-wa="close" aria-label="Fermer, décider plus tard">${ico('close')}</button><div class="wa-head">${bossSvg(w.type)}<div>${a.id === 'market' ? `<strong class="wa-name">${esc(info(w.type).name)}</strong>` : ''}<h3>${esc(a.title)}</h3><p>${esc(a.text)}</p></div></div>
+    m.innerHTML = `<div tabindex="-1" class="wa-box ${skinOf(w.type)} ${a.danger ? 'danger' : ''}">${edge(w.type)}${FOG}<button class="wa-x" data-wa="close" aria-label="Fermer, décider plus tard">${ico('close')}</button><div class="wa-head">${bossSvg(w.type)}<div>${a.id === 'market' ? `<strong class="wa-name">${esc(info(w.type).name)}</strong>` : ''}<h3>${esc(a.title)}</h3><p>${esc(a.text)}</p>${a.id === 'market' ? PRICE : ''}</div></div>
       ${a.keys.length ? `<div class="wa-picks n${Math.min(6, a.keys.length)}">${a.keys.map((k) => { const c = lvl(k); return `<button data-wk="${esc(k)}" aria-pressed="false"><img src="${img(k)}" alt=""><b>${esc(c?.nickname || cname(k))}</b><small>${esc([c ? `niv. ${c.level}` : '', a.notes?.[k] || where[c?.status] || ''].filter(Boolean).join(' · '))}</small></button>`; }).join('')}</div>` : ''}
       ${a.id === 'market' ? wheelTurns(w, { view: S().world, cname, img, esc }) : ''}
       <div class="wa-act">${a.n > 1 ? '<div class="wa-n"></div>' : ''}${a.ops ? a.ops.map((o, i) => `<button class="wt-b ${i ? '' : 'main'}" data-wo="${o.op}">${esc(o.label)}</button>`).join('') : `${a.skip ? `<button class="wt-b" data-wa="skip">${esc(a.skip)}</button>` : ''}<button class="wt-b main" data-wa="ok">${esc(a.ok || 'Valider')}</button>`}</div></div>`;
@@ -85,8 +88,9 @@ export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S 
     let sent = false;
     const close = () => { removeEventListener('keydown', key); m.classList.add('out'); setTimeout(() => m.remove(), 260); };
     const send = async (body) => { if (sent) return; sent = true; try { await api('/api/run/world', body); snd.click(); close(); } catch { sent = false; } };
-    const key = (e) => { if (e.key === 'Escape') { snd.mistClose(); close(); } };
+    const key = (e) => { if (e.key === 'Escape' && !document.getElementById('detail')) { snd.mistClose(); close(); } };
     m.addEventListener('click', (e) => {
+      if (e.target.closest('[data-action="detail"]')) return; // sa page s'ouvre par-dessus la décision
       e.stopPropagation(); // la fenêtre répond elle-même : pas de double envoi avec les boutons du panneau
       const b = e.target.closest('button'); if (!b) { if (e.target === m) { snd.mistClose(); close(); } return; }
       if (b.dataset.wk) { const k = b.dataset.wk; if (picked.has(k)) picked.delete(k); else { if (a.n === 1) picked.clear(); if (picked.size < a.n) picked.add(k); else return sfx.warn(); } snd.click(); sync(); }
@@ -125,7 +129,8 @@ export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S 
     if (e.step === 'horizon') return; // l'approche reste silencieuse
     const first = ['arrive'].includes(e.step) || (e.step === 'ask' && S().run?.world?.turns?.length === 0 && e.tone === 'boss' && T !== 'death' && !(e.keys || []).length);
     if (first) {
-      sfx.world(T); await scene(T, 'viego', `${bossSvg(T)}<div class="mboss">${I.small ? '' : 'World Boss : '}${esc(I.boss)}</div><div class="txt">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div>${e.keys?.length ? faces(e.keys) : ''}`, 4600);
+      sfx.world(T); if (!I.small) setTimeout(() => voiceline(champId(I.champ), { bus: 'cine' }), 1100); // le World Boss prend la parole
+      await scene(T, 'viego', `${bossSvg(T)}<div class="mboss">${I.small ? '' : 'World Boss : '}${esc(I.boss)}</div><div class="txt">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div>${e.keys?.length ? faces(e.keys) : ''}`, 4600);
       if (S().run?.world?.type === T && !I.small) await tuto(T); // le Frog Market s'explique tout seul
       return;
     }
@@ -156,7 +161,7 @@ export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S 
     const s = S(); const run = s.run; const w = run?.world; const cur = w && w.type !== 'mist' ? w : null; const type = cur?.type || (s.worlds[sel] && sel !== 'mist' ? sel : 'ice'); const I = info(type);
     const b = (op, label, extra = '') => `<button class="small" data-action="worldDev" data-op="${op}" ${extra}>${label}</button>`;
     const g = (who, win, label, extra = '') => `<button class="small ${win ? 'ok' : 'ko'}" data-action="worldGame" data-who="${who}" data-win="${win}" ${extra}>${label}</button>`;
-    const on = cur && cur.phase !== 'horizon'; const off = on ? '' : 'disabled';
+    const on = cur && cur.phase !== 'horizon'; const off = on ? '' : 'disabled'; const wait = cur && !on; // à l'horizon, une partie jouée fait venir le boss
     const all = run ? Object.values(run.champions).sort((x, y) => x.link - y.link) : [];
     const items = Object.entries(s.items).filter(([, it]) => it.world && it.world !== 'mist');
     const phase = !w ? 'Aucun event en cours' : w.type === 'mist' ? 'La Brume noire est en cours (section du dessus)' : { horizon: `${I.name} à l'horizon (le joueur ne voit rien)`, wait: `${I.name} : en attente des autres joueurs` }[w.phase] || `${I.name} · ${pl(w.turns.length, 'partie')} sur 3`;
@@ -168,8 +173,9 @@ export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S 
       <div class="mdl">Tirage normal après la prochaine partie : <b>${s.odds?.missing.length ? 'aucun' : `${Math.round(s.odds.chance * 100)} %`}</b>. ${esc(s.odds?.missing.join(' ') || `À parts égales : ${s.odds.types.map((t) => s.worlds[t].boss).join(', ')}.`)}</div>
       <div class="wdpick">${Object.keys(s.worlds).filter((t) => t !== 'mist').map((t) => `<button class="small ${t === type ? 'on' : ''}" style="${vars(t)}" data-action="worldPick" data-type="${t}" ${cur && t !== type ? 'disabled' : ''}>${ico(t)} ${esc(s.worlds[t].name)}${s.worlds[t].draft ? ' <small>pas en jeu</small>' : ''}</button>`).join('')}</div>
       <div class="mdl">Aller à <span>(l'équipe et les morts nécessaires sont ajoutés tout seuls)</span></div><div class="row">${b('start', 'Horizon', `data-type="${type}" ${w ? 'disabled' : ''}`)}${b('arrive', `Arrivée de ${esc(I.boss)}`, `data-type="${type}" ${w && cur?.phase !== 'horizon' ? 'disabled' : ''}`)}${b('stop', 'Annuler tout', cur ? '' : 'disabled')}<button class="small" data-action="worldTuto" data-type="${type}">Voir le tutoriel</button></div>
+      ${I.small ? '' : `<div class="mdl">Voix de ${esc(I.boss)}</div><div class="row"><button class="small" data-action="worldVoice" data-type="${type}" data-kind="pick">Réplique de sélection (celle de l'arrivée)</button><button class="small" data-action="worldVoice" data-type="${type}" data-kind="ban">Réplique de ban</button></div>`}
       <div class="mdl">Jouer une partie avec</div>
-      ${type === 'list' ? `<div class="mdr"><span>Victoire</span>${g('main', 1, 'Contrat rempli', `data-contract="1" ${off}`)}${g('main', 1, 'Contrat raté', `data-contract="0" ${off}`)}</div><div class="mdr"><span>Défaite</span>${g('main', 0, 'Contrat rempli', `data-contract="1" ${off}`)}${g('main', 0, 'Contrat raté', `data-contract="0" ${off}`)}</div>` : row('main', main) + (['scythe', 'sun', 'ice', 'death'].includes(type) ? row('other', type === 'ice' ? 'Un champion gelé (partie à vide)' : type === 'death' ? 'Un vivant (partie à vide)' : 'Un autre champion') : '')}
+      ${wait ? `<div class="mdr"><span>N'importe qui (${esc(I.boss)} arrive juste après)</span>${g('main', 1, 'Victoire')}${g('main', 0, 'Défaite')}</div>` : type === 'list' ? `<div class="mdr"><span>Victoire</span>${g('main', 1, 'Contrat rempli', `data-contract="1" ${off}`)}${g('main', 1, 'Contrat raté', `data-contract="0" ${off}`)}</div><div class="mdr"><span>Défaite</span>${g('main', 0, 'Contrat rempli', `data-contract="1" ${off}`)}${g('main', 0, 'Contrat raté', `data-contract="0" ${off}`)}</div>` : row('main', main) + (['scythe', 'sun', 'ice', 'death'].includes(type) ? row('other', type === 'ice' ? 'Un champion gelé (partie à vide)' : type === 'death' ? 'Un vivant (partie à vide)' : 'Un autre champion') : '')}
       <div class="mdl">Terminer tout de suite avec</div><div class="row">${type === 'ice' ? b('end', 'Aller au sacrifice', 'data-n="0"') : NOTE.map((n, i) => (n == null ? '' : b('end', n, `data-n="${i}" ${off}`))).join('')}</div>
       ${type === 'market' ? `<div class="mdl">Frog Market</div><div class="row">${b('lucky', cur?.lucky ? 'Prochain tour shiny : oui' : 'Rendre le prochain tour shiny', off)}</div>` : ''}
       ${type === 'conquest' ? `<div class="mdl">Conquête</div><div class="row">${b('freed', 'Un ami gagne avec la bonne classe', off)}</div>` : ''}

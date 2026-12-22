@@ -120,12 +120,13 @@ export class Watcher extends EventEmitter {
     if (!this.lcu) {
       const creds = await findClient();
       if (!creds) return;
-      this.lcu = new Lcu(creds);
+      this.lcu = new Lcu(creds); this.rankAt = 0;
       await this.refreshSummoner();
       this.emit('connected', this.lcu);
       this.emit('status', this.status());
     }
     const phase = await this.lcu.phase();
+    await this.pollRank(phase);
     if (phase !== this.phase) {
       const was = this.phase; this.phase = phase;
       if (phase === 'EndOfGame' || (was === 'EndOfGame' && phase !== 'EndOfGame')) await this.refreshSummoner(); // le niveau du compte a pu monter
@@ -181,6 +182,15 @@ export class Watcher extends EventEmitter {
       this.game = null;
       this.lastPick = null;
     }
+  }
+
+  // Le rang en direct, toutes les 20 s. Jamais en fin de partie : le résultat arrive d'abord, avec son propre rang.
+  async pollRank(phase) {
+    if (['PreEndOfGame', 'WaitingForStats', 'EndOfGame'].includes(phase) || Date.now() - (this.rankAt || 0) < 20000) return;
+    this.rankAt = Date.now();
+    const r = await this.lcu.ranked().catch(() => null); if (!r) return;
+    const ranks = Object.fromEntries([420, 440].map((q) => [q, rankOf(r, q)]).filter(([, x]) => x && !x.provisional));
+    if (Object.keys(ranks).length) this.emit('rank', ranks);
   }
 
   async finish() {

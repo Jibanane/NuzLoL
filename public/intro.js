@@ -1,5 +1,6 @@
 // Intro de bienvenue : le laboratoire du Professeur Claude, la musique d'intro et le choix du starter
 // parmi trois balls. Chaque starter arrive avec un skin et sa réplique de sélection du jeu (chargée en direct).
+import { voiceline } from '/voice.js';
 import { sfx, burst } from '/fx.js';
 import { ac, bus } from '/audio.js';
 import { startIntroMusic, stopIntroMusic } from '/intromusic.js';
@@ -34,17 +35,6 @@ function blip(n) {
     o.type = 'square'; o.frequency.value = 520 + (n % 5) * 40; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.025, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
     o.connect(g).connect(bus('sfx')); o.start(t); o.stop(t + 0.06);
   } catch { /* audio indisponible */ }
-}
-
-// réplique de sélection du champion : client LoL (CommunityDragon) en français, sinon en anglais
-function voiceline(id) {
-  if (!id) return;
-  const urls = [`https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/fr_fr/v1/champion-choose-vo/${id}.ogg`,
-    `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/champion-choose-vo/${id}.ogg`];
-  const vol = Number(localStorage.getItem('nuzlol-vol-sfx') ?? 0.7);
-  if (localStorage.getItem('nuzlol-mute') === '1') return;
-  const tryAt = (i) => { if (i >= urls.length) return; const a = new Audio(urls[i]); a.volume = Math.min(1, 0.4 + vol * 0.6); a.addEventListener('error', () => tryAt(i + 1), { once: true }); a.play().catch(() => tryAt(i + 1)); };
-  tryAt(0);
 }
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

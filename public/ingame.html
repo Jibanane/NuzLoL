@@ -55,10 +55,13 @@
   /* dans le client (hors sélection) : une petite rangée sous le titre du salon. Mesures prises sur un client en 1280 × 720 (--u). */
   body.client { --u: calc(var(--W, 100vw) / 1280); }
   body.client #team { left: calc(16 * var(--u)); top: calc(132 * var(--u)); padding: calc(5 * var(--u)); gap: calc(5 * var(--u)); border-radius: calc(9 * var(--u)); } body.client #team > .ball { display: none; }
-  body.client .c img { width: calc(26 * var(--u)); height: calc(26 * var(--u)); box-sizing: border-box; border-width: 1px; border-radius: calc(6 * var(--u)); }
-  body.client .c .lv { right: calc(-3 * var(--u)); bottom: calc(-3 * var(--u)); min-width: calc(11 * var(--u)); padding: 0 1px; border-width: 1px; font: 700 calc(8.5 * var(--u))/1.25 'Fredoka', system-ui, sans-serif; } body.client .c .xp { height: calc(2.5 * var(--u)); }
-  body.client #info { left: calc(16 * var(--u)); top: calc(174 * var(--u)); padding: calc(3 * var(--u)) calc(8 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(10.5 * var(--u)); border-radius: 999px; } body.client #info .iti { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
-  body.client #side { top: calc(200 * var(--u)); }
+  body.client .c img { width: calc(30 * var(--u)); height: calc(30 * var(--u)); box-sizing: border-box; border-width: 1px; border-radius: calc(6 * var(--u)); }
+  body.client .c .lv { right: calc(-3 * var(--u)); bottom: calc(-3 * var(--u)); min-width: calc(12 * var(--u)); padding: 0 1px; border-width: 1px; font: 700 calc(9.5 * var(--u))/1.25 'Fredoka', system-ui, sans-serif; } body.client .c .xp { height: calc(2.5 * var(--u)); }
+  body.client #info { left: calc(16 * var(--u)); top: calc(179 * var(--u)); padding: calc(3 * var(--u)) calc(8 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(10.5 * var(--u)); border-radius: 999px; } body.client #info .iti { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
+  body.client #side { top: calc(205 * var(--u)); }
+  /* l'event en cours : dans le creux du bandeau, entre TFT et les icônes. En sélection, ce bandeau n'existe pas : il reste au centre. */
+  body.client:not(.select) #event { left: calc(426 * var(--u)); top: calc(18 * var(--u)); transform: none; box-sizing: border-box; width: calc(146 * var(--u)); max-width: none; padding: calc(5 * var(--u)) calc(8 * var(--u)) calc(6 * var(--u)); border-radius: calc(10 * var(--u)); text-align: center; font-family: 'Fredoka', system-ui, sans-serif; }
+  body.client:not(.select) #event :is(b, small) { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } body.client:not(.select) #event b { font-size: calc(12.5 * var(--u)); font-weight: 700; line-height: 1.2; } body.client:not(.select) #event small { font-size: calc(10.5 * var(--u)); line-height: 1.25; color: #e2e8f0; } body.client:not(.select) #event .sep { display: none; }
   #info .iti { width: 20px; height: 20px; vertical-align: -5px; }
   .ball { display: inline-block; border-radius: 50%; background: linear-gradient(180deg, #ef4444 0 46%, #111 46% 54%, #f4f4f4 54%); border: 2px solid #111; position: relative; }
   .ball::after { content: ""; position: absolute; inset: 0; margin: auto; width: 30%; height: 30%; border-radius: 50%; background: #f4f4f4; border: 2px solid #111; }
@@ -91,6 +94,7 @@
   #cine.we img { width: 130px; height: 130px; box-shadow: 0 0 50px var(--wc); } #cine.we .bossart { height: 210px; margin: 0 auto 14px; display: block; filter: drop-shadow(0 0 22px var(--wc)); }
   #cine.we .csub { max-width: 760px; margin-left: auto; margin-right: auto; font-size: 20px; line-height: 1.4; }
   .al.we { border-color: var(--wc); box-shadow: 0 0 30px color-mix(in srgb, var(--wc) 45%, transparent); }
+  #event b, #event small { font: inherit; }
   #event.we { border-color: var(--wc); color: color-mix(in srgb, var(--wc) 35%, #fff); }
   .c.frozen { border-radius: 10px; box-shadow: 0 0 0 2px #7dd3fc, 0 0 12px #7dd3fc; } .c.frozen img { filter: saturate(.3) brightness(1.2) hue-rotate(160deg); }
   .c.must { border-radius: 10px; box-shadow: 0 0 0 2px var(--wc), 0 0 14px var(--wc); }
@@ -382,7 +386,7 @@ function pct(run, key, n) {
 // une ligne sur le World Event en cours : ce qu'il faut savoir pendant la partie
 function weText(w) {
   const nm = (k) => names[k] || k; const name = S.worlds[w.type].name; const game = `partie ${Math.min(3, w.turns.length + 1)} sur 3`;
-  if (w.ask) return `${name} : une décision t'attend dans NuzLoL`;
+  if (w.ask) return `${name} : une décision t'attend`;
   if (w.phase === 'wait') return `${name} : en attente des autres joueurs`;
   if (w.type === 'list' && w.target) return `Contrat : ${nm(w.target)} · ${Math.min(3, S.lol.liveTakedowns?.[w.target] || 0)} sur 3 kills`;
   if (w.type === 'scythe') return `${name} · ${nm(w.bearer)} : ${w.blue} bleue${w.blue > 1 ? 's' : ''}, ${w.red} rouge${w.red > 1 ? 's' : ''}`;
@@ -443,7 +447,9 @@ function render() {
   const w = run.world?.phase === 'horizon' ? null : run.world; // l'approche reste silencieuse
   $('event').className = `panel ${w ? (w.type === 'mist' ? 'mist' : 'we') : ''}`; $('event').style.setProperty('--wc', w ? THEMES[w.type].color : '');
   $('event').style.display = run.event || w ? 'block' : 'none';
-  $('event').textContent = w && w.type !== 'mist' ? weText(w) : w ? `Brume noire : ${w.phase === 'viego' ? 'World Boss Viego, dernière partie' : `partie ${w.game + 1} sur 3`} · jauge ${w.gauge}` : run.event ? `${run.event.name} : ${run.event.text}` : '';
+  const evTxt = w && w.type !== 'mist' ? weText(w) : w ? `Brume noire : ${w.phase === 'viego' ? 'World Boss Viego, dernière partie' : `partie ${w.game + 1} sur 3`} · jauge ${w.gauge}` : run.event ? `${run.event.name} : ${run.event.text}` : '';
+  const [, evName, sep, evRest] = /^(.*?)( : | · )(.*)$/s.exec(evTxt) || [null, evTxt, '', '']; // dans le client : le nom, puis l'essentiel dessous
+  put('event', `<b>${esc(evName.replace(/^(Le|La) /, ''))}</b><span class="sep">${sep}</span><small>${esc(evRest)}</small>`);
   $('hint').style.display = !inGame && S.lol.pickHint && !S.lol.pickWarning ? 'block' : 'none';
   $('hint').textContent = S.lol.pickHint || '';
   $('admin').style.display = S.profile === 'admin' && !S.lol.fake && ['ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase) ? 'block' : 'none';

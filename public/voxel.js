@@ -2,7 +2,7 @@
 // ton drapeau grimpe avec tes LP. Rendu en basse résolution puis agrandi sans lissage.
 // v4.4 : plus grande, zoomable (molette / boutons), camps physiques (tente, feu, bannière),
 // bornes de division visibles en zoom, étiquettes lisibles et décor qui change selon l'event actif.
-import { BOSSES, MARKET_BOAT, KIN_LAMB, KIN_WOLF, THEMES } from '/bosses.js';
+import { BOSSES, MARKET_BOAT, MORDE_THRONE, KIN_LAMB, KIN_WOLF, THEMES } from '/bosses.js';
 
 const N = 40;                 // cellules par côté
 const LH = 330; let LW = 480; // résolution interne ; la largeur suit le cadre pour ne jamais couper la montagne
@@ -105,6 +105,13 @@ function colorFor(h, v, isPath) {
   return shade([232, 238, 252], v * 0.5);
 }
 const shade = (c, v) => c.map((x) => Math.max(0, Math.min(255, Math.round(x * (0.92 + v * 0.16)))));
+// Pacte de glace : neige sur les pentes, glace vive plus haut, glace noire tout en haut
+const ICE = {
+  snow: { top: [236, 245, 255], side: [176, 196, 224], path: 0.6 },
+  ice: { top: [128, 204, 242], side: [66, 138, 190], path: 0.8, shine: 'rgba(240,249,255,.6)' },
+  black: { top: [26, 34, 62], side: [15, 20, 42], path: 1, shine: 'rgba(96,165,250,.6)' },
+};
+const iceZone = (h, v) => { const y = h + (v - 0.5) * 3; return y >= 24 ? ICE.black : y >= 14.5 ? ICE.ice : ICE.snow; };
 const css = (c, k = 1) => `rgb(${Math.round(c[0] * k)},${Math.round(c[1] * k)},${Math.round(c[2] * k)})`;
 
 export function createVoxelMountain() {
@@ -134,7 +141,7 @@ export function createVoxelMountain() {
   let aim = null;
   // zoome sur un joueur et tourne la montagne pour qu'il soit face à toi
   const BOSS_T = 1; // au sommet, visible de tous les côtés
-  const spot = (id) => state.markers.find((x) => x.id === id) || (id === 'boss' && fog.king > 0 && fog.type !== 'market' ? { t: BOSS_T } : null) || (state.walkers || []).find((x) => x.id === id && x.t != null);
+  const spot = (id) => state.markers.find((x) => x.id === id) || (id === 'boss' && fog.king > 0 && fog.type !== 'market' ? { t: BOSS_T, lift: fog.type === 'death' ? 20 : 0 } : null) || (state.walkers || []).find((x) => x.id === id && x.t != null);
   const focusOn = (id) => {
     focusId = id; zTarget = Math.max(zTarget, 2.8);
     const m = spot(id); if (!m) return;
@@ -170,7 +177,7 @@ export function createVoxelMountain() {
 
   let anchors = new Map(); let meIdx = -1;
   const anchor = (i, j, fn) => { const k = i * N + j; if (!anchors.has(k)) anchors.set(k, []); anchors.get(k).push(fn); };
-  function drawTerrain() {
+  function drawTerrain(t) {
     const cells = [];
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if (H[i][j] > 0) {
       const wx = i - cx, wy = j - cx; cells.push([i, j, wx * sn + wy * cs + wx * cs - wy * sn]);
@@ -188,7 +195,11 @@ export function createVoxelMountain() {
       // le chemin déjà parcouru s'illumine en doré
       const col = isPath && pathIdx.get(i * N + j) <= meIdx ? shade([236, 196, 104], C[i][j]) : colorFor(h, C[i][j], isPath);
       const L = fog.over > 0.01 && theme().land; // le sol change de couleur pendant l'event
-      if (L) { const q = fog.over * L.amt * (isPath ? 0.35 : 1); for (let n = 0; n < 3; n++) col[n] = Math.round(col[n] + (L.top[n] * (0.9 + C[i][j] * 0.2) - col[n]) * q); }
+      const zone = L?.ice ? iceZone(h, C[i][j]) : null;
+      // la neige tombe d'abord au sommet, puis gagne le rivage
+      const lay = !L ? 0 : L.ice ? Math.max(0, Math.min(1, fog.over * 1.7 - (1 - h / MAXH) * 0.7)) : fog.over;
+      if (L) { const q = lay * L.amt * (isPath ? (zone ? zone.path : 0.35) : 1), to = zone ? zone.top : L.top; for (let n = 0; n < 3; n++) col[n] = Math.round(col[n] + (Math.min(255, to[n] * (0.9 + C[i][j] * 0.2)) - col[n]) * q); }
+      const split = crackOn(); if (split > 0.01 && crackMap().at.has(i * N + j)) for (let n = 0; n < 3; n++) col[n] = Math.round(col[n] + ([18, 26, 40][n] - col[n]) * 0.62 * split); // la terre noircit le long des fissures
       const top = corners.map(([a, b]) => project(wx + a, wy + b, h));
       for (let e = 0; e < 4; e++) {
         const [a1, b1] = corners[e], [a2, b2] = corners[(e + 1) % 4];
@@ -201,11 +212,16 @@ export function createVoxelMountain() {
         const drop = (h - nh) * UNIT * zoom;
         const lit = 0.55 + 0.25 * Math.max(0, (rnx * light[0] + rny * light[1]) / Math.hypot(rnx, rny));
         const sideCol = h >= 25 ? [200, 208, 228] : h >= 16 ? [110, 112, 126] : [92, 70, 52];
+        const sideTo = zone ? zone.side : L?.side; if (sideTo) for (let n = 0; n < 3; n++) sideCol[n] += (sideTo[n] - sideCol[n]) * lay * L.amt;
         g.fillStyle = css(shade(sideCol, C[i][j]), lit);
         g.beginPath(); g.moveTo(p1[0], p1[1]); g.lineTo(p2[0], p2[1]); g.lineTo(p2[0], p2[1] + drop); g.lineTo(p1[0], p1[1] + drop); g.closePath(); g.fill();
+        if (zone?.shine && lay > 0.6 && C[i][j] > 0.35) { // un reflet court le long de la glace
+          const a = C[i][j] * 0.6, X1 = p1[0] + (p2[0] - p1[0]) * a, Y1 = p1[1] + (p2[1] - p1[1]) * a; g.fillStyle = zone.shine; g.fillRect(Math.round(X1), Math.round(Y1), Math.max(1, Math.round(zoom)), Math.max(1, Math.round(drop * 0.8)));
+        }
       }
       g.fillStyle = css(col);
       g.beginPath(); g.moveTo(top[0][0], top[0][1]); for (let k = 1; k < 4; k++) g.lineTo(top[k][0], top[k][1]); g.closePath(); g.fill();
+      drawCracks(i, j, h, t);
       if (tree[i][j] && L?.dead && fog.over > 0.5) { // arbres morts
         const X = ctr[0], Y = ctr[1]; const k = zoom; g.fillStyle = '#1c1f1a'; R(X, Y - 7 * k, k, 7 * k); R(X - 2 * k, Y - 6 * k, 2 * k, k); R(X - 2 * k, Y - 8 * k, k, 2 * k); R(X + k, Y - 4 * k, 2 * k, k); R(X + 2 * k, Y - 6 * k, k, 2 * k);
       } else if (tree[i][j]) {
@@ -218,9 +234,10 @@ export function createVoxelMountain() {
       if (d) {
         const X = ctr[0] + (d[4] - 0.5) * TILE * zoom * 0.5, Y = ctr[1]; const k = Math.max(1, zoom * 0.7);
         g.globalAlpha = Math.min(1, (zoom - 1.4) / 0.4);
-        if (d[2] === 'flower') { R(X, Y - 2 * k, k * 0.6, 2 * k, '#3f7d3a'); R(X - 0.5 * k, Y - 3 * k, 1.5 * k, 1.2 * k, d[3]); }
-        else if (d[2] === 'bush') { R(X - 2 * k, Y - 2 * k, 4 * k, 2 * k, '#2f7a39'); R(X - k, Y - 3 * k, 2 * k, k, '#3f9a4a'); }
-        else { R(X, Y - 1.5 * k, k, 1.5 * k, '#5a3d24'); R(X - 1.5 * k, Y - 3.5 * k, 4 * k, 2 * k, '#2a6a33'); R(X - 0.5 * k, Y - 5.5 * k, 2 * k, 2 * k, '#2f7a39'); }
+        const icy = L?.ice && lay > 0.6; // sous la neige, plus de fleurs ni de vert
+        if (icy && d[2] === 'flower') { /* recouverte */ } else if (d[2] === 'flower') { R(X, Y - 2 * k, k * 0.6, 2 * k, '#3f7d3a'); R(X - 0.5 * k, Y - 3 * k, 1.5 * k, 1.2 * k, d[3]); }
+        else if (d[2] === 'bush') { R(X - 2 * k, Y - 2 * k, 4 * k, 2 * k, icy ? '#b9d3ea' : '#2f7a39'); R(X - k, Y - 3 * k, 2 * k, k, icy ? '#f8fbff' : '#3f9a4a'); }
+        else { R(X, Y - 1.5 * k, k, 1.5 * k, '#5a3d24'); R(X - 1.5 * k, Y - 3.5 * k, 4 * k, 2 * k, icy ? '#c3d9ee' : '#2a6a33'); R(X - 0.5 * k, Y - 5.5 * k, 2 * k, 2 * k, icy ? '#f8fbff' : '#2f7a39'); }
         g.globalAlpha = 1;
       }
       if (fns) for (const f of fns) f();
@@ -230,7 +247,7 @@ export function createVoxelMountain() {
   // un camp physique : replat, tente à la couleur du rang, feu de camp et grande bannière
   function drawCamp(c, t) {
     const [X0, Y0] = at(c.t); const X = Math.round(X0), Y = Math.round(Y0); const k = Math.max(1, zoom * 1.15);
-    const col = c.reached ? c.color : c.master ? '#6b21a8' : '#3a4366'; // le camp Master reste violet même pas atteint
+    const col = c.reached ? c.color : '#3a4366';
     // replat de pierre
     g.fillStyle = 'rgba(0,0,0,.28)'; R(X - 9 * k, Y - k, 18 * k, 2 * k);
     R(X - 8 * k, Y - 2 * k, 16 * k, 2 * k, c.reached ? '#8a7356' : '#4a4f63');
@@ -354,7 +371,7 @@ export function createVoxelMountain() {
     if (gr.shiny) R(X + 1.2 * k, Y - 7.5 * k, k * 0.8, k * 0.8, '#fde68a');
     // petite flamme de bougie qui vacille
     if (fog.type === 'death' && fog.over > 0.3) { // les morts répondent à l'appel : une âme brûle sur chaque tombe
-      const f = reduce.matches ? 0 : Math.round(Math.sin(t / 160 + i * 2)); g.globalAlpha = fog.over * 0.9; R(X - 1.5 * k, Y - (10 + f) * k, 3 * k, (3 + f) * k, '#65a30d'); R(X - 0.5 * k, Y - (12 + f) * k, k, 3 * k, '#d9f99d'); g.globalAlpha = 1; return;
+      const f = reduce.matches ? 0 : Math.round(Math.sin(t / 160 + i * 2)); g.globalAlpha = fog.over * 0.9; R(X - 1.5 * k, Y - (10 + f) * k, 3 * k, (3 + f) * k, '#0d9488'); R(X - 0.5 * k, Y - (12 + f) * k, k, 3 * k, '#ccfbf1'); g.globalAlpha = 1; return;
     }
     if (!reduce.matches && zoom > 1.6) { const f = Math.sin(t / 120 + i) > 0; R(X + 2.6 * k, Y - 1.6 * k, k * 0.7, k * 1.4, '#e2e8f0'); R(X + 2.6 * k, Y - (f ? 2.8 : 2.5) * k, k * 0.7, k, f ? '#fbbf24' : '#f97316'); }
   }
@@ -403,6 +420,7 @@ export function createVoxelMountain() {
   function farMist(t) {
     if (fog.far < 0.01) return;
     if (fog.type === 'masks') { fog.dir = state.mist?.dir ?? fog.dir ?? 0; farLanterns(t, false); return; }
+    if (fog.type === 'death') { fog.dir = state.mist?.dir ?? fog.dir ?? 0; return; } // pas de brume : le pied de la montagne se fissure
     const dir = state.mist?.dir ?? fog.dir ?? 0; fog.dir = dir;
     const facing = -project(Math.cos(dir), Math.sin(dir), 0)[2] / Math.SQRT2; // 1 : pile derrière la montagne
     const v = Math.max(0, Math.min(1, (facing - 0.72) / 0.24)); const a = v * v * (3 - 2 * v) * fog.far;
@@ -432,7 +450,7 @@ export function createVoxelMountain() {
     }
   }
   // le temps qu'il fait pendant l'event : [couleurs, vitesse x, vitesse y, largeur, hauteur, vacille]
-  const SKY = { blizzard: [['#ffffff', '#dbeafe'], -2.6, 1.5, 2, 1], petals: [['#ddd6fe', '#f0abfc', '#e9d5ff'], 0.5, 0.45, 2, 1], souls: [['#bef264', '#84a83c'], 0.1, -0.35, 1, 2, 1], fireflies: [['#fde68a', '#fbbf24'], 0.12, -0.08, 1, 1, 1], rain: [['#93a9bd', '#64748b'], -0.7, 4.2, 1, 4], embers: [['#fb7185', '#f97316', '#fde68a'], 0.3, -0.7, 1, 1, 1], sand: [['#fcd34d', '#d6a53a'], 2.4, 0.25, 2, 1], frozen: [['#bfdbfe', '#fde68a'], 0, 0, 1, 1, 1] };
+  const SKY = { blizzard: [['#ffffff', '#dbeafe'], -2.6, 1.5, 2, 1], petals: [['#ddd6fe', '#f0abfc', '#e9d5ff'], 0.5, 0.45, 2, 1], souls: [['#a7f3ec', '#2ec4c6'], 0.1, -0.35, 1, 2, 1], fireflies: [['#fde68a', '#fbbf24'], 0.12, -0.08, 1, 1, 1], rain: [['#93a9bd', '#64748b'], -0.7, 4.2, 1, 4], embers: [['#fb7185', '#f97316', '#fde68a'], 0.3, -0.7, 1, 1, 1], sand: [['#fcd34d', '#d6a53a'], 2.4, 0.25, 2, 1], frozen: [['#bfdbfe', '#fde68a'], 0, 0, 1, 1, 1] };
   const weather = (t) => {
     const [cols, vx, vy, w, h, blink] = SKY[theme().snow]; const wave = reduce.matches ? 0 : 1; const step = theme().snow === 'frozen' && Math.floor(t / 2600) % 3 === 2 ? -1.6 : 0; // l'heure brisée : la neige reste en l'air, puis remonte
     snow.forEach((f, n) => {
@@ -456,7 +474,7 @@ export function createVoxelMountain() {
     const k = Math.max(1, zoom); const [X, Y] = p; const im = w.icon && tinted(w.icon);
     const hs = 11 * k, x0 = X - hs / 2, y0 = Y - hs; const wave = (n) => (reduce.matches ? 0 : Math.sin(t / 420 + i * 2 - n * 0.75));
     const a = 0.74 + (reduce.matches ? 0 : 0.12 * Math.sin(t / 900 + i));
-    const au = g.createRadialGradient(X, Y - hs / 2, hs * 0.3, X, Y - hs / 2, hs * 1.25); au.addColorStop(0, 'rgba(110,231,183,.34)'); au.addColorStop(1, 'rgba(110,231,183,0)');
+    const au = g.createRadialGradient(X, Y - hs / 2, hs * 0.3, X, Y - hs / 2, hs * 1.25); const gc = fog.type === 'death' ? '103,232,240' : '110,231,183'; au.addColorStop(0, `rgba(${gc},.34)`); au.addColorStop(1, `rgba(${gc},0)`);
     g.fillStyle = au; g.fillRect(X - hs * 1.3, Y - hs * 1.8, hs * 2.6, hs * 2.6);
     // jambes : deux filets qui partent du bas du corps, vers l'arrière, et s'effacent
     const sp = Math.abs(dir), sens = -Math.sign(dir || 1);
@@ -486,6 +504,7 @@ export function createVoxelMountain() {
   }
   function drawBoss(t) {
     if (fog.type === 'market') return null; // Tahm Kench reste sur son bateau
+    if (fog.type === 'death') return drawThrone(t);
     const { rows, pal } = BOSSES[fog.type], C = theme();
     const [X, Y0] = at(BOSS_T); const k = Math.max(1.5, zoom * 1.25); const f = fog.king;
     const Y = Y0 - (1 - f) * 40 - (reduce.matches ? 0 : (1 + Math.sin(t / 420)) * 0.8 * k);
@@ -515,9 +534,9 @@ export function createVoxelMountain() {
   // décor lointain de l'event, derrière la montagne
   function backdrop(t) {
     const k = fog.over; if (k < 0.01) return;
-    // les lunes restent haut dans le coin du ciel, même en zoomant : la montagne ne passe jamais devant
+    // les lunes ont leur place dans le ciel : on tourne la montagne pour les voir, ou non
     const moon = fog.type === 'market' || fog.type === 'death';
-    const X = moon ? LW * 0.88 : LW * 0.73 + (raw(0, 0, 0)[0] - pf[0]) * zoom, Y = moon ? LH * 0.12 : LH * 0.17 + (zoom - 1) * 18; const still = reduce.matches;
+    const X = moon ? skyX(MOON) : LW * 0.73 + (raw(0, 0, 0)[0] - pf[0]) * zoom, Y = moon ? LH * 0.11 : LH * 0.17 + (zoom - 1) * 18; const still = reduce.matches;
     g.globalAlpha = k;
     const glow = (r, a) => { const l = g.createRadialGradient(X, Y, 1, X, Y, r); l.addColorStop(0, `${theme().color}${a}`); l.addColorStop(1, `${theme().color}00`); g.fillStyle = l; g.fillRect(X - r, Y - r, r * 2, r * 2); };
     const disc = (r, col) => { g.fillStyle = col; for (let y = -r; y <= r; y += 2) { const w = Math.floor(Math.sqrt(r * r - y * y) / 2) * 2; g.fillRect(Math.round(X - w), Math.round(Y + y), w * 2, 2); } };
@@ -539,16 +558,14 @@ export function createVoxelMountain() {
         const s = still ? 0 : t / (2600 + c * 900); const y = LH * (0.08 + c * 0.075) + Math.sin(x / 38 + s + c * 2) * 11 + Math.sin(x / 17 - s * 1.3) * 4; const h = 22 + 14 * Math.sin(x / 23 + s * 1.7 + c);
         const a = k * (0.1 + 0.12 * (0.5 + 0.5 * Math.sin(x / 31 - s * 2 + c * 3))); g.fillStyle = ['rgba(94,234,212,', 'rgba(125,211,252,', 'rgba(196,181,253,'][c] + a + ')'; g.fillRect(x, Math.round(y), 3, Math.round(h)); g.fillStyle = `rgba(240,249,255,${a * 1.4})`; g.fillRect(x, Math.round(y + h), 3, 2);
       }
-    } else if (fog.type === 'death') { // la nécropole du Royaume des morts, et sa lune malade
-      glow(120, '3a'); disc(24, '#4d6b1f'); disc(20, '#a3c94a'); g.fillStyle = '#5f7d28'; g.fillRect(Math.round(X) - 10, Math.round(Y) - 6, 7, 6); g.fillRect(Math.round(X) + 3, Math.round(Y) - 6, 7, 6); g.fillRect(Math.round(X) - 5, Math.round(Y) + 7, 2, 6); g.fillRect(Math.round(X) - 1, Math.round(Y) + 7, 2, 6); g.fillRect(Math.round(X) + 3, Math.round(Y) + 7, 2, 6);
-      const base = LH * 0.62 + (zoom - 1) * 26; for (let q = 0; q < 15; q++) { const w = 14 + (q * 7) % 13, h = 46 + (q * 37) % 62, x = Math.round(((q * 43 - angle * 26) % (LW + 60) + LW + 60) % (LW + 60) - 30); g.fillStyle = '#0c1712'; g.fillRect(x, base - h, w, h + 60); g.fillRect(x + 3, base - h - 7, w - 6, 7); g.fillRect(x + (w >> 1) - 1, base - h - 16, 2, 10); if (still || Math.sin(t / 900 + q * 2) > -0.4) { g.fillStyle = '#84cc16'; g.fillRect(x + 4, base - h + 9, 2, 4); g.fillRect(x + w - 6, base - h + 20, 2, 4); } }
+    } else if (fog.type === 'death') { // la lune malade du Royaume des morts
+      glow(110, '3a'); disc(22, '#1c5f74'); disc(18, '#8ff0e6'); g.fillStyle = '#2f8f9d'; g.fillRect(Math.round(X) - 10, Math.round(Y) - 6, 7, 6); g.fillRect(Math.round(X) + 3, Math.round(Y) - 6, 7, 6); g.fillRect(Math.round(X) - 5, Math.round(Y) + 7, 2, 6); g.fillRect(Math.round(X) - 1, Math.round(Y) + 7, 2, 6); g.fillRect(Math.round(X) + 3, Math.round(Y) + 7, 2, 6);
     } else if (fog.type === 'market') { // pleine lune sur le fleuve
-      glow(100, '38'); disc(26, '#b98a3a'); disc(23, '#fde68a'); g.fillStyle = '#eacb6a'; g.fillRect(Math.round(X) - 12, Math.round(Y) - 6, 8, 6); g.fillRect(Math.round(X) + 5, Math.round(Y) + 4, 6, 5); g.fillRect(Math.round(X) - 2, Math.round(Y) + 11, 5, 3);
-      for (let q = 0; q < 16; q++) { const y = LH * 0.7 + q * 7 + (zoom - 1) * 20, w = 10 + q * 3 + (still ? 0 : Math.sin(t / 500 + q * 1.3) * 7); g.fillStyle = `rgba(253,230,138,${k * (0.2 - q * 0.011)})`; g.fillRect(Math.round(X - w + (still ? 0 : Math.sin(t / 700 + q) * 4)), Math.round(y), Math.round(w * 2), 2); }
+      glow(100, '38'); disc(22, '#b98a3a'); disc(20, '#fde68a'); g.fillStyle = '#eacb6a'; g.fillRect(Math.round(X) - 12, Math.round(Y) - 6, 8, 6); g.fillRect(Math.round(X) + 5, Math.round(Y) + 4, 6, 5); g.fillRect(Math.round(X) - 2, Math.round(Y) + 11, 5, 3);
     }
     g.globalAlpha = 1;
     if ((fog.type === 'conquest' || fog.type === 'death') && !still) for (let q = 0; q < 7; q++) { // corbeaux
-      const a = t / 5200 + q * 0.9, x = X + Math.cos(a) * (70 + q * 9), y = Y + 10 + Math.sin(a * 1.3) * 16 + q * 3, up = Math.floor(t / 160 + q) % 2; g.fillStyle = `rgba(10,6,8,${0.9 * k})`; g.fillRect(Math.round(x), Math.round(y), 3, 2); g.fillRect(Math.round(x) - 3, Math.round(y) - (up ? 2 : -1), 3, 1); g.fillRect(Math.round(x) + 3, Math.round(y) - (up ? 2 : -1), 3, 1);
+      const a = t / 5200 + q * 0.9, x = (moon ? LW / 2 : X) + Math.cos(a) * (70 + q * 9), y = Y + 10 + Math.sin(a * 1.3) * 16 + q * 3, up = Math.floor(t / 160 + q) % 2; g.fillStyle = `rgba(10,6,8,${0.9 * k})`; g.fillRect(Math.round(x), Math.round(y), 3, 2); g.fillRect(Math.round(x) - 3, Math.round(y) - (up ? 2 : -1), 3, 1); g.fillRect(Math.round(x) + 3, Math.round(y) - (up ? 2 : -1), 3, 1);
     }
   }
   // ---- décor planté sur l'île pendant l'event : il tourne avec la montagne et se cache derrière elle ----
@@ -559,8 +576,8 @@ export function createVoxelMountain() {
   const lantern = (t, q, cols) => (X, Y, k) => { const s = reduce.matches ? 0 : Math.sin(t / 700 + q) * 0.8 * k; R(X, Y - 13 * k, k, 13 * k, '#3b2a1c'); R(X, Y - 13 * k, 4 * k, k, '#3b2a1c'); const c = cols[q % cols.length]; halo(X + 3.5 * k + s, Y - 9.5 * k, 9 * k, c[2], 0.42); R(X + 2 * k + s, Y - 12 * k, 3 * k, k, '#1f1510'); R(X + 1.5 * k + s, Y - 11 * k, 4 * k, 4 * k, c[0]); R(X + 2.5 * k + s, Y - 10 * k, 2 * k, 2 * k, c[1]); R(X + 2 * k + s, Y - 7 * k, 3 * k, k, '#1f1510'); };
   const GATE = ['....g........g....', '...ggg......ggg...', '...kkk......kkk...', '..kkkkkkkkkkkkkk..', '..kkakkkggkkkakk..', '..kkkkllllllkkkk..', '..kakkllllllkkak..', '..kkkllwwwwllkkk..', '..kkklwwwwwwlkkk..', '..kkklwwwwwwlkkk..', '..kakllwwwwllkak..', '..kkklwwwwwwlkkk..', '..kkkllwwwwllkkk..', '..kkklwwwwwwlkkk..', '..kakllwwwwllkak..', '.kkkkllwwwwllkkkk.', 'kkakkllllllllkkakk'];
   const SCENERY = {
-    // des aiguilles de glace ont crevé le sol
-    ice() { for (let q = 0; q < 14; q++) plant(ring(q * 0.449 + 0.2, N / 2 - 1.8 - (q % 4) * 2.3), (X, Y, k) => { const hh = (9 + (q * 5) % 8) * fog.over; [[-3, 0.55, 2], [2, 0.7, 2], [-1, 1, 3]].forEach(([dx, m, w]) => { const h = hh * m; R(X + dx * k, Y - h * k, w * k, h * k, '#7cc4ea'); R(X + dx * k, Y - h * k, k, h * k, '#f0f9ff'); R(X + (dx + (w - 1) / 2) * k, Y - (h + 2) * k, k, 2 * k, '#e0f2fe'); }); }); },
+    // des aiguilles de glace ont crevé le sol, et le pic est couronné de glace noire
+    ice() { blackPeak(); for (let q = 0; q < 14; q++) plant(ring(q * 0.449 + 0.2, N / 2 - 1.8 - (q % 4) * 2.3), (X, Y, k) => { const hh = (9 + (q * 5) % 8) * fog.over; [[-3, 0.55, 2], [2, 0.7, 2], [-1, 1, 3]].forEach(([dx, m, w]) => { const h = hh * m; R(X + dx * k, Y - h * k, w * k, h * k, '#7cc4ea'); R(X + dx * k, Y - h * k, k, h * k, '#f0f9ff'); R(X + (dx + (w - 1) / 2) * k, Y - (h + 2) * k, k, 2 * k, '#e0f2fe'); }); }); },
     // lampions, grand feu, et la chasse qui ne finit jamais : Agneau devant, Loup derrière
     masks(t) {
       const cols = [['#f1f5f9', '#ffffff', '191,219,254'], ['#a855f7', '#f0abfc', '192,132,252'], ['#f472b6', '#fbcfe8', '244,114,182']];
@@ -570,8 +587,9 @@ export function createVoxelMountain() {
     },
     // la porte du Royaume des morts, et ses crânes qui brûlent
     death(t) {
-      const [gi, gj] = groundNear(...pathAt(0.05)); plant([gi, gj], (X, Y, k) => { const p = reduce.matches ? 1 : 0.85 + 0.15 * Math.sin(t / 420); halo(X, Y - 12 * k, 34 * k * p, '163,230,53', 0.5); const b = g.createLinearGradient(0, Y - 90 * k, 0, Y - 14 * k); b.addColorStop(0, 'rgba(163,230,53,0)'); b.addColorStop(1, 'rgba(190,242,100,.4)'); g.fillStyle = b; g.fillRect(X - 4 * k, Y - 90 * k, 8 * k, 76 * k); sprite(X, Y + k, k * 1.5, GATE, { k: '#232b2b', a: '#4b5a58', g: '#a3e635', l: '#4d7c0f', w: p > 0.9 ? '#ecfccb' : '#bef264' }); });
-      for (let q = 0; q < 10; q++) plant(ring(q * 0.628 + 0.35, N / 2 - 2 - (q % 3) * 2.4), (X, Y, k) => { const f = flick(t, q); halo(X, Y - 9 * k, 8 * k, '163,230,53', 0.4); R(X, Y - 7 * k, k, 7 * k, '#111613'); R(X - 1.5 * k, Y - 10 * k, 4 * k, 3 * k, '#d6d9c4'); R(X - k, Y - 9 * k, k, k, '#1a2e05'); R(X + k, Y - 9 * k, k, k, '#1a2e05'); R(X - k, Y - (12 + f) * k, 3 * k, (2 + f) * k, '#84cc16'); R(X, Y - (13 + f) * k, k, k, '#ecfccb'); });
+      castle();
+      const [gi, gj] = groundNear(...pathAt(0.05)); plant([gi, gj], (X, Y, k) => { const p = reduce.matches ? 1 : 0.85 + 0.15 * Math.sin(t / 420); halo(X, Y - 12 * k, 34 * k * p, '46,230,208', 0.5); const b = g.createLinearGradient(0, Y - 90 * k, 0, Y - 14 * k); b.addColorStop(0, 'rgba(46,230,208,0)'); b.addColorStop(1, 'rgba(120,240,228,.4)'); g.fillStyle = b; g.fillRect(X - 4 * k, Y - 90 * k, 8 * k, 76 * k); sprite(X, Y + k, k * 1.5, GATE, { k: '#20263a', a: '#4a5573', g: '#2ee6d0', l: '#0f766e', w: p > 0.9 ? '#dffcf7' : '#8ff0e6' }); });
+      for (let q = 0; q < 10; q++) plant(ring(q * 0.628 + 0.35, N / 2 - 2 - (q % 3) * 2.4), (X, Y, k) => { const f = flick(t, q); halo(X, Y - 9 * k, 8 * k, '46,230,208', 0.4); R(X, Y - 7 * k, k, 7 * k, '#111613'); R(X - 1.5 * k, Y - 10 * k, 4 * k, 3 * k, '#d3dae6'); R(X - k, Y - 9 * k, k, k, '#0b2530'); R(X + k, Y - 9 * k, k, k, '#0b2530'); R(X - k, Y - (12 + f) * k, 3 * k, (2 + f) * k, '#14b8a6'); R(X, Y - (13 + f) * k, k, k, '#dffcf7'); });
     },
     // étals, caisses et lampions, du rivage jusqu'à mi-pente
     market(t) {
@@ -580,6 +598,107 @@ export function createVoxelMountain() {
       const dir = fog.dir ?? 0; for (const [q, da] of [-0.42, 0.4, 0.85].entries()) plant(ring(dir + da, N / 2 - 2.4), (X, Y, k) => { const c = ['#b91c1c', '#d97706', '#4d7c0f'][q]; R(X - 6 * k, Y - 8 * k, k, 8 * k, '#4a2a14'); R(X + 5 * k, Y - 8 * k, k, 8 * k, '#4a2a14'); R(X - 6 * k, Y - 4 * k, 12 * k, 4 * k, '#7c4a24'); for (let n = 0; n < 7; n++) { R(X - 7 * k + n * 2 * k, Y - 11 * k, 2 * k, (3 + (n & 1)) * k, n & 1 ? '#fef3c7' : c); } R(X - 4 * k, Y - 6 * k, 2 * k, 2 * k, '#fbbf24'); R(X - k, Y - 6 * k, 2 * k, 2 * k, '#86efac'); R(X + 2 * k, Y - 6 * k, 2 * k, 2 * k, '#f472b6'); });
     },
   };
+  // ---- ce qui a sa place dans le monde et tourne avec la montagne ----
+  const MOON = 0.9; // direction des lunes dans le ciel
+  // un astre dans cette direction : sa position à l'écran, loin hors cadre quand il est derrière nous
+  const skyRel = (a) => { const rx = Math.cos(a) * cs - Math.sin(a) * sn, ry = Math.cos(a) * sn + Math.sin(a) * cs; return [(rx - ry) / Math.SQRT2, (rx + ry) / Math.SQRT2]; }; // [vers la droite, vers nous]
+  const skyX = (a) => { const [side, near] = skyRel(a); return near > 0.1 ? -9999 : LW / 2 + side * LW * 0.72 * (1 + (zoom - 1) * 0.3); };
+  // la mer autour de l'île : vagues posées sur l'eau, et reflet de la lune sous elle
+  const SEA = { death: { deep: '14,116,128', glint: ['167,243,236', '45,212,200'], a: 0.62 }, market: { deep: '34,58,84', glint: ['186,208,232', '253,230,138'], a: 0.5 } };
+  const WAVES = Array.from({ length: 130 }, (_, i) => ({ a: i * 2.39996, r: 19.5 + ((i * 0.618) % 1) * 14, w: 3 + (i * 7) % 5, p: i * 1.7 }));
+  function sea(t) {
+    const S = SEA[fog.type], k = fog.over; if (!S || k < 0.01) return; const still = reduce.matches;
+    const [X, Y] = project(0, 0, 0); const rad = 35 * TILE * 0.72 * Math.SQRT2 * zoom;
+    g.save(); g.translate(X, Y); g.scale(1, 0.5); const l = g.createRadialGradient(0, 0, rad * 0.4, 0, 0, rad); l.addColorStop(0, `rgba(${S.deep},${S.a * k})`); l.addColorStop(0.6, `rgba(${S.deep},${S.a * 0.7 * k})`); l.addColorStop(1, `rgba(${S.deep},0)`); g.fillStyle = l; g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.fill(); g.restore();
+    for (const [n, w] of WAVES.entries()) {
+      const a = w.a + (still ? 0 : Math.sin(t / 2600 + w.p) * 0.02); const [x, y] = project(Math.cos(a) * w.r, Math.sin(a) * w.r, 0);
+      if (x < -20 || x > LW + 20 || y < 0 || y > LH) continue;
+      g.fillStyle = `rgba(${S.glint[n % 5 ? 0 : 1]},${k * (1 - (w.r - 19) / 16) * (0.16 + (still ? 0.1 : 0.2 * Math.max(0, Math.sin(t / 700 + w.p))))})`; R(x - (w.w * zoom) / 2, y, w.w * zoom, Math.max(1, zoom * 0.8));
+    }
+    const [, near] = skyRel(MOON); const v = Math.max(0, Math.min(1, 0.35 - near * 1.2)); if (v < 0.01) return; // le reflet ne se voit que face à la lune
+    for (let r = 18; r < 34; r += 0.8) { const [x, y] = project(Math.cos(MOON) * r, Math.sin(MOON) * r, 0); const w = (30 - (r - 18) * 1.1 + (still ? 0 : Math.sin(t / 420 + r * 2.1) * 5)) * zoom; g.fillStyle = `rgba(${S.glint[1]},${k * v * 0.34 * (1 - (r - 18) / 18)})`; R(x - w / 2 + (still ? 0 : Math.sin(t / 600 + r) * 2), y, w, Math.max(1, 1.4 * zoom)); }
+  }
+  // un pavé posé dans le monde : ses deux faces visibles et son dessus, éclairés comme le terrain
+  function box(x, y, w, h0, h1, col, win) {
+    if (h1 <= h0) return; const e = w / 2; const c = [[-e, -e], [e, -e], [e, e], [-e, e]].map(([a, b]) => [a + x, b + y]); const top = c.map(([a, b]) => project(a, b, h1)); const drop = (h1 - h0) * UNIT * zoom;
+    for (let q = 0; q < 4; q++) {
+      const nx = [0, 1, 0, -1][q], ny = [-1, 0, 1, 0][q]; const rx = nx * cs - ny * sn, ry = nx * sn + ny * cs; if (rx + ry <= 0) continue;
+      const a = top[q], b = top[(q + 1) % 4]; g.fillStyle = css(col, 0.62 + 0.3 * Math.max(0, rx * 0.6 - ry * 0.8));
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(b[0], b[1] + drop); g.lineTo(a[0], a[1] + drop); g.closePath(); g.fill();
+      if (win) for (const [u, down, ww, hh] of win) { const f = drop - down * UNIT * zoom; if (f <= 0) continue; const X = a[0] + (b[0] - a[0]) * u, Y = a[1] + (b[1] - a[1]) * u + down * UNIT * zoom; const wide = Math.abs(b[0] - a[0]) * ww; if (wide < 0.6) continue; R(X - wide / 2, Y, wide, Math.min(f, hh * UNIT * zoom), theme().color); }
+    }
+    g.fillStyle = css(col, 1.12); g.beginPath(); top.forEach((p, q) => g[q ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath(); g.fill();
+  }
+  // la nécropole : des tours dressées dans l'eau tout autour de l'île
+  const TOWERS = Array.from({ length: 17 }, (_, i) => ({ a: (i / 17) * Math.PI * 2 + ((i * 0.618) % 1) * 0.25, r: 26 + ((i * 5) % 4) * 1.5, w: 1.3 + ((i * 3) % 4) * 0.4, h: 6 + ((i * 7) % 11) * 1.1 }));
+  function necropolis(t, front) {
+    if (fog.type !== 'death' || fog.over < 0.01) return;
+    const list = TOWERS.map((o) => { const x = Math.cos(o.a) * o.r, y = Math.sin(o.a) * o.r; return { ...o, x, y, z: raw(x, y, 0)[2] }; }).filter((o) => o.z >= 0 === front).sort((p, q) => p.z - q.z);
+    const up = 1 - Math.pow(1 - fog.over, 3);
+    for (const o of list) { // elles sortent de l'eau, puis ne bougent plus
+      const h = o.h * up; const lit = [[0.3, 2.5, 0.16, 1.4], [0.7, 5.5, 0.16, 1.4], ...(o.h > 14 ? [[0.35, 9.5, 0.16, 1.4]] : [])]; g.globalAlpha = Math.min(1, fog.over * 1.5);
+      const c = front ? [[24, 42, 64], [31, 54, 78], [19, 33, 52]] : [[30, 36, 62], [38, 45, 76], [24, 29, 50]]; // devant, le voile de l'event n'est pas passé dessus
+      box(o.x, o.y, o.w, -1, h, c[0], lit); box(o.x, o.y, o.w * 1.25, h, h + 0.9 * up, c[1]); box(o.x, o.y, o.w * 0.8, h + 0.9 * up, h + 2.6 * up, c[0]); box(o.x, o.y, o.w * 0.5, h + 2.6 * up, h + 4.4 * up, c[1]); box(o.x, o.y, o.w * 0.18, h + 4.4 * up, h + 7.5 * up, c[2]); g.globalAlpha = 1;
+      const [X, Y] = project(o.x, o.y, 0); g.fillStyle = `rgba(167,243,236,${0.3 * fog.over})`; const w = o.w * 9 * zoom; R(X - w / 2, Y + o.w * 3 * zoom, w, Math.max(1, zoom * 0.8));
+    }
+  }
+  // le château de Mordekaiser sort du sommet, le trône sur son toit
+  const ROOF = 46;
+  const sunk = () => (1 - fog.king) * 34; // de combien il est encore enfoncé dans la montagne
+  function castle() {
+    if (fog.king < 0.01) return;
+    // il se dessine avec la case de son emprise la plus proche de nous : la montagne derrière lui, les pentes devant
+    let best = null, z = -1e9; for (let i = Math.floor(cx - 4); i <= Math.ceil(cx + 4); i++) for (let j = Math.floor(cx - 4); j <= Math.ceil(cx + 4); j++) { const d = raw(i - cx, j - cx, 0)[2]; if (d > z) { z = d; best = [i, j]; } }
+    anchor(best[0], best[1], () => {
+      const s = sunk(), lo = 17; const b = (x, y, w, h0, h1, col, win) => box(x, y, w, Math.max(lo, h0 - s), Math.max(lo, h1 - s), col, win);
+      const wall = [44, 52, 84], dark = [30, 36, 62], trim = [62, 72, 110]; const T = 2.5;
+      const parts = [{ z: 0, f() { b(0, 0, 4.8, lo, 40, wall, [[0.5, 4.5, 0.2, 1.2], [0.5, 5.4, 0.32, 5]]); for (const [x, y] of [[-2.2, 0], [2.2, 0], [0, -2.2], [0, 2.2]].sort((p, q) => raw(p[0], p[1], 0)[2] - raw(q[0], q[1], 0)[2])) b(x, y, 0.8, 40, 41.4, trim); b(0, 0, 3.8, 40, 42, dark); b(0, 0, 3, 42, 44, trim, [[0.5, 0.7, 0.6, 0.6]]); b(0, 0, 3.6, 44, ROOF, dark); } }];
+      for (const [x, y] of [[-T, -T], [T, -T], [T, T], [-T, T]]) parts.push({ z: raw(x, y, 0)[2], f() { b(x, y, 1.7, lo, 37, dark, [[0.5, 2.4, 0.26, 1.8], [0.5, 7, 0.26, 1.8]]); b(x, y, 2.3, 37, 38.2, trim); b(x, y, 1.5, 38.2, 40, dark); b(x, y, 1, 40, 42, trim); b(x, y, 0.45, 42, 46, dark); } });
+      parts.sort((p, q) => p.z - q.z).forEach((p) => p.f());
+    });
+  }
+  function drawThrone(t) {
+    const [X, Y] = project(0, 0, ROOF - sunk()); const k = Math.max(1.75, zoom * 1.45), h = MORDE_THRONE.rows.length; const a = Math.max(0, (fog.king - 0.35) / 0.65);
+    const y = Y + 2.5 * k; const p = reduce.matches ? 1 : 0.85 + 0.15 * Math.sin(t / 420);
+    g.globalAlpha = a; halo(X, y - h * 0.6 * k, 26 * k * p, '46,230,208', 0.42); sprite(X, y, k, MORDE_THRONE.rows, MORDE_THRONE.pal);
+    if (!reduce.matches) for (let q = 0; q < 7; q++) { const e = (t / 1700 + q / 7) % 1; g.fillStyle = `rgba(167,243,236,${0.8 * (1 - e) * a})`; R(X + Math.sin(q * 2.1 + e * 3) * 11 * k, y - e * 34 * k, k * 0.8, k * 0.8); }
+    g.globalAlpha = 1;
+    return { x: X, y: y - (h + 1) * k, text: `World Boss · ${state.mist?.boss || ''}`, color: theme().color, id: 'boss', bold: true };
+  }
+  // les craquelures au pied de la montagne, du côté d'où viendra Mordekaiser : le royaume des morts luit dessous
+  let cracks = { dir: null, at: new Map(), heart: null };
+  function crackMap() {
+    const dir = fog.dir ?? 0; if (cracks.dir === dir) return cracks;
+    const at = new Map(); const rnd2 = (n) => { const v = Math.sin(n * 127.1 + dir * 311.7) * 43758.5453; return v - Math.floor(v); };
+    const R0 = rimAt(dir) - 0.4; const heart = [Math.cos(dir) * (R0 - 2.4), Math.sin(dir) * (R0 - 2.4)];
+    const walk = (x, y, a, len, w, n) => { for (let q = 0; q < len; q++) {
+      const b = a + (rnd2(n * 17 + q) - 0.5) * 1.5, nx = x + Math.cos(b) * 0.85, ny = y + Math.sin(b) * 0.85; const i = Math.round(cx + (x + nx) / 2), j = Math.round(cx + (y + ny) / 2); if (!(H[i]?.[j] > 0)) return;
+      const key = i * N + j; if (!at.has(key)) at.set(key, []); at.get(key).push([x, y, nx, ny, w * (1 - (q / len) * 0.6)]); x = nx; y = ny;
+      if (n < 20 && q === 2) walk(x, y, b + (rnd2(n + q * 3) > 0.5 ? 0.95 : -0.95), 3, w * 0.7, n * 20 + q + 20);
+    } };
+    for (let n = 0; n < 6; n++) walk(heart[0], heart[1], dir + (n / 6) * Math.PI * 2 + rnd2(n) * 0.5, 4 + Math.floor(rnd2(n + 9) * 3), 1.9, n + 1);
+    cracks = { dir, at, heart }; return cracks;
+  }
+  const crackOn = () => (fog.type === 'death' ? Math.max(fog.far, fog.over) : 0);
+  function drawCracks(i, j, h, t) {
+    const a = crackOn(); if (a < 0.01) return; const segs = crackMap().at.get(i * N + j); if (!segs) return;
+    const pulse = reduce.matches ? 0.95 : 0.84 + 0.16 * Math.sin(t / 620); g.lineCap = 'square';
+    for (const [col, m] of [[`rgba(6,10,20,${0.95 * a})`, 2.6], [`rgba(20,184,166,${a * pulse})`, 1.5], [`rgba(204,251,241,${a * pulse})`, 0.75]]) { g.strokeStyle = col; for (const [x1, y1, x2, y2, w] of segs) { const p = project(x1, y1, h), q = project(x2, y2, h); g.lineWidth = Math.max(m > 2 ? 2 : 1, w * m * zoom * 0.9); g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.stroke(); } }
+  }
+  // la lueur qui monte des fissures
+  function crackGlow(t) {
+    const a = crackOn(); if (a < 0.01) return; const { heart, at } = crackMap(); const i = Math.round(cx + heart[0]), j = Math.round(cx + heart[1]); if (!H[i]?.[j]) return;
+    const cells = [...at.keys()];
+    anchor(i, j, () => { const [X, Y] = project(heart[0], heart[1], H[i][j]); g.globalAlpha = a; halo(X, Y, 30 * zoom, '46,230,208', reduce.matches ? 0.3 : 0.26 + 0.1 * Math.sin(t / 620)); g.globalAlpha = 1; });
+    if (!reduce.matches) for (let q = 0; q < 9; q++) { const c = cells[(q * 7) % cells.length], e = (t / 2600 + q / 9) % 1, ci = Math.floor(c / N), cj = c % N; anchor(ci, cj, () => { const [X, Y] = project(ci - cx, cj - cx, H[ci][cj] + e * 7); g.fillStyle = `rgba(167,243,236,${a * 0.9 * (1 - e)})`; R(X + Math.sin(e * 6 + q) * 2, Y, Math.max(1, zoom), Math.max(1.5, 1.6 * zoom)); }); }
+  }
+  // Pacte de glace : des lames de glace noire hérissent le pic
+  function blackPeak() {
+    for (let q = 0; q < 9; q++) { const a = q * 0.698 + 0.3, r = 1.6 + (q % 3) * 1.5; const i = Math.round(cx + Math.cos(a) * r), j = Math.round(cx + Math.sin(a) * r); if (!H[i]?.[j]) continue;
+      anchor(i, j, () => { const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1.2, zoom * 1.1), hh = (11 + (q * 5) % 9) * k * fog.over, w = (2.4 + (q % 2)) * k, lean = Math.cos(a - Math.PI / 4 + angle) * 3 * k;
+        const tri = (x0, x1, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(X + x0, Y + k); g.lineTo(X + lean, Y - hh); g.lineTo(X + x1, Y + k); g.closePath(); g.fill(); };
+        tri(-w, w, '#0b1024'); tri(-w, -w * 0.1, '#27365f'); g.strokeStyle = 'rgba(125,195,255,.75)'; g.lineWidth = Math.max(1, zoom * 0.6); g.beginPath(); g.moveTo(X - w * 0.1, Y + k); g.lineTo(X + lean, Y - hh); g.stroke(); }); }
+  }
   // étendards de Noxus plantés tout autour de la montagne
   function warBanners(t) {
     for (let q = 0; q < 10; q++) { const a = q * Math.PI / 5 + 0.3; const i = Math.round(cx + Math.cos(a) * (N / 2 - 1.6)), j = Math.round(cx + Math.sin(a) * (N / 2 - 1.6)); if (!H[i]?.[j]) continue; anchor(i, j, () => { const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1, zoom); g.globalAlpha = fog.over; R(X, Y - 13 * k, k, 13 * k, '#3f2a14'); flag(X, Y - 13 * k, k, 6, 5, '#b91c1c', t, q); g.globalAlpha = 1; }); }
@@ -656,11 +775,14 @@ export function createVoxelMountain() {
     }
     const foc = (focusId && spot(focusId)) || me;
     const k = Math.min(1, (zoom - 1) / 0.9);
-    let target = [0, 0, FH];
-    if (foc) { const [i, j] = pathAt(Math.min(1, foc.t)); target = [i - cx, j - cx, H[i][j] + 4]; }
-    const fw = [target[0] * k, target[1] * k, FH + (target[2] - FH) * k];
+    // le château de Mordekaiser dépasse du sommet : le point visé monte avec lui (et le sol tremble pendant qu'il sort)
+    const castle = fog.type === 'death' ? fog.king : 0; const fh = FH + castle * 14;
+    let target = [0, 0, fh];
+    if (foc) { const [i, j] = pathAt(Math.min(1, foc.t)); target = [i - cx, j - cx, H[i][j] + 4 + (foc.lift || 0)]; }
+    const fw = [target[0] * k, target[1] * k, fh + (target[2] - fh) * k];
     focus = focus.map((v, n) => v + (fw[n] - v) * ease(0.25));
     pf = raw(focus[0], focus[1], focus[2]);
+    if (castle > 0.02 && castle < 0.97 && !reduce.matches) pf = [pf[0] + Math.sin(t / 23) * 1.3, pf[1] + Math.sin(t / 31) * 0.9];
 
     const ev = state.event?.type;
     labels = [];
@@ -668,10 +790,10 @@ export function createVoxelMountain() {
     // nuages accrochés au monde : ils tournent avec la montagne et grossissent au zoom
     const cl = clouds.map((c) => { if (!reduce.matches) c.a += 0.0012 * fs; const p = project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h); return { c, p }; });
     const cloud = ({ c, p }, alpha) => { const w = c.w * zoom * 0.8, X = p[0] - w / 2, Y = p[1]; g.fillStyle = `rgba(226,232,255,${alpha})`; R(X, Y, w, 3 * zoom); R(X + w * 0.15, Y - 2 * zoom, w * 0.6, 2 * zoom); R(X + w * 0.3, Y - 4 * zoom, w * 0.3, 2 * zoom); };
-    const mist = state.mist; const slide = (key, to) => { fog[key] += (to - fog[key]) * (reduce.matches ? 1 : ease(key === 'king' ? 0.06 : 0.025)); if (Math.abs(to - fog[key]) < 0.004) fog[key] = to; };
+    const mist = state.mist; const slide = (key, to) => { fog[key] += (to - fog[key]) * (reduce.matches ? 1 : ease(key === 'king' && fog.type !== 'death' ? 0.06 : 0.025)); if (Math.abs(to - fog[key]) < 0.004) fog[key] = to; };
     slide('far', mist?.phase === 'horizon' ? 1 : 0); slide('wall', mist && mist.phase !== 'horizon' ? 1 : 0); slide('over', mist && mist.phase !== 'horizon' ? 1 : 0); slide('king', bossHere(mist) ? 1 : 0);
     if (mist) fog.type = mist.type;
-    backdrop(t); farMist(t); mistWall(t);
+    sea(t); backdrop(t); farMist(t); mistWall(t); necropolis(t, false);
     const boat = fog.type === 'market' && fog.king > 0.01 ? drawBoat(t) : null; if (boat?.depth < 0) boat.draw();
     for (const x of cl) if (x.p[2] < 0) cloud(x, 0.16);
     const pf2 = fog.over > 0.01 ? puffs.map((c) => { if (!reduce.matches) c.a += 0.0022 * c.v * fs; return { c, p: project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h) }; }) : [];
@@ -680,7 +802,7 @@ export function createVoxelMountain() {
     const walkers = state.walkers || []; const ghosts = walkers.filter((w) => w.kind === 'spectre').map((w, i) => orbit(w, i, t));
     for (const x of ghosts) if (x.p[2] < 0) drawSpectre(x, t);
     // tout ce qui est posé sur la montagne est dessiné avec sa case : le relief peut le cacher
-    anchors = new Map(); if (fog.type === 'conquest' && fog.over > 0.01) warBanners(t); if (fog.over > 0.01) SCENERY[fog.type]?.(t);
+    anchors = new Map(); if (fog.type === 'conquest' && fog.over > 0.01) warBanners(t); if (fog.over > 0.01) SCENERY[fog.type]?.(t); if (fog.type === 'death') crackGlow(t);
     const atCell = (t) => pathAt(Math.min(1, Math.max(0, t)));
     for (const c of state.camps) { const [i, j] = atCell(c.t); anchor(i, j, () => drawCamp(c, t)); }
     for (const p of PROPS) anchor(p.cell[0], p.cell[1], () => drawProp(p, t));
@@ -700,14 +822,14 @@ export function createVoxelMountain() {
     const rocket = ev === 'teamRocket' ? () => labels.push(balloon(t, `Team One${state.event.name ? ` : ${state.event.name} enlevé` : ''}`)) : null;
     const behind = rocket && project(Math.cos(t / 2600), Math.sin(t / 2600), 0)[2] < 0;
     if (behind) rocket();
-    drawTerrain();
+    drawTerrain(t);
     if (fog.over > 0.01) { // voile coloré sur tout ce qui est déjà dessiné, puis la brume qui passe devant
       g.globalCompositeOperation = 'source-atop';
-      const [d1, d2] = theme().tint; g.fillStyle = `rgba(${d1},${0.34 * fog.over})`; g.fillRect(0, 0, LW, LH); g.fillStyle = `rgba(${d2},${0.13 * fog.over})`; g.fillRect(0, 0, LW, LH);
+      const [d1, d2] = theme().tint; g.fillStyle = `rgba(${d1},${(theme().veil ?? 0.34) * fog.over})`; g.fillRect(0, 0, LW, LH); g.fillStyle = `rgba(${d2},${0.13 * fog.over})`; g.fillRect(0, 0, LW, LH);
       g.globalCompositeOperation = 'source-over';
       for (const x of pf2) if (x.p[2] >= 0) puff(x, (0.62 * theme().thick) / Math.max(1, zoom * 0.75));
     }
-    farLanterns(t, true);
+    farLanterns(t, true); necropolis(t, true);
     if (boat && boat.depth >= 0) boat.draw();
     if (fog.king > 0.01) labels.push(drawBoss(t));
     for (const x of ghosts) if (x.p[2] >= 0) drawSpectre(x, t);

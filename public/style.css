@@ -1928,7 +1928,7 @@ body[data-event="we-time"] .evb-p { animation-name: evtime; } @keyframes evtime 
 .dtitle .mbadge { padding: 3px 9px; }
 .card.frozen, .tslot.frozen { border-color: #7dd3fc !important; box-shadow: 0 0 0 1px #0369a1, 0 0 22px rgba(125,211,252,.35) !important; } .card.frozen img.portrait { filter: saturate(.35) brightness(1.15) hue-rotate(160deg); }
 .card.frozen > .art, .tslot.frozen::after { content: ""; display: block !important; position: absolute; inset: 0; opacity: 1 !important; border-radius: inherit; pointer-events: none; background: linear-gradient(135deg, rgba(224,242,254,.5), transparent 22% 60%, rgba(186,230,253,.4) 62% 66%, transparent 68%), linear-gradient(200deg, rgba(125,211,252,.5), rgba(12,74,110,.45)) !important; }
-.card.revenant { border-color: #a3e635 !important; box-shadow: 0 0 20px rgba(163,230,53,.25) !important; } .card.revenant img.portrait { filter: saturate(.4) sepia(.35) hue-rotate(40deg); } .revh { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 18px; } .revh .ic { width: 20px; height: 20px; color: #a3e635; }
+.card.revenant { border-color: #2ee6d0 !important; box-shadow: 0 0 20px rgba(46,230,208,.25) !important; } .card.revenant img.portrait { filter: saturate(.4) sepia(.35) hue-rotate(40deg); } .revh { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 18px; } .revh .ic { width: 20px; height: 20px; color: #2ee6d0; }
 .tomb.exiled .stone { filter: grayscale(1) brightness(.6); } .tomb.exiled .candle { display: none; }
 .card .src-world, .card .src-market, .card .src-list { background: rgba(245,197,66,.16); color: #fde68a; }
 
@@ -1967,3 +1967,9 @@ body[data-event="we-time"] .evb-p { animation-name: evtime; } @keyframes evtime 
 /* objets en cours d'utilisation */
 .pill.using { position: relative; padding: 3px 9px; border-color: #5eead4; background: rgba(15,118,110,.4); box-shadow: 0 0 14px rgba(94,234,212,.35); } .pill.using .iti { width: 22px; height: 22px; vertical-align: 0; } .pill.using i { position: absolute; top: -3px; right: -1px; width: 9px; height: 9px; border-radius: 50%; background: #5eead4; border: 2px solid #0b1020; }
 .itemcard.using { border-color: #5eead4; box-shadow: 0 0 18px rgba(94,234,212,.22); } .inuse { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: rgba(15,118,110,.55); color: #ccfbf1; font-size: 12px; font-weight: 700; } .inuse i { width: 7px; height: 7px; border-radius: 50%; background: #5eead4; }
+
+/* Frog Market : l'avertissement surligné, et les champions gagnés qui mènent à leur page */
+.we p.wprice.wprice, .wa-head p.wprice { margin: 14px 0 6px; } .wprice mark { display: inline-block; padding: 5px 12px 6px; rotate: -1deg; font: 700 22px/1.1 'Fredoka', system-ui, sans-serif; color: #3b1408; background: linear-gradient(100deg, #fbbf24, #fde68a 55%, #f59e0b); box-shadow: 0 4px 0 #7c2d12, 0 0 28px rgba(251,191,36,.45); clip-path: polygon(1% 8%, 99% 0, 100% 90%, 97% 100%, 2% 96%, 0 30%); }
+.turns .got { cursor: pointer; transition: scale .15s, box-shadow .15s, border-color .15s; } .turns .got:hover, .turns .got:focus-visible { scale: 1.14; border-color: #fff !important; box-shadow: 0 0 26px rgba(253,230,138,.85); outline: 0; } .turns li:has(.got:hover) small { color: #fff; }
+body:has(#weAsk) #detail { z-index: 130; }
+.sr-off { flex: none; white-space: nowrap; margin-left: 8px; }

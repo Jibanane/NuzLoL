@@ -5,6 +5,7 @@ import { vol, setVolume } from '/audio.js';
 import { musicOn, setMusicOn, setMood } from '/music.js';
 import { ico, itemIco } from '/icons.js';
 import { spriteUrl } from '/sprites.js';
+import { voiceline } from '/voice.js';
 import { createMist, CORRUPT_TIP, FRAG_TIP } from '/mist.js';
 import { createWorlds, isWorld } from '/worlds.js';
 import { createItemUse } from '/useitem.js';
@@ -103,19 +104,24 @@ function sessionTrack(prev, first) {
   const stale = !old || old.run !== S.run.createdAt || Date.now() - old.at > 12 * 3600e3;
   // LoL vient de s'ouvrir (ou l'app démarre avec LoL déjà ouvert) : photo de départ de la soirée
   if (S.lol.connected && stale) localStorage.setItem('nuzlol-session', JSON.stringify(sessSnap()));
+  // le rang de départ est le premier lu dans le client : ce qui a bougé pendant que NuzLoL était fermé ne compte pas
+  if (S.lol.connected && S.lol.rankRead && !stale && !old.ranked) localStorage.setItem('nuzlol-session', JSON.stringify({ ...old, ...(S.run.counters.counted === old.counted && !offGames(old).length ? { rank: S.run.lastRank, ladder: ladder(S.run.lastRank) } : {}), ranked: true }));
   // LoL vient de se fermer : bilan si au moins une partie a compté
   if (prev?.lol?.connected && !S.lol.connected && old && !stale) {
     localStorage.removeItem('nuzlol-session');
-    if (S.run.counters.counted > old.counted) queueCine(() => showSession(old), RANK.end);
+    if (S.run.counters.counted > old.counted || offGames(old).length || ladder(S.run.lastRank) !== old.ladder) queueCine(() => showSession(old), RANK.end);
   }
 }
+// parties de la soirée jouées avec le suivi en pause : elles ne comptent pas dans la run
+const offGames = (old) => (S.untracked || []).filter((g) => g.at >= old.at);
 function showSession(old, preview = false) {
   const r = S.run; if (!r || !old) return;
   const isApex = (x) => ['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(x?.tier);
   const rkName = (x) => (x ? `${S.tiers[x.tier] || x.tier}${x.division && !isApex(x) ? ' ' + x.division : ''}` : 'Non classé');
-  const games = r.counters.counted - old.counted, wins = r.counters.wins - old.wins, losses = r.counters.losses - old.losses;
+  const off = offGames(old); const offWins = off.filter((g) => g.win).length; const counted = r.counters.counted - old.counted;
+  const games = counted + off.length, wins = r.counters.wins - old.wins + offWins, losses = r.counters.losses - old.losses + off.length - offWins;
   const wr = games ? Math.round((100 * wins) / games) : 0;
-  const lp = (ladder(r.lastRank) ?? 0) - (old.ladder ?? 0);
+  const lp = old.ladder == null ? 0 : (ladder(r.lastRank) ?? old.ladder) - old.ladder;
   const all = Object.values(r.champions);
   const caught = all.filter((c) => !old.champs[c.key]);
   const died = all.filter((c) => c.status === 'dead' && old.champs[c.key] && old.champs[c.key].st !== 'dead');
@@ -124,13 +130,14 @@ function showSession(old, preview = false) {
   const score = (c) => { const o = old.champs[c.key] || { games: 0, wins: 0, kills: 0 }; return { g: c.games - o.games, w: c.wins - o.wins, k: c.kills - o.kills }; };
   const played = all.map((c) => ({ c, ...score(c) })).filter((x) => x.g > 0).sort((a, b) => (b.w * 3 + b.k * 0.5 + b.g) - (a.w * 3 + a.k * 0.5 + a.g));
   const mvp = played[0]; const kills = played.reduce((n, x) => n + x.k, 0);
-  const log = (r.log || []).filter((l) => (l.type === 'win' || l.type === 'loss') && l.t >= old.at).slice(-games || undefined);
+  const log = (r.log || []).filter((l) => (l.type === 'win' || l.type === 'loss') && l.t >= old.at).slice(-counted || undefined)
+    .concat(off.map((g) => ({ type: g.win ? 'win' : 'loss', t: g.at, msg: '', off: true, data: { key: g.champion, kda: g.kda } }))).sort((a, b) => a.t - b.t);
   const mins = Math.max(1, Math.round((Date.now() - old.at) / 60000));
   const dur = mins >= 60 ? `${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `${mins} min`;
   const since = new Date(old.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const nm = (c) => esc(c.nickname || cname(c.key));
   const pl = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
-  const verdict = games === 0 ? 'Aucune partie comptée pendant cette session.' : died.length ? 'Session rude : on pense aux disparus.' : lp >= 100 ? 'Grosse session, la montagne a reculé !' : lp > 0 ? 'Session positive, on avance.' : lp === 0 ? 'Session à l\'équilibre.' : 'Petite glissade, on remonte la prochaine fois.';
+  const verdict = games === 0 ? 'Aucune partie jouée pendant cette session.' : died.length ? 'Session rude : on pense aux disparus.' : lp >= 100 ? 'Grosse session, la montagne a reculé !' : lp > 0 ? 'Session positive, on avance.' : lp === 0 ? 'Session à l\'équilibre.' : 'Petite glissade, on remonte la prochaine fois.';
   let emb = 0;
   const rkBadge = (x, cls) => { const col = x ? TIER_COLORS[x.tier] : '#64748b'; const id = `emb${++emb}${Date.now() % 1e5}`; const letter = x ? esc((S.tiers[x.tier] || x.tier).slice(0, 1)) : '?'; const div = x && !isApex(x) ? esc(x.division || '') : '';
     return `<div class="sr-rank ${cls}" style="--tc:${col}"><svg class="sr-emb" viewBox="0 0 64 70" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="${col}"/><stop offset="1" stop-color="#0b1020" stop-opacity=".85"/></linearGradient></defs>
@@ -142,7 +149,7 @@ function showSession(old, preview = false) {
   const R0 = 44, C0 = 2 * Math.PI * R0;
   const empty = (t) => `<div class="sr-empty">${t}</div>`;
   const details = {
-    games: log.length ? log.map((l) => { const k = l.data?.key; const kc = Number((l.msg.match(/\((\d+) kill/) || [])[1] || 0); return `<div class="sr-game ${l.type}"><span class="sr-res">${l.type === 'win' ? 'V' : 'D'}</span>${k ? `<img src="${img(k)}" alt="">` : ''}<b>${esc(k ? (r.champions[k]?.nickname || cname(k)) : '')}</b><span class="grow"></span>${l.data?.kda ? `<span class="sr-kda"><b>${l.data.kda.k}</b>/<b class="d">${l.data.kda.d}</b>/<b>${l.data.kda.a}</b><small>${((l.data.kda.k + l.data.kda.a) / Math.max(1, l.data.kda.d)).toFixed(1)} KDA</small></span>` : `<span class="sr-k">${ico('kills')} ${kc}</span>`}<small>${new Date(l.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small></div>`; }).join('') : empty('Aucune partie.'),
+    games: log.length ? log.map((l) => { const k = l.data?.key; const kc = Number((l.msg.match(/\((\d+) kill/) || [])[1] || 0); return `<div class="sr-game ${l.type}"><span class="sr-res">${l.type === 'win' ? 'V' : 'D'}</span>${k ? `<img src="${img(k)}" alt="">` : ''}<b>${esc(k ? (r.champions[k]?.nickname || cname(k)) : '')}</b>${l.off ? '<small class="sr-off">hors run</small>' : ''}<span class="grow"></span>${l.data?.kda ? `<span class="sr-kda"><b>${l.data.kda.k}</b>/<b class="d">${l.data.kda.d}</b>/<b>${l.data.kda.a}</b><small>${((l.data.kda.k + l.data.kda.a) / Math.max(1, l.data.kda.d)).toFixed(1)} KDA</small></span>` : `<span class="sr-k">${ico('kills')} ${kc}</span>`}<small>${new Date(l.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</small></div>`; }).join('') : empty('Aucune partie.'),
     lp: `<div class="sr-lpbox">${rkBadge(old.rank, 'from')}<div class="sr-arrow ${lp >= 0 ? 'up' : 'down'}"><b>${lp > 0 ? '+' : lp < 0 ? '−' : ''}${Math.abs(lp)} LP</b><i></i></div>${rkBadge(r.lastRank, 'to')}</div>`,
     kills: played.length ? played.map((x) => `<div class="sr-bar"><img src="${img(x.c.key)}" alt=""><b>${nm(x.c)}</b><div class="sr-track"><i style="--w:${kills ? Math.round((100 * x.k) / kills) : 0}%"></i></div><span>${x.k}</span></div>`).join('') : empty('Aucun kill.'),
     caught: caught.length ? `<div class="sr-chips">${caught.map((c) => `<span class="sr-chip ${c.shiny ? 'shiny' : ''}"><img src="${img(c.key)}" alt="">${nm(c)}${c.shiny ? ' ✦' : ''}</span>`).join('')}</div>` : empty('Pas de capture cette fois.'),
@@ -153,7 +160,7 @@ function showSession(old, preview = false) {
   let m = $('#sessModal'); if (!m) { m = document.createElement('div'); m.id = 'sessModal'; m.className = 'modal'; document.body.append(m); }
   m.innerHTML = `<div class="box sessbox">
     <button class="close" data-action="closeSession">${ico('close')}</button>
-    <div class="sr-head"><span class="ball"></span><div><h2>Résumé de fin de session</h2><div class="muted small">${dur} de jeu · depuis ${since}${preview ? ' · aperçu' : ''}</div></div></div>
+    <div class="sr-head"><span class="ball"></span><div><h2>Résumé de fin de session</h2><div class="muted small">${dur} de jeu · depuis ${since}${preview ? ' · aperçu' : ''}${off.length ? ` · ${pl(off.length, 'partie')} hors run (suivi en pause)` : ''}</div></div></div>
     <p class="sr-verdict">${verdict}</p>
     <div class="sr-hero">
       <div class="sr-wr"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="${R0}"/><circle class="fg" cx="50" cy="50" r="${R0}" stroke-dasharray="${C0}" stroke-dashoffset="${C0 * (1 - wr / 100)}"/></svg><div><b>${wr}%</b><small>victoires</small></div></div>
@@ -162,7 +169,7 @@ function showSession(old, preview = false) {
     <div class="sr-tiles">
       ${tile('games', games, pl(games, 'partie').replace(/^\d+ /, ''), `<em class="w">${wins} V</em> · <em class="l">${losses} D</em>`)}
       ${tile('lp', `${lp > 0 ? '+' : lp < 0 ? '−' : ''}${Math.abs(lp)}`, 'LP', `${esc(rkName(r.lastRank))}`, lp > 0 ? 'up' : lp < 0 ? 'down' : '')}
-      ${tile('kills', kills, 'kills', games ? `${(kills / games).toFixed(1)} par partie` : '—')}
+      ${tile('kills', kills, 'kills', games ? counted ? `${(kills / counted).toFixed(1)} par partie` : 'suivi en pause' : '—')}
       ${tile('caught', caught.length, pl(caught.length, 'capture').replace(/^\d+ /, ''), caught.length ? `${caught.filter((c) => c.shiny).length} chromatique${caught.filter((c) => c.shiny).length > 1 ? 's' : ''}` : 'aucune', '')}
       ${tile('levels', ups, pl(ups, 'niveau').replace(/^\d+ /, '').replace('niveaus', 'niveaux'), `${lvRows.length} champion${lvRows.length > 1 ? 's' : ''}`)}
       ${tile('dead', died.length, pl(died.length, 'mort').replace(/^\d+ /, ''), died.length ? 'RIP' : 'aucune perte', died.length ? 'down' : '')}
@@ -411,7 +418,7 @@ function banners() {
   }
   if (S.run?.joker?.lent && S.run.status === 'active') out.push(`<div class="banner"><img class="bimg" src="${img(S.run.joker.key)}" alt=""><b>${esc(S.run.joker.from || 'Un ami')} te prête ${esc(cname(S.run.joker.key))}</b><span class="muted">Tu peux le jouer pour ta prochaine partie. Elle compte, et personne ne meurt si tu perds.</span></div>`);
   else if (S.run?.joker && S.run.status === 'active') out.push(`<div class="banner"><img class="bimg" src="${img(S.run.joker.key)}" alt=""><b>🃏 Joker : ${esc(cname(S.run.joker.key))}</b><span class="muted">Tous tes champions étaient bannis ou pris. Joue-le pour cette partie : la partie compte, mais il ne gagne pas d'XP, ne meurt pas et ne rejoint pas l'équipe.</span></div>`);
-  if (!S.tracking) out.push(`<div class="banner warn"><b>⏸ Suivi en pause</b><span class="muted">Tes parties ne sont pas comptées tant que le suivi est sur OFF.</span><span class="grow"></span><button class="primary small" data-action="toggleTracking">Reprendre le suivi</button></div>`);
+  if (!S.tracking) out.push(`<div class="banner warn"><b>⏸ Suivi en pause</b><span class="muted">Tes parties ne comptent pas dans la run. Ton rang et le résumé de fin de session, eux, continuent.</span><span class="grow"></span><button class="primary small" data-action="toggleTracking">Reprendre le suivi</button></div>`);
   if (S.lol.overlayStatus === 'installing') out.push(`<div class="banner"><b>🖥 Installation de l'overlay en jeu…</b><span class="muted">Première fois seulement, ça prend environ une minute.</span></div>`);
   else if (S.lol.overlayStatus === 'error' && !S.lol.overlay) out.push(`<div class="banner warn"><b>🖥 L'overlay en jeu n'a pas pu démarrer.</b><span class="muted">${esc(S.lol.overlayError || '')}</span><span class="grow"></span><button class="primary small" data-action="overlayStart">Réessayer</button></div>`);
   // overlay lancé mais LoL en plein écran exclusif : rien ne peut s'afficher par-dessus
@@ -998,7 +1005,7 @@ async function mountVoxel() {
   for (let t = 0; t < 7; t++) ['IV', 'III', 'II', 'I'].forEach((d, k) => { if (k) divisions.push({ t: ladderT(t * 400 + k * 100), label: `${S.tiers[TIERS[t]]} ${d}`, color: TIER_COLORS[TIERS[t]], reached: l != null && l >= t * 400 + k * 100 }); });
   const ev = run.event ? { ...run.event, name: run.event.key ? (run.champions[run.event.key]?.nickname || cname(run.event.key)) : null } : null;
   const world = worldShown();
-  vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best || (l != null && l >= i * 400), next: i === nextT, master: i === 7, label: `${S.tiers[t]}${i === 7 ? ' +' : ''}` })), markers, divisions, event: ev, fav: favArt(run),
+  vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best || (l != null && l >= i * 400), next: i === nextT, label: `${S.tiers[t]}${i === 7 ? ' +' : ''}` })), markers, divisions, event: ev, fav: favArt(run),
     // World Event : phase en cours, spectres des morts et prisonniers des World Boss
     mist: world ? { type: world.type, boss: S.worlds[world.type].boss, phase: world.phase, gauge: world.gauge, notches: world.notches, dir: world.dir ?? (world.since * 1.7) % (Math.PI * 2) } : null, // dir : d'où vient la brume
     walkers: Object.values(run.champions).filter((c) => (world?.phase !== 'horizon' && ((c.spectre && world?.type === 'mist') || (c.status === 'dead' && !c.exiled && world?.type === 'death') || c.frozen)) || captive(c) || c.status === 'revenant').slice(0, 14).map((c) => ({ id: `w:${c.key}`, kind: captive(c) || c.status === 'revenant' ? 'captive' : c.frozen ? 'frozen' : 'spectre', color: c.frozen ? WORLD_THEMES.ice.color : c.status === 'revenant' ? WORLD_THEMES.death.color : c.kidnappedBy === 'viego' || !captive(c) ? '#34d399' : WORLD_THEMES[c.kidnappedBy].color, label: `${c.nickname || cname(c.key)}${captive(c) ? ` · captif${c.kidnapLeft ? ` ${c.kidnapLeft} partie${c.kidnapLeft > 1 ? 's' : ''}` : ''}` : c.frozen ? ' · gelé' : c.status === 'revenant' ? ' · réanimé' : ''}`, icon: img(c.key), sprite: spriteUrl(c.key) })),
@@ -1270,7 +1277,10 @@ function renderDev() {
   let d = $('#devPanel');
   if (!devOpen) { d?.remove(); return; }
   if (!d) { d = document.createElement('aside'); d.id = 'devPanel'; document.body.append(d); devPlace(d); }
-  if (d.contains(document.activeElement) && document.activeElement.matches('select,input')) return;
+  // on ne redessine pas sous les doigts du joueur, sauf si l'event ou la sauvegarde a changé : ses boutons seraient périmés
+  const w0 = S.run?.world; const devSig = [S.profile, S.run?.status, S.run?.counters?.counted, w0?.type, w0?.phase, w0?.game, w0?.ask?.id].join();
+  if (d.dataset.sig === devSig && d.contains(document.activeElement) && document.activeElement.matches('select,input')) return;
+  d.dataset.sig = devSig;
   const run = S.run;
   const mine = run ? Object.values(run.champions).sort((a, b) => a.link - b.link) : [];
   const sel = d.querySelector('#devChamp')?.value;
@@ -1862,9 +1872,9 @@ async function fragmentAnim(key) {
   sfx.shake();
   await overlayCine(`<div class="reveal"><div class="sash"><img src="${img(key)}" alt=""><span class="fragico">${ico('fragment')}</span></div><div class="txt">${esc(cname(key))} est sauvé !</div><div class="muted">Son fragment d'Isolde a disparu à sa place.</div></div>`, 'evolution', 2600);
 }
-const mist = createMist({ trophies: (t) => worlds.trophies(t), busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
+const mist = createMist({ champId: (k) => champs[k]?.id, trophies: (t) => worlds.trophies(t), busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
 const itemUse = createItemUse({ S: () => S, esc, cname, capOf, card, byStatus, api, sfx, toast, go: (t) => { tab = t; location.hash = t; render(); } });
-const worlds = createWorlds({ esc, img, cname, cine: overlayCine, sfx, burst, toast, api, S: () => S });
+const worlds = createWorlds({ esc, img, cname, champId: (k) => champs[k]?.id, cine: overlayCine, sfx, burst, toast, api, S: () => S });
 async function sashAnim(key) {
   sfx.shake();
   await overlayCine(`<div class="reveal"><div class="sash"><img src="${img(key)}" alt=""><span>🥋</span></div><div class="txt">${esc(cname(key))} tient bon !</div><div class="muted">La Ceinture Force s'est brisée à sa place.</div></div>`, 'evolution', 2600);
@@ -2009,6 +2019,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'devCopy') { if (copyArm && Date.now() - copyArm < 4000) { copyArm = 0; await api('/api/profile/copy'); toast('Copie toute fraîche', null, 'gold', 'La sauvegarde admin repart de ta vraie run.'); } else { copyArm = Date.now(); toast('Repartir de ta vraie run ?', null, 'warn', 'La run de test sera remplacée. Clique encore dans les 4 s pour confirmer.'); } }
     else if (a === 'mist') await api('/api/dev', { action: 'mist', op: el.dataset.op, ...(el.dataset.n != null ? { n: Number(el.dataset.n) } : {}), ...(el.dataset.champ ? { key: devVal('mistChamp') } : {}), ...(el.dataset.perfect ? { perfect: true } : {}) });
     else if (a === 'worldDev') await api('/api/dev', { action: 'world', op: el.dataset.op, ...(el.dataset.type ? { type: el.dataset.type } : {}), ...(el.dataset.n != null ? { n: Number(el.dataset.n) } : {}), ...(el.dataset.flag ? { flag: el.dataset.flag, key: devVal('worldChamp') } : {}) });
+    else if (a === 'worldVoice') voiceline(champs[S.worlds[el.dataset.type].champ]?.id, { kind: el.dataset.kind, bus: 'cine' });
     else if (a === 'worldPick') { devWorld = el.dataset.type; renderDev(); }
     else if (a === 'worldGame') await api('/api/dev/game', { win: el.dataset.win === '1', who: el.dataset.who, kills: Number(devVal('devKills')) || 0, ...(el.dataset.contract != null ? { contract: el.dataset.contract === '1' } : {}) });
     else if (a === 'worldAsk') worlds.open(true);

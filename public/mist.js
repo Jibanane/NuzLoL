@@ -1,6 +1,7 @@
 // Brume noire côté interface : panneau de suivi, tutoriel, cinématiques et section de la console admin.
 import { edge, skinOf } from '/stages.js';
 import { ico, itemIco } from '/icons.js';
+import { voiceline } from '/voice.js';
 import { VIEGO, VIEGO_PAL } from '/viego.js';
 
 // ---------- textes du tutoriel (à réécrire ici) ----------
@@ -85,7 +86,7 @@ export function mistEnding(g) {
   return { cls: 'lose', title: 'Viego l\'emporte', text: `Aucune récompense, les fragments disparaissent et ${g} champions sont enlevés pour ${g} parties. Les porteurs de fragment sont protégés, et il t'en reste toujours au moins un.` };
 }
 
-export function createMist({ trophies, busy, esc, img, cname, cine, sfx, burst, showWheel, toast, state }) {
+export function createMist({ champId, trophies, busy, esc, img, cname, cine, sfx, burst, showWheel, toast, state }) {
   const pic = (k, cls = '', tag = '') => `<span class="mpic ${cls}" data-action="detail" data-key="${esc(k)}"><img src="${img(k)}" alt=""><b>${esc(cname(k))}</b>${tag ? `<small>${esc(tag)}</small>` : ''}</span>`;
   fogTexture();
   const list = (ks, last = 'et') => { const n = ks.map(cname); return n.length > 1 ? `${n.slice(0, -1).join(', ')} ${last} ${n.at(-1)}` : n[0] || ''; };
@@ -181,7 +182,7 @@ export function createMist({ trophies, busy, esc, img, cname, cine, sfx, burst, 
         if (shown) shown.g = e.gauge; // le panneau ne rejoue pas ce que la cinématique vient de montrer
       }
     } else if (e.step === 'viego') {
-      sfx.viego(); if (e.gauge) setTimeout(() => sfx.gauge(e.gauge), 700); await scene('viego', `<div class="mking">${ico('crown')}</div><div class="mboss">World Boss</div><div class="txt">Viego débarque</div>${gaugeTube(0, e.gauge)}${e.corrupted?.length ? `${faces(e.corrupted, 'bad')}<div class="muted">Plus personne ne l'écoutait : il s'empare de ${esc(list(e.corrupted))}.</div>` : ''}<div class="muted">${MODE_TXT[e.mode]}</div>`, e.corrupted?.length ? 5000 : 3800);
+      sfx.viego(); setTimeout(() => voiceline(champId('Viego'), { bus: 'cine' }), 1300); if (e.gauge) setTimeout(() => sfx.gauge(e.gauge), 700); await scene('viego', `<div class="mking">${ico('crown')}</div><div class="mboss">World Boss</div><div class="txt">Viego débarque</div>${gaugeTube(0, e.gauge)}${e.corrupted?.length ? `${faces(e.corrupted, 'bad')}<div class="muted">Plus personne ne l'écoutait : il s'empare de ${esc(list(e.corrupted))}.</div>` : ''}<div class="muted">${MODE_TXT[e.mode]}</div>`, e.corrupted?.length ? 5000 : 3800);
       await draw(e);
     } else if (e.step === 'redraw') { toast('Champion imposé banni ou pris', e.keys[0], 'death', `Viego désigne ${list(e.keys)}.`); sfx.warn(); }
     else if (e.step === 'end') await ending(e);
@@ -206,7 +207,10 @@ export function createMist({ trophies, busy, esc, img, cname, cine, sfx, burst, 
 
   // ---------- console admin ----------
   function dev(S, sel) {
-    const run = S.run; const w = run?.world; const b = (op, label, extra = '') => `<button class="small" data-action="mist" data-op="${op}" ${extra}>${label}</button>`;
+    const run = S.run; const w = run?.world;
+    // un autre World Event est en cours : ses propres boutons sont juste en dessous, ceux de la brume n'y feraient rien
+    if (w && w.type !== 'mist') return `<section class="mdev"><h4>${ico('mist')} World Event · Brume noire</h4><div class="mdl">Indisponible pendant un autre World Event.</div></section>`;
+    const b = (op, label, extra = '') => `<button class="small" data-action="mist" data-op="${op}" ${extra}>${label}</button>`;
     const g = (who, win, label, off) => `<button class="small ${win ? 'ok' : 'ko'}" data-action="mistGame" data-who="${who}" data-win="${win}" ${off ? 'disabled' : ''}>${label}</button>`;
     const cs = run ? Object.values(run.champions).filter((c) => c.status === 'team').sort((x, y) => x.link - y.link) : [];
     const n = { corrupted: cs.filter((c) => c.corrupted).length, fragment: cs.filter((c) => c.fragment).length }; n.healthy = cs.length - n.corrupted - n.fragment;

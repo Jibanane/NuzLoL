@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
 import * as E from '../engine/engine.js';
-import { fromLadder, DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS, PRESETS, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from '../engine/rules.js';
+import { fromLadder, ladder as fromRank, DEFAULT_RULES, EVENTS, TIER_FR, ITEMS, LEVEL_REWARDS, PRESETS, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt } from '../engine/rules.js';
 import { checkAchievements, ACH, publicAchievements } from '../engine/achievements.js';
 import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './updater.js';
 import { loadData } from '../data/champions.js';
@@ -105,6 +105,7 @@ function snapshot() {
     locks: run ? Object.fromEntries(Object.keys(run.champions).map((k) => [k, E.worldLock(run, k)]).filter(([, why]) => why)) : {}, // champions impossibles à déplacer, et pourquoi
     trainer: store.trainer,
     history: store.history.slice(-20),
+    untracked: store.untracked || [],
     lol: { ...lol, pickHint: lol.pick && store.run ? E.worldHint(store.run, lol.pick, ctx()) : null },
     worlds: E.WORLDS,
     odds: run ? E.worldOdds(run, run.rules.seasons.enabled ? seasonAt(Date.now()) : null, ctx()) : null, // chances d'un World Event après la prochaine partie
@@ -354,6 +355,25 @@ async function announceEnemies() {
   try { await apply(() => r); } finally { announcing = false; }
 }
 
+// ---------- rang en direct ----------
+// La file suivie est celle de la dernière classée jouée (Solo/Duo par défaut, Flex si le joueur n'est classé que là).
+// La sauvegarde admin garde le rang qu'on lui donne dans la console.
+async function syncRank(ranks) {
+  if (!store.run || profile === 'admin') return;
+  const rank = [store.run.rankQueue, 420, 440].map((q) => ranks[q]).find((r) => r && fromRank(r) != null);
+  const r = rank && E.syncRank(store.run, rank, { waiting: !!pendingGame });
+  if (r) await apply(() => r);
+}
+// Partie jouée avec le suivi en pause : la run n'en sait rien, seul le résumé de fin de session la montre.
+async function untracked(g) {
+  console.log('Partie hors run : suivi en pause.');
+  const rules = store.run?.rules;
+  if (!rules || profile === 'admin' || (g.duration != null && g.duration < rules.remakeSeconds) || (g.queueId != null && !rules.queues.allowed.includes(g.queueId))) return;
+  store.untracked = [...(store.untracked || []), { at: Date.now(), champion: g.champion, win: g.win, kda: g.kda }].slice(-40);
+  if (g.rankAfter) await syncRank({ [g.queueId]: g.rankAfter });
+  await saveStore(); push();
+}
+
 // ---------- rivaux amis ----------
 let watcher = null;
 // Roue joker : en sélection, si tous les champions jouables de l'équipe sont bannis ou déjà pris,
@@ -392,7 +412,7 @@ if (!DEMO) {
   watcher.on('connected', () => setTimeout(() => refreshFriendRanks().catch(() => null), 3000));
   watcher.on('status', (st) => {
     Object.assign(lol, { connected: st.connected, phase: st.phase, summoner: st.summoner });
-    if (!st.connected) { lol.pick = lol.pickWarning = null; lol.windowMode = null; } else if (lol.windowMode == null || st.phase === 'Lobby' || st.phase === 'ChampSelect') refreshWindowMode();
+    if (!st.connected) { lol.rankRead = false; lol.pick = lol.pickWarning = null; lol.windowMode = null; } else if (lol.windowMode == null || st.phase === 'Lobby' || st.phase === 'ChampSelect') refreshWindowMode();
     const lv = st.summoner?.level;
     if (lv && store.run && store.run.account?.level !== lv) apply((s) => E.setAccountLevel(s, lv)).catch(() => null);
     push();
@@ -404,9 +424,10 @@ if (!DEMO) {
     lol.pickWarning = champion && store.run ? E.checkPick(store.run, champion, ctx()) : null;
     push();
   });
+  watcher.on('rank', (ranks) => syncRank(ranks).then(() => { if (!lol.rankRead) { lol.rankRead = true; push(); } }).catch((e) => console.error(e)));
   watcher.on('select', (sel) => onSelect(sel).catch((e) => console.error(e)));
   watcher.on('live', ({ kills, takedowns, enemies }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveTakedowns = takedowns; lol.liveEnemies = enemies; push(); announceEnemies().catch((e) => console.error(e)); } });
-  watcher.on('game', (g) => { if (!tracking()) { console.log('Partie terminée ignorée : suivi en pause.'); return; } lol.liveKills = lol.liveTakedowns = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
+  watcher.on('game', (g) => { if (!tracking()) { untracked(g).catch((e) => console.error(e)); return; } lol.liveKills = lol.liveTakedowns = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
   watcher.start();
 }
 

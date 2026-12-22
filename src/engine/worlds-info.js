@@ -32,7 +32,7 @@ export const WORLDS = {
     ],
   },
   death: {
-    name: 'Return of the Death Realm', boss: 'Mordekaiser', champ: 'Mordekaiser', icon: '💀', color: '#4ade80', when: 'au moins 3 champions morts',
+    name: 'Death Realm', boss: 'Mordekaiser', champ: 'Mordekaiser', icon: '💀', color: '#2ee6d0', when: 'au moins 3 champions morts',
     brief: 'Pendant 3 parties, seuls tes champions morts peuvent jouer. Ceux qui gagnent reviennent, ceux qui perdent sont exilés.',
     tagline: 'Les morts ont une dernière bataille à livrer.',
     tuto: [
