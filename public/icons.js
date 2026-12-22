@@ -40,6 +40,10 @@ const UI = {
   star: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
   pcbox: '<rect x="3" y="3" width="18" height="14" rx="2"/><path d="M3 8h18"/><circle cx="7" cy="5.5" r=".8" fill="currentColor"/><rect x="6.5" y="10.5" width="4" height="4" rx=".8"/><rect x="13.5" y="10.5" width="4" height="4" rx=".8"/><path d="M8 21h8M12 17v4"/>',
   pension: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M12 20v-4"/><ellipse cx="12" cy="13.5" rx="2.4" ry="3"/><path d="M10.5 12.5h3"/>',
+  mist: '<path d="M4 8c2-2.5 4-2.5 6 0s4 2.5 6 0 3-2 4-1"/><path d="M3 13c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0"/><path d="M5 18c2-2.5 4-2.5 6 0s4 2.5 6 0"/>',
+  fragment: '<path d="m12 2 6 7-6 13L6 9z"/><path d="M6 9h12M12 2v20"/>',
+  crown: '<path d="M3 18h18M4 15 3 6l5 4 4-7 4 7 5-4-1 9z"/>',
+  save: '<path d="M5 3h11l4 4v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/>',
   help: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>',
 };
 export const ico = (name, cls = '') => (UI[name] ? S(UI[name], cls ? `data-c="${cls}"` : '') : '');
@@ -52,6 +56,7 @@ const ITEM_SVG = {
   candy: '<path d="M4 10 9 13 4 16zM28 16l-5 3 5 3z" fill="#60a5fa" stroke="#111" stroke-width="1.5"/><ellipse cx="16" cy="16" rx="8" ry="6.5" fill="#3b82f6" stroke="#111" stroke-width="1.8"/><path d="M11 13c2 3 8 3 10 0" stroke="#bfdbfe" stroke-width="2" fill="none"/>',
   focusSash: '<path d="M4 10c6 3 18 3 24 0v6c-6 3-18 3-24 0z" fill="#ef4444" stroke="#111" stroke-width="1.8"/><path d="M13 16l-3 12 4-2 2 3 1-13" fill="#dc2626" stroke="#111" stroke-width="1.6"/><rect x="12.5" y="10.5" width="7" height="6.5" rx="1.5" fill="#fbbf24" stroke="#111" stroke-width="1.5"/>',
   luckyEgg: '<path d="M16 3c6 0 10 9 10 15a10 10 0 0 1-20 0C6 12 10 3 16 3z" fill="#fef3c7" stroke="#111" stroke-width="1.8"/><circle cx="12" cy="15" r="2.2" fill="#ef4444"/><circle cx="19" cy="19" r="2.6" fill="#ef4444"/><circle cx="18" cy="10" r="1.6" fill="#ef4444"/>',
+  ruinedBlade: '<path d="M26 2 30 6 15 22l-5-5z" fill="#a7f3d0" stroke="#111" stroke-width="1.8" stroke-linejoin="round"/><path d="M27 5 13 19" stroke="#10b981" stroke-width="2"/><path d="M7 14l11 11" stroke="#111" stroke-width="5" stroke-linecap="round"/><path d="M7 14l11 11" stroke="#0f766e" stroke-width="2.6" stroke-linecap="round"/><path d="m11 21-6 6" stroke="#111" stroke-width="5" stroke-linecap="round"/><path d="m11 21-6 6" stroke="#475569" stroke-width="2.4" stroke-linecap="round"/><circle cx="5" cy="27" r="2.4" fill="#34d399" stroke="#111" stroke-width="1.4"/>',
   scopeLens: '<circle cx="13" cy="13" r="9" fill="#bae6fd" stroke="#111" stroke-width="2"/><path d="M9 10a5 5 0 0 1 5-3" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="m20 20 8 8" stroke="#111" stroke-width="4" stroke-linecap="round"/><path d="m20 20 8 8" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>',
 };
 export const itemIco = (k, fallback = '') => (ITEM_SVG[k] ? `<svg class="iti" viewBox="0 0 32 32" aria-hidden="true">${ITEM_SVG[k]}</svg>` : fallback);
