@@ -2,9 +2,10 @@
 header .patchbtn { position: relative; } header .patchbtn b { font-weight: 600; font-variant-numeric: tabular-nums; } header .patchbtn .ic { width: 15px; height: 15px; }
 header .patchbtn.fresh::after { content: ""; position: absolute; top: -2px; right: -1px; width: 9px; height: 9px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 2px var(--bg); }
 
-#patch { position: fixed; inset: 0; z-index: 58; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 20px; background: rgba(4, 7, 18, .78); animation: fadein .3s; transition: opacity .25s; font-family: 'Fredoka', system-ui, sans-serif; }
-#patch.out { opacity: 0; } #patch.out .pn-box { transform: translateY(14px) scale(.98); }
-.pn-box { display: flex; flex-direction: column; flex: 0 1 920px; min-width: 0; max-height: min(820px, 100%); border-radius: 20px; overflow: hidden; background: color-mix(in srgb, var(--land) 72%, #070a16); border: 1px solid color-mix(in srgb, var(--pc) 45%, transparent); box-shadow: 0 30px 90px rgba(0, 0, 0, .6); animation: pnin .5s cubic-bezier(.2, .9, .3, 1.1) both; transition: transform .25s, border-color .35s; }
+#patch { position: fixed; inset: 0; z-index: 58; display: flex; align-items: center; justify-content: center; gap: 18px; padding: 20px; background: rgba(4, 7, 18, .78); animation: fadein .3s; font-family: 'Fredoka', system-ui, sans-serif; }
+#patch.out { animation: pnfade .22s ease-in both; pointer-events: none; } #patch.out > * { animation: pnout .22s ease-in both; will-change: transform, opacity; } #patch.out > * * { animation-play-state: paused !important; transition: none !important; }
+@keyframes pnfade { to { background-color: rgba(4, 7, 18, 0); } } @keyframes pnout { to { opacity: 0; transform: translateY(12px); } }
+.pn-box { display: flex; flex-direction: column; flex: 0 1 920px; min-width: 0; max-height: min(820px, 100%); border-radius: 20px; overflow: hidden; background: color-mix(in srgb, var(--land) 72%, #070a16); border: 1px solid color-mix(in srgb, var(--pc) 45%, transparent); box-shadow: 0 30px 90px rgba(0, 0, 0, .6); animation: pnin .5s cubic-bezier(.2, .9, .3, 1.1) backwards; transition: border-color .35s; }
 @keyframes pnin { from { opacity: 0; transform: translateY(26px) scale(.97); } }
 .pn-hero, .pn-tell, .pn-lists { transition: opacity .18s; } #patch.turn :is(.pn-hero, .pn-tell, .pn-lists) { opacity: 0; }
 

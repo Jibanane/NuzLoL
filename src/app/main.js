@@ -258,7 +258,7 @@ function shareEffects(effects) {
   for (const e of effects) {
     let msg = null;
     if (e.share) room.event({ type: 'world', msg: e.share.op === 'start' ? 'appelle tout le salon : Noxus attaque !' : `gagne avec ${name(e.share.key)} et peut libérer un prisonnier`, data: e.share });
-    if (e.type === 'capture') msg = `capture ${name(e.key)}${e.shiny ? ' ✨ shiny' : ''} (${{ starter: 'starter', drop: 'drop', wheel: 'roue', egg: 'œuf', blade: 'Lame du roi déchu', mist: 'Brume noire', world: 'World Event', market: 'Frog Market', list: 'Carnet du noyé' }[e.source] || e.source})`;
+    if (e.type === 'capture') msg = `capture ${name(e.key)}${e.shiny ? ' ✨ shiny' : ''} (${{ starter: 'starter', drop: 'drop', wheel: 'roue', egg: 'œuf', blade: 'Lame du roi déchu', mist: 'Brume noire', world: 'World Event', market: 'Le Marché', list: 'Carnet du noyé' }[e.source] || e.source})`;
     else if (e.type === 'death') msg = `perd ${name(e.key)} (${e.reason})`;
     else if (e.type === 'evolution') msg = `fait évoluer ${name(e.key)} (stade ${e.stage})`;
     else if (e.type === 'badge') msg = `obtient le badge ${TIER_FR[e.tier] || e.tier}`;

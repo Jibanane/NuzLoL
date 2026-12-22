@@ -49,12 +49,12 @@ export function stage(type, { w, view, cname, img, esc }) {
     const tomb = [0, 1, 2].map((i) => { const t = w.turns[i]; const st = t ? (t.win ? 'saved' : 'lost') : next(i) ? 'on' : ''; return `<li class="${st}" style="--i:${i}"><div class="tomb">${t ? face(t.key) : ico('death')}${st === 'lost' ? '<i></i>' : ''}</div><b>${t ? esc(cname(t.key)) : ['Première âme', 'Deuxième âme', 'Dernière âme'][i]}</b><small>${t ? (t.win ? 'Il reviendra' : 'Exilé pour toujours') : next(i) ? 'C\'est maintenant' : 'À venir'}</small></li>`; }).join('');
     return `<div class="stg stg-death"><div class="gate"><span></span>${bossSvg('death', 'here')}</div><ol class="tombs">${tomb}</ol></div>`;
   }
-  // Frog Market : le comptoir et ses trois tours ; l'addition ne se montre qu'au moment de payer
+  // Le Marché : le comptoir et ses trois tours ; l'addition ne se montre qu'au moment de payer
   const won = w.won || [], shiny = view.shiny || {}; const debt = w.ask?.id === 'debt';
   const bill = debt ? `<div class="bill"><h3>L'addition</h3>${won.map((k) => `<p><span>${esc(cname(k))}${shiny[k] ? ' (shiny)' : ''}</span><b>${shiny[k] ? 'offert' : '1 champion'}</b></p>`).join('')}<p class="sum"><span>À payer</span><b>${pl(w.ask.n, 'champion')}</b></p></div>` : '';
   return `<div class="stg stg-market"><div class="moonlit"></div><div class="shop">${bossSvg('market', 'here')}${wheelTurns(w, { view, cname, img, esc })}<div class="counter"></div></div>${bill}</div>`;
 }
-// les trois tours du Frog Market : gagnés, à prendre (on clique dessus) ou restants
+// les trois tours du Marché : gagnés, à prendre (on clique dessus) ou restants
 export function wheelTurns(w, { view, cname, img, esc }) {
   const won = w.won || [], shiny = view?.shiny || {}; const open = w.ask?.id === 'market';
   return `<ol class="turns">${[0, 1, 2].map((i) => {

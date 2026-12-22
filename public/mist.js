@@ -37,9 +37,20 @@ export function gaugeTube(from, to) {
   return `<div class="gtube g${Math.min(3, to)} ${to > from ? 'rise' : ''}" style="--from:${pc(from)};--to:${pc(to)}" role="img" aria-label="Jauge de brume : ${to}"><i></i>${Array.from({ length: max - 1 }, (_, i) => `<s style="left:${pc(i + 1)}"></s>`).join('')}</div>`;
 }
 
+// ---------- mots expliqués ----------
+// Surligne les mots importants d'un texte (terms, dans worlds-info.js), une fois chacun par page. Le survol ouvre leur explication.
+export function markTerms(text, terms = [], esc = (x) => x) {
+  const list = [...terms].sort((a, b) => b[0].length - a[0].length); if (!list.length) return text;
+  const done = new Set(); const safe = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(?<![\\p{L}])(${list.map(([w]) => safe(w)).join('|')})(?![\\p{L}])`, 'gu'), (w) => {
+    const tip = list.find(([x]) => x === w)[1]; if (done.has(tip)) return w; done.add(tip);
+    return `<b class="wt-term" tabindex="0" data-mtip="term" data-tip="${esc(tip.includes('|') ? `info:${tip}` : tip)}">${w}</b>`;
+  });
+}
+
 // ---------- fenêtre de tutoriel ----------
 // Partagée par tous les World Events : steps = [{title, text, cards?}], vis = une illustration par page, color = teinte de l'event.
-export function tutoWindow({ steps, vis, sfx, esc, type = null, color = null, onPage = null }) {
+export function tutoWindow({ steps, vis, sfx, esc, type = null, color = null, terms = [], onPage = null }) {
   document.getElementById('weTuto')?._close();
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   return new Promise((done) => {
@@ -52,7 +63,7 @@ export function tutoWindow({ steps, vis, sfx, esc, type = null, color = null, on
     const close = () => { if (m.classList.contains('out')) return; removeEventListener('keydown', key); sfx.mistClose(); m.classList.add('out'); setTimeout(() => { m.remove(); done(); }, still ? 0 : 480); };
     const draw = () => {
       const s = steps[i];
-      page.innerHTML = `<div class="wt-vis v${i}">${vis[i]}</div><h3>${s.title}</h3><p>${s.text}</p>${s.cards ? `<div class="wt-cards">${s.cards.map(([cls, t, x], n) => `<div class="${cls}" style="--n:${n}"><b>${t}</b><span>${x}</span></div>`).join('')}</div>` : ''}`;
+      page.innerHTML = `<div class="wt-vis v${i}">${vis[i]}</div><h3>${s.title}</h3><p>${markTerms(s.text, terms, esc)}</p>${s.cards ? `<div class="wt-cards">${s.cards.map(([cls, t, x], n) => `<div class="${cls}" style="--n:${n}"><b>${t}</b><span>${x}</span></div>`).join('')}</div>` : ''}`;
       m.querySelectorAll('.wt-dots button').forEach((b, n) => b.classList.toggle('on', n <= i));
       $w('prev').style.visibility = i ? '' : 'hidden'; $w('next').textContent = i === steps.length - 1 ? 'Compris' : 'Suivant';
       const at = i; setTimeout(() => { if (i === at && m.isConnected && !m.classList.contains('out')) onPage?.(at); }, 250);
@@ -87,7 +98,7 @@ export function mistEnding(g) {
   return { cls: 'lose', title: 'Viego l\'emporte', text: `Aucune récompense, les fragments disparaissent et ${g} champions sont enlevés pour ${g} parties. Les porteurs de fragment sont protégés, et il t'en reste toujours au moins un.` };
 }
 
-export function createMist({ champId, trophies, busy, esc, img, cname, cine, sfx, burst, showWheel, toast, state }) {
+export function createMist({ champId, trophies, busy, terms, play, esc, img, cname, cine, sfx, burst, showWheel, toast, state }) {
   const pic = (k, cls = '', tag = '') => `<span class="mpic ${cls}" data-action="detail" data-key="${esc(k)}"><img src="${img(k)}" alt=""><b>${esc(cname(k))}</b>${tag ? `<small>${esc(tag)}</small>` : ''}</span>`;
   fogTexture();
   const list = (ks, last = 'et') => { const n = ks.map(cname); return n.length > 1 ? `${n.slice(0, -1).join(', ')} ${last} ${n.at(-1)}` : n[0] || ''; };
@@ -146,7 +157,7 @@ export function createMist({ champId, trophies, busy, esc, img, cname, cine, sfx
   function panel(run, { compact = false } = {}) {
     const w = run.world; if (w?.type !== 'mist' || w.phase === 'horizon') return '';
     const bad = Object.values(run.champions).filter((c) => c.status === 'team' && c.corrupted).sort((a, b) => a.link - b.link);
-    if (compact) return `<button class="mistbar" data-action="goTab" data-t="mountain">${FOG}<b>World Event</b><span>${w.phase === 'viego' ? 'Viego, le World Boss, t\'attend au sommet' : 'La Brume noire recouvre la montagne'}</span>${gaugeTube(w.gauge, w.gauge)}</button>`;
+    if (compact) return `<button class="mistbar" data-action="goEvent">${FOG}<b>World Event</b><span>${w.phase === 'viego' ? 'Viego, le World Boss, t\'attend au sommet' : 'La Brume noire recouvre la montagne'}</span>${gaugeTube(w.gauge, w.gauge)}</button>`;
     const g = gaugeNow(w);
     const tale = story(run, bad);
     const must = w.phase === 'viego' && ['duel', 'forced'].includes(w.choice.mode) ? w.choice.keys : [];
@@ -162,7 +173,7 @@ export function createMist({ champId, trophies, busy, esc, img, cname, cine, sfx
     const bad = Object.values(run?.champions || {}).filter((c) => c.status === 'team' && c.corrupted).map((c) => c.key);
     const vis = [`<div class="wt-ico">${ico('mist')}</div>`, bad.length ? faces(bad, 'bad') : `<div class="wt-ico">${ico('fragment')}</div>`, gaugeTube(0, 3), `<div class="wt-ico">${viegoSvg(true)}</div>`, `<div class="wt-ico">${itemIco('ruinedBlade')}</div>`];
     const who = bad.length ? `${list(bad)} ${bad.length > 1 ? 'sont corrompus' : 'est corrompu'}. ` : '';
-    return tutoWindow({ sfx, esc, vis, steps: TUTO_TEXT.map((s) => ({ ...s, text: s.text.replace('{corrompus}', esc(who)) })), onPage: (n) => (n === 2 ? sfx.gauge(3) : null) });
+    return tutoWindow({ sfx, esc, vis, terms: terms(), steps: TUTO_TEXT.map((s) => ({ ...s, text: s.text.replace('{corrompus}', esc(who)) })), onPage: (n) => (n === 2 ? sfx.gauge(3) : null) });
   }
 
   // ---------- étiquettes des cartes ----------
@@ -174,7 +185,7 @@ export function createMist({ champId, trophies, busy, esc, img, cname, cine, sfx
   const scene = (cls, html, ms) => cine(`<div class="mfog"><i></i><i></i><i></i></div><div class="reveal">${html}</div>`, `mist ${cls}`, ms);
   const faces = (ks, cls = '') => `<div class="mfaces">${ks.map((k, i) => `<figure class="${cls}" style="--i:${i}"><img src="${img(k)}" alt=""><figcaption>${esc(cname(k))}</figcaption></figure>`).join('')}</div>`;
   async function onFx(e) {
-    if (e.step === 'arrive') { sfx.mist(); await scene('', `<div class="txt">La brume recouvre la montagne</div>${faces(e.keys, 'bad')}<div class="muted">${esc(list(e.keys))} ${e.keys.length > 1 ? 'sont corrompus' : 'est corrompu'} par Viego.</div>`, 4200); await tuto(state()); }
+    if (e.step === 'arrive') { const shut = await play('mist', 'arrive'); sfx.mist(); await scene('', `<div class="txt">La brume recouvre la montagne</div>${faces(e.keys, 'bad')}<div class="muted">${esc(list(e.keys))} ${e.keys.length > 1 ? 'sont corrompus' : 'est corrompu'} par Viego.</div>`, 4200); await tuto(state()); shut(); }
     else if (e.step === 'turn') {
       if (e.healed) { sfx.evolution(); burst({ n: 90, star: true, colors: ['#a7f3d0', '#67e8f9', '#fff'] }); await scene('heal', `${faces([e.key], 'frag')}<div class="txt">${esc(cname(e.key))} est guéri</div><div class="muted">Il porte un fragment d'Isolde : immunisé, et sauvé de sa prochaine défaite.</div>`, 3200); }
       if (e.gain || e.corrupted.length) {
@@ -183,8 +194,8 @@ export function createMist({ champId, trophies, busy, esc, img, cname, cine, sfx
         if (shown) shown.g = e.gauge; // le panneau ne rejoue pas ce que la cinématique vient de montrer
       }
     } else if (e.step === 'viego') {
-      sfx.viego(); setTimeout(() => voiceline(champId('Viego'), { bus: 'cine' }), 1300); if (e.gauge) setTimeout(() => sfx.gauge(e.gauge), 700); await scene('viego', `<div class="mking">${ico('crown')}</div><div class="mboss">World Boss</div><div class="txt">Viego débarque</div>${gaugeTube(0, e.gauge)}${e.corrupted?.length ? `${faces(e.corrupted, 'bad')}<div class="muted">Plus personne ne l'écoutait : il s'empare de ${esc(list(e.corrupted))}.</div>` : ''}<div class="muted">${MODE_TXT[e.mode]}</div>`, e.corrupted?.length ? 5000 : 3800);
-      await draw(e);
+      const shut = await play('mist', 'boss'); sfx.viego(); setTimeout(() => voiceline(champId('Viego'), { bus: 'cine' }), 1300); if (e.gauge) setTimeout(() => sfx.gauge(e.gauge), 700); await scene('viego', `<div class="mking">${ico('crown')}</div><div class="mboss">World Boss</div><div class="txt">Viego débarque</div>${gaugeTube(0, e.gauge)}${e.corrupted?.length ? `${faces(e.corrupted, 'bad')}<div class="muted">Plus personne ne l'écoutait : il s'empare de ${esc(list(e.corrupted))}.</div>` : ''}<div class="muted">${MODE_TXT[e.mode]}</div>`, e.corrupted?.length ? 5000 : 3800);
+      shut(); await draw(e);
     } else if (e.step === 'redraw') { toast('Champion imposé banni ou pris', e.keys[0], 'death', `Viego désigne ${list(e.keys)}.`); sfx.warn(); }
     else if (e.step === 'end') await ending(e);
     else if (e.step === 'empty') toast('La brume se lève', null, '', 'Plus personne à corrompre. Le PC est ouvert pour refaire ton équipe.');
@@ -199,11 +210,13 @@ export function createMist({ champId, trophies, busy, esc, img, cname, cine, sfx
     }
   }
   async function ending(e) {
-    const end = mistEnding(e.gauge);
+    const end = mistEnding(e.gauge); const perfect = e.legendary || e.item;
+    setTimeout(() => voiceline(champId('Viego'), { bus: 'cine', kind: perfect ? 'angry' : 'ban', champ: 'Viego' }), 900);
     if (e.gauge <= 1) { sfx.shinyCapture(); burst({ n: 180, star: true, colors: ['#a7f3d0', '#f5c542', '#fff'] }); } else sfx.viego();
     await scene(`end ${end.cls}`, `<div class="txt">${end.title}</div><div class="muted">Jauge finale : ${e.gauge}. La brume se lève, ton équipe est guérie.</div>
       ${e.blade ? `<div class="rcards"><div class="rcard" style="animation-delay:.6s">${itemIco('ruinedBlade')}<b>Lame du roi déchu</b><span>dans ton sac</span></div>${e.item ? `<div class="rcard" style="animation-delay:.9s">${itemIco(e.item)}<b>Honor Ball</b><span>Viego est déjà chez toi</span></div>` : ''}${e.fragments.length ? `<div class="rcard" style="animation-delay:1.1s">${ico('fragment')}<b>${pl(e.fragments.length, 'fragment')}</b><span>${esc(list(e.fragments))}</span></div>` : ''}</div>` : ''}
       ${e.kidnapped.length ? `${faces(e.kidnapped, 'bad')}<div class="muted">${esc(list(e.kidnapped))} ${e.kidnapped.length > 1 ? 'sont enlevés' : 'est enlevé'} pour ${pl(e.games, 'partie')}.</div>` : ''}`, 4800);
+    (await play('mist', 'leave'))();
   }
 
   // ---------- console admin ----------

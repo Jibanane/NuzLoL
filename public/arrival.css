@@ -1,0 +1,29 @@
+/* La scène d'arrivée et de départ d'un event (arrival.js) : la montagne en plein écran, sous les fenêtres. */
+#weStage { position: fixed; inset: 0; z-index: 88; overflow: hidden; background: linear-gradient(180deg, #0a1024, #1b2850 62%, #0c1226); animation: fadein .5s ease-out; }
+#weStage::before { content: ""; position: absolute; inset: 0; opacity: 0; transition: opacity 3s; } #weStage.sky-ice::before { background: linear-gradient(180deg, #0b1f3d, #3a7ba6 70%, #0e2a49); } #weStage.sky-death::before { background: linear-gradient(180deg, #070b18, #12324a 70%, #061521); } #weStage.sky-mist::before { background: linear-gradient(180deg, #03110f, #0f463c 70%, #04201c); } #weStage.sky-masks::before { background: linear-gradient(180deg, #150f33, #4a318c 70%, #1a1240); } #weStage.sky-market::before { background: linear-gradient(180deg, #100f22, #3a3148 70%, #171a2c); }
+#weStage::before { animation: wssky 6s ease-in-out both; } @keyframes wssky { from { opacity: 0; } to { opacity: .8; } }
+.ws-view { position: absolute; inset: 0; display: flex; } .ws-view .voxhint { display: none; }
+#weStage > i { position: absolute; left: 0; right: 0; height: 9vh; background: #04060d; animation: wsbar .9s cubic-bezier(.2, .8, .2, 1) both; transition: transform .6s; } #weStage > i:nth-of-type(1) { top: 0; --y: -100%; } #weStage > i:nth-of-type(2) { bottom: 0; --y: 100%; } @keyframes wsbar { from { transform: translateY(var(--y)); } }
+#weStage.done > i { animation: none; transform: translateY(var(--y)); }
+#weStage small { position: absolute; right: 26px; bottom: calc(4.5vh - 8px); font: 500 14px/1 'Fredoka', system-ui, sans-serif; color: #94a3b8; } #weStage.done small { display: none; }
+#weStage.out { opacity: 0; transition: opacity .55s; pointer-events: none; } .ws-on { overflow: hidden; }
+/* les fenêtres laissent voir la montagne derrière elles */
+.ws-on .cine.mist { background: radial-gradient(circle, rgba(3, 18, 20, .72), rgba(2, 6, 12, .5)); } .ws-on .cine.we { background: radial-gradient(circle, color-mix(in srgb, var(--wc) 12%, rgba(5, 7, 15, .72)), rgba(3, 4, 10, .5)); }
+.ws-on #weTuto, .ws-on #weTuto.we { background: rgba(3, 5, 12, .3); }
+
+/* tutoriel : une vraie fenêtre, un peu transparente */
+.wt-box, .wt-box.skin { padding: 44px 48px 26px; border-radius: 22px; overflow: hidden; border: 2px solid rgba(110, 231, 183, .55); background: linear-gradient(180deg, rgba(10, 58, 51, .84), rgba(4, 26, 27, .9)); box-shadow: 0 30px 90px rgba(0, 0, 0, .55); }
+.wt-fog { inset: 0; background: none !important; -webkit-mask: none; mask: none; } .wt-fog .mfx { opacity: .16; } .wt-glow { background-position: -64px -46px; } .wt-page { min-height: 340px; }
+.we .wt-box { border-color: var(--wl); background: linear-gradient(180deg, color-mix(in srgb, var(--w2) 84%, transparent), color-mix(in srgb, var(--w4) 90%, transparent)); }
+.we .wt-box.skin-ice { border-color: #a5dcf7; background: linear-gradient(180deg, rgba(35, 92, 133, .82), rgba(8, 29, 56, .9)); } .we .wt-box.skin-masks { border-color: #8b6fe0; background: linear-gradient(180deg, rgba(58, 40, 122, .82), rgba(20, 15, 51, .9)); } .we .wt-box.skin-death { border: 3px solid #465872; background: linear-gradient(180deg, rgba(22, 42, 58, .84), rgba(7, 11, 21, .92)); } .we .wt-box.skin-market { border-color: #c98a2b; background: linear-gradient(180deg, rgba(67, 38, 26, .86), rgba(23, 18, 38, .92)); }
+.wt-box.skin > .we-edge { top: 0; left: 0; right: 0; -webkit-mask: none; mask: none; }
+/* mots importants : leur explication s'ouvre au survol */
+.wt-term { color: #a7f3d0; font-weight: 700; cursor: help; padding: 0 5px; border-radius: 6px; background: rgba(110, 231, 183, .16); box-shadow: inset 0 -2px 0 rgba(110, 231, 183, .55); transition: background .15s, color .15s; } .wt-term:hover, .wt-term:focus-visible { background: #6ee7b7; color: #06231e; outline: none; }
+.we .wt-term { color: var(--w1); background: color-mix(in srgb, var(--wc) 20%, transparent); box-shadow: inset 0 -2px 0 var(--wl); } .we .wt-term:hover, .we .wt-term:focus-visible { background: var(--wc); color: #0b1020; }
+
+/* bandeau de l'event : il grossit un peu au survol, comme une carte */
+.mistbar { transition: transform .22s cubic-bezier(.2, 1.3, .4, 1), border-color .2s, box-shadow .22s; } .mistbar:hover, .mistbar:focus-visible { transform: scale(1.015); box-shadow: 0 10px 28px rgba(0, 0, 0, .4); } .mistbar:active { transform: scale(1); }
+/* on arrive sur la fenêtre de l'event : elle brille une fois */
+.mistpanel.look { animation: wslook 1.5s ease-out; } @keyframes wslook { 25% { box-shadow: 0 0 0 4px var(--wc, #34d399), 0 0 60px var(--wc, #34d399); } }
+@media (max-width: 640px) { .wt-box, .wt-box.skin { padding: 40px 16px 18px; } }
+@media (prefers-reduced-motion: reduce) { #weStage, #weStage::before, #weStage > i, .mistpanel.look { animation: none; } }

@@ -159,25 +159,27 @@ function scheduleDark(i, t) {
 // ---------- remix propres aux events ----------
 // Toujours les accords et le motif de la musique de base, en mineur, mais joués par un autre orchestre à chaque fois.
 // n : pas dans la mesure, t : heure du pas, x : { chord, root, tense, note } ; note : la note du motif qui tombe sur ce pas
-const glass = (t, n, dur, vol) => { voice(t, n, dur, { kind: 'sine', vol, cutoff: 9000, attack: 0.004 }); voice(t, n + 19.02, dur * 0.5, { kind: 'sine', vol: vol * 0.3, cutoff: 9000, attack: 0.002 }); };
+// aucune note d'un remix ne dépasse le do 6 (84) : plus haut, elles percent et résonnent
+const soft = (n) => { while (n > 84) n -= 12; return n; };
+const glass = (t, n, dur, vol) => { n = soft(n); voice(t, n, dur, { kind: 'sine', vol, cutoff: 2600, attack: 0.012 }); voice(t, n - 12, dur * 0.6, { kind: 'triangle', vol: vol * 0.35, cutoff: 1400, attack: 0.01 }); };
 const REMIX = {
-  // Lissandra : verre et souffle. Presque pas de rythme, des cristaux qui tombent, une note tenue tout en haut
+  // Lissandra : verre et souffle. Presque pas de rythme, des cristaux qui tombent, une note tenue au-dessus
   ice(n, t, { chord, root, tense, note }) {
     if (n === 0) {
       voice(t, root, STEP * 16, { kind: 'sine', vol: 0.07, cutoff: 300, attack: 0.4 });
       for (const c of chord) for (const d of [-0.05, 0.06]) voice(t, c + 12 + d, STEP * 17, { kind: 'triangle', vol: 0.011, cutoff: 2200, attack: STEP * 5 });
-      if (bar % 2 === 0) voice(t, chord[3] + 24, STEP * 20, { kind: 'sine', vol: 0.012, cutoff: 9000, attack: STEP * 8, vib: 10 });
+      if (bar % 2 === 0) voice(t, chord[3] + 12, STEP * 20, { kind: 'sine', vol: 0.014, cutoff: 2000, attack: STEP * 8, vib: 10 });
     }
-    if (n >= 8 && n % 2 === 0) glass(t, chord[3 - ((n - 8) / 2)] + 24, STEP * 7, 0.019);
-    if (note) { glass(t, note + 12, STEP * 8, 0.034); glass(t + STEP * 3, note + 12, STEP * 6, 0.011); }
+    if (n >= 8 && n % 2 === 0) glass(t, chord[3 - ((n - 8) / 2)] + 12, STEP * 7, 0.019);
+    if (note) { glass(t, note, STEP * 8, 0.034); glass(t + STEP * 3, note, STEP * 6, 0.011); }
     if (tense) { if (n === 0 || n === 3) drum(t, 'kick'); if (n % 2) voice(t, root + 12, STEP * 0.8, { kind: 'sawtooth', vol: 0.03, cutoff: 380, attack: 0.01 }); }
   },
   // Kindred : une valse de boîte à musique (Agneau) ; un violoncelle lui répond une mesure sur deux (Loup)
   masks(n, t, { chord, root, tense, note }) {
-    const box = (at, m, vol) => { voice(at, m, STEP * 5, { kind: 'sine', vol, cutoff: 8000, attack: 0.002 }); voice(at, m + 24, STEP * 2, { kind: 'triangle', vol: vol * 0.22, cutoff: 8000, attack: 0.001 }); };
+    const box = (at, m, vol) => { m = soft(m); voice(at, m, STEP * 4, { kind: 'sine', vol, cutoff: 2600, attack: 0.006 }); voice(at, m - 12, STEP * 2, { kind: 'triangle', vol: vol * 0.3, cutoff: 1500, attack: 0.004 }); };
     if (n === 0) { voice(t, root + 12, STEP * 9, { kind: 'triangle', vol: 0.1, cutoff: 700, attack: 0.01 }); drum(t, 'kick'); }
     if (n === 4 || n === 8) chord.slice(1).forEach((c, k) => box(t + k * 0.012, c + 12, 0.015));
-    if (note) box(t, note + 12, 0.05);
+    if (note) box(t, note, 0.05);
     if (bar % 2 && n === 2) { const g = chord[0] - 12; voice(t, g - 1, STEP * 2, { kind: 'sawtooth', vol: 0.026, cutoff: 700, attack: 0.05 }); voice(t + STEP * 1.6, g, STEP * 8, { kind: 'sawtooth', vol: tense ? 0.05 : 0.034, cutoff: tense ? 1100 : 750, attack: 0.06, vib: 22 }); }
     if (tense ? n % 2 === 0 : n === 10 || (n === 6 && bar % 2)) voice(t, 38 + (n % 4), STEP * 0.7, { kind: 'sine', vol: 0.11, cutoff: 500, attack: 0.002 }); // tambour de peau
     if (tense && (n === 4 || n === 8)) drum(t, 'hat');

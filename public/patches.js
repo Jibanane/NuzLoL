@@ -8,12 +8,41 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
+    version: '2.1.0', date: '22 décembre 2026', name: 'Entrée en scène',
+    theme: { sky: ['#0c0a1f', '#4a2c6e'], land: '#1a1430', color: '#c4b5fd' },
+    stars: [
+      { ico: 'mountain', name: 'L\'arrivée des World Boss', text: 'La montagne gèle, la brume l\'engloutit ou un château sort du sol. Un clic passe la scène.' },
+      { ico: 'star', name: 'Une vraie fenêtre de tutoriel', text: 'Survole les mots surlignés pour savoir ce qu\'ils veulent dire.' },
+      { world: 'masks' },
+    ],
+    news: [
+      'Chaque World Event arrive et repart dans une animation sur la montagne, avec sa propre musique. Elle t\'attend si tu es encore sur LoL.',
+      'Le World Boss parle quand il s\'en va, et il s\'énerve si ta run était parfaite.',
+      'Le tutoriel s\'ouvre dans une vraie fenêtre, avec les objets et les mécaniques surlignés.',
+      'Un clic sur un World Boss de la montagne t\'amène à la fenêtre de son event.',
+      'Un bateau au loin annonce Tahm Kench une partie avant son arrivée.',
+    ],
+    better: [
+      'Les events s\'appellent maintenant Le Royaume des Morts, Le Marché et Le Pacte de Glace.',
+      'La lune de Kindred est partagée entre Agneau et Loup.',
+      'Le Marché s\'ouvre directement sous la montagne, sans fenêtre en plus.',
+      'L\'overlay ne montre que ton équipe.',
+      'Les champions réanimés courent sur la montagne jusqu\'à ta prochaine partie seulement.',
+      'La barre d\'event grandit un peu au survol.',
+    ],
+    fixes: [
+      'Les musiques de Lissandra et de Kindred n\'ont plus de notes trop aiguës.',
+      'Le patchnote se ferme sans saccade.',
+      'Le ruban affiche « niveau 10 » au lieu de « au niveau 10 ».',
+    ],
+  },
+  {
     version: '2.0.0', date: '22 décembre 2026', name: 'World Events',
     theme: { sky: ['#0a0f24', '#2b2a5c'], land: '#151a36', color: '#a5b4fc' },
     stars: [{ world: 'mist' }, { world: 'ice' }, { world: 'masks' }, { world: 'death' }, { world: 'market', quote: 'Tout a un prix.' }],
     news: [
       'Quatre World Events prennent possession de ta montagne pendant plusieurs parties, chacun avec ses règles et son World Boss.',
-      'Le Frog Market accoste parfois entre deux events.',
+      'Le Marché accoste parfois entre deux events.',
       'Chaque event change le décor, la musique, les sons et les fenêtres du jeu.',
       'Les World Boss parlent quand ils arrivent, et ils peuvent rejoindre ton équipe.',
       'De nouveaux succès récompensent les runs parfaites de chaque event.',

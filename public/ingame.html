@@ -339,7 +339,7 @@ function mistBig(f) {
 function handleOne(f) {
   {
     const n = names[f.key] || f.key;
-    if (f.type === 'capture') { alert('capture', `${f.shiny ? '✨ ' : ''}${n} capturé !`, f.key, { starter: 'Starter', drop: 'Drop sur kill', wheel: 'Roue de capture', egg: 'Œuf de la pension', blade: 'Lame du roi déchu', mist: 'Récompense de la Brume noire', world: 'Champion légendaire', market: 'Gagné au Frog Market', list: 'Carnet du noyé' }[f.source]); play('capture'); if (SOUND) burst({ y: innerHeight * 0.3, n: 70 }); }
+    if (f.type === 'capture') { alert('capture', `${f.shiny ? '✨ ' : ''}${n} capturé !`, f.key, { starter: 'Starter', drop: 'Drop sur kill', wheel: 'Roue de capture', egg: 'Œuf de la pension', blade: 'Lame du roi déchu', mist: 'Récompense de la Brume noire', world: 'Champion légendaire', market: 'Gagné au Marché', list: 'Carnet du noyé' }[f.source]); play('capture'); if (SOUND) burst({ y: innerHeight * 0.3, n: 70 }); }
     if (f.type === 'levelUp') { alert('level', `${n} niveau ${f.level} !`, f.key, f.reward ? [f.reward.ribbon, f.reward.itemName].filter(Boolean).join(' · ') : ''); play('levelUp'); }
     if (f.type === 'fragmentBreak') { alert('mist', `${n} est sauvé !`, f.key, 'Son fragment d\'Isolde disparaît'); play('shake'); }
     if (f.type === 'rescued' && f.from === 'viego') { alert('mist', `${n} est de retour`, f.key, 'Viego l\'a relâché'); play('event'); }
@@ -405,7 +405,7 @@ function render() {
   // run finie ou absente : on cache les panneaux mais on laisse passer les cinématiques et alertes en cours
   document.body.classList.toggle('off', !(run && run.status === 'active') || S.tracking === false);
   if (!run) return;
-  const team = Object.values(run.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped' || c.status === 'revenant').sort((a, b) => a.link - b.link);
+  const team = Object.values(run.champions).filter((c) => c.status === 'team').sort((a, b) => a.link - b.link);
   const xpTo = (l) => S.xpTable[l - 1] || 1; const capOf = (c) => run.rules.levels.max + (c.ascended ? S.ascendedLevels : 0);
   const must = run.world?.phase === 'play' ? run.world.bearer || run.world.elu : null; $('team').style.setProperty('--wc', must ? THEMES[run.world.type].color : '');
   put('team', '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : c.frozen ? 'frozen' : c.key === must ? 'must' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= capOf(c) ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join(''));

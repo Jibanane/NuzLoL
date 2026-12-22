@@ -196,7 +196,7 @@ const EV = {
   death: {
     eligible: (s) => souls(s).length >= GAMES,
     left: (s) => souls(s).filter((c) => !s.world.turns.some((t) => t.key === c.key)),
-    arrive(s, c) { say(s, c, 'arrive', 'Le Royaume des morts s\'ouvre', 'Mordekaiser appelle tes champions tombés. Pendant 3 parties, eux seuls peuvent combattre.', { keys: souls(s).map((x) => x.key), tone: 'boss' }); },
+    arrive(s, c) { say(s, c, 'arrive', 'Le Royaume des Morts s\'ouvre', 'Mordekaiser appelle tes champions tombés. Pendant 3 parties, eux seuls peuvent combattre.', { keys: souls(s).map((x) => x.key), tone: 'boss' }); },
     check(s, key, ctx) {
       const x = s.champions[key]; const n = nameOf(ctx, key);
       if (s.world.turns.some((t) => t.key === key)) return `${n} a déjà livré sa bataille : partie à vide.`;
@@ -205,13 +205,13 @@ const EV = {
     },
     death(s, c, me) { me.exiled = true; return true; },
     after(s, c, { me, win }) {
-      say(s, c, 'turn', win ? 'Une âme arrachée' : 'Une âme perdue', win ? `${nameOf(c.ctx, me.key)} a gagné le droit de revenir.` : `${nameOf(c.ctx, me.key)} est exilé dans le Royaume des morts, pour toujours.`, { keys: [me.key], tone: win ? 'good' : 'bad' });
+      say(s, c, 'turn', win ? 'Une âme arrachée' : 'Une âme perdue', win ? `${nameOf(c.ctx, me.key)} a gagné le droit de revenir.` : `${nameOf(c.ctx, me.key)} est exilé dans le Royaume des Morts, pour toujours.`, { keys: [me.key], tone: win ? 'good' : 'bad' });
       if (s.world.game >= GAMES || !this.left(s).length) this.finish(s, c);
     },
     finish(s, c) {
       const back = s.world.turns.filter((t) => t.win && s.champions[t.key]?.status === 'dead').map((t) => t.key);
       const n = wins(s.world); const perfect = n === GAMES;
-      for (const k of back) Object.assign(s.champions[k], { status: 'revenant', revenantLeft: n, resting: false, sinceLastPlayed: 0, inARow: 0, mood: 'ok' });
+      for (const k of back) Object.assign(s.champions[k], { status: 'revenant', revenantLeft: n, revivedGame: s.counters.counted, resting: false, sinceLastPlayed: 0, inARow: 0, mood: 'ok' });
       close(s, c, {
         title: 'Les portes se referment', tone: n ? 'good' : 'bad', perfect, keys: back, items: perfect ? ['deathMace'] : [], ...(perfect ? { leg: 'Mordekaiser' } : {}),
         text: back.length ? `${names(c.ctx, back)} ${back.length > 1 ? 'reviennent chacun' : 'revient'} pour ${plural(n, 'partie')}, à jouer quand tu veux.${perfect ? ' Mordekaiser s\'incline et te laisse sa masse.' : ''}` : 'Aucune âme n\'a pu être sauvée.',
@@ -239,7 +239,7 @@ const EV = {
       Object.assign(s.world, { phase: 'market', spins: 0, shinies: 0, won: [] });
       s.pcOpen = true; // l'équipe se change librement tant que le marché est ouvert
       this.offer(s);
-      say(s, c, 'ask', 'Un bateau accoste', 'Tahm Kench t\'offre jusqu\'à 3 tours de roue.', { tone: 'boss' });
+      say(s, c, 'ask', 'Un bateau accoste', 'Tahm Kench t\'offre jusqu\'à 3 tours de roue.', { tone: 'boss', first: true });
     },
     auto: (s, a) => (a.id === 'debt' ? { keys: weakest(s, a.keys).slice(0, a.n) } : { op: 'leave' }),
     answer(s, a, p, c) {
@@ -256,7 +256,7 @@ const EV = {
         const shiny = !!w.lucky || rand(s) < MARKET_SHINY; w.lucky = false;
         const x = addChampion(s, key, { source: 'market', shiny, now: c.now });
         w.spins++; if (shiny) w.shinies++; w.won.push(key);
-        log(s, c.now, 'capture', `Frog Market : ${nameOf(c.ctx, key)} rejoint ${x.status === 'team' ? 'l\'équipe' : 'le PC'}.${shiny ? ' ✨ Shiny !' : ''}`, { key });
+        log(s, c.now, 'capture', `Le Marché : ${nameOf(c.ctx, key)} rejoint ${x.status === 'team' ? 'l\'équipe' : 'le PC'}.${shiny ? ' ✨ Shiny !' : ''}`, { key });
         c.effects.push({ type: 'wheelSpun', candidates, result: key, chosen: false }, { type: 'capture', key, source: 'market', shiny, link: x.link });
         if (w.spins < GAMES) return this.offer(s);
       }
@@ -526,18 +526,17 @@ export function worldStart(s, type, now, ctx, effects, extra = {}) {
   }
   if (type === 'mist') return M.mistStart(s, now, ctx, effects);
   s.world = { type, phase: 'horizon', game: 0, turns: [], ask: null, story: null, since: s.counters.counted, dir: M.nextDir(s), ...extra };
+  effects.push({ type: 'world', world: type, step: 'horizon' });
+  if (WORLDS[type].small) return; // un bateau au loin, et rien d'autre
   // rien ne l'annonce : le joueur voit un Centre Pokémon ordinaire, et doit remarquer ce qui se passe au loin
   s.pcOpen = true;
   s.event = { type: 'pc', name: EVENTS.pc.name, text: EVENTS.pc.text(), world: true };
   log(s, now, 'event', `${EVENTS.pc.name} : ${EVENTS.pc.text()}`);
-  effects.push({ type: 'world', world: type, step: 'horizon' });
 }
-// Le Frog Market est un petit event : le bateau accoste tout de suite, sans approche.
+// Le Marché est un petit event : le bateau apparaît au loin, et accoste après la partie suivante.
 export function marketStart(s, c) {
   if (s.world || team(s).length < s.rules.world.minTeam) return false;
-  worldStart(s, 'market', c.now, c.ctx, []);
-  s.log.pop(); // l'annonce du Centre Pokémon, qui n'ouvre pas ici
-  arrive(s, c);
+  worldStart(s, 'market', c.now, c.ctx, c.effects);
   return true;
 }
 function arrive(s, c) {
@@ -614,7 +613,7 @@ export function revenantAfterGame(s, me, { now, ctx, effects }) {
   effects.push({ type: 'revenantEnd', key: me.key });
 }
 
-// Champions que le joueur peut prendre maintenant (équipe, revenants, ou morts pendant le Death Realm).
+// Champions que le joueur peut prendre maintenant (équipe, revenants, ou morts pendant le Royaume des Morts).
 export const playable = (s, ctx = {}) => all(s).filter((c) => checkPick(s, c.key, ctx) === null).map((c) => c.key);
 
 // Verrou d'un champion : la raison pour laquelle il ne peut être ni déplacé ni échangé.
@@ -814,7 +813,7 @@ export function worldDev(s, p, c) {
     case 'stop': // annule tout, sans récompense ni conséquence
       if (need().type === 'conquest') for (const x of EV.conquest.chained(s)) release(s, x);
       clear(s); break;
-    case 'lucky': need().lucky = true; break; // Frog Market : prochain tour shiny
+    case 'lucky': need().lucky = true; break; // Le Marché : prochain tour shiny
     case 'freed': { // Conquête : simule la victoire d'un ami avec un champion de la bonne classe
       if (need().type !== 'conquest') throw new RuleError('Seulement pendant la Conquête de Noxus.');
       const x = EV.conquest.chained(s)[0]; if (!x) throw new RuleError('Aucun prisonnier à libérer.');
@@ -827,7 +826,7 @@ export function worldDev(s, p, c) {
       else if (p.flag === 'darkin') x.darkin = !x.darkin;
       else if (p.flag === 'ascended') x.ascended = !x.ascended;
       else if (p.flag === 'exiled') { if (x.status !== 'dead') throw new RuleError('Il doit être mort.'); x.exiled = !x.exiled; }
-      else if (p.flag === 'revenant') { if (x.status === 'revenant') revenantAfterGame(s, Object.assign(x, { revenantLeft: 1 }), c); else { if (x.status !== 'dead') throw new RuleError('Il doit être mort.'); Object.assign(x, { status: 'revenant', revenantLeft: 2, exiled: false }); } }
+      else if (p.flag === 'revenant') { if (x.status === 'revenant') revenantAfterGame(s, Object.assign(x, { revenantLeft: 1 }), c); else { if (x.status !== 'dead') throw new RuleError('Il doit être mort.'); Object.assign(x, { status: 'revenant', revenantLeft: 2, revivedGame: s.counters.counted, exiled: false }); } }
       else throw new RuleError('État inconnu.');
       break;
     }

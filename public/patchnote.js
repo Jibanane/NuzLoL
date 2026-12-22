@@ -59,8 +59,8 @@ export function createPatchnote({ esc, sfx, S, calm, onClose }) {
     const pick = (n, kind) => { if (n === star) return; star = n; tell(); say(kind); };
     const close = () => {
       if (m.classList.contains('out')) return;
-      removeEventListener('keydown', key, true); sfx.close(); m.classList.add('out');
-      setTimeout(() => { m.remove(); from?.focus?.({ preventScroll: true }); onClose(); }, 260);
+      removeEventListener('keydown', key, true); sfx.close(); m.classList.add('out'); document.body.classList.add('hush'); // la montagne et la brume se figent : tout le temps d'image va à la fermeture
+      setTimeout(() => { m.remove(); document.body.classList.remove('hush'); from?.focus?.({ preventScroll: true }); onClose(); }, 240);
     };
     const key = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); close(); } else if (e.key === 'ArrowLeft') turn(left()); else if (e.key === 'ArrowRight') turn(right());

@@ -233,7 +233,7 @@ export const EVENTS = {
   candy: { name: 'Super Bonbon', text: (c) => `${c} gagne un niveau.` },
   gift: { name: 'Cadeau du Prof', text: (i) => `Tu reçois : ${i}.` },
   tallGrass: { name: 'Hautes herbes', text: () => 'Prochaine partie : +3 % de chance de drop par champion tué.' },
-  market: { name: 'Frog Market', text: () => 'Tahm Kench accoste au pied de la montagne.' }, // se joue dans worlds.js
+  market: { name: 'Le Marché', text: () => 'Tahm Kench accoste au pied de la montagne.' }, // se joue dans worlds.js
   rival: { name: 'Rival', text: () => 'Ton rival te défie : la prochaine victoire rapporte le double d\'XP.' },
 };
 export const NEGATIVE_EVENTS = ['teamRocket', 'flash', 'role'];

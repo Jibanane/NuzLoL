@@ -7,7 +7,8 @@ import { ico, itemIco } from '/icons.js';
 import { spriteUrl } from '/sprites.js';
 import { voiceline } from '/voice.js';
 import { createMist, CORRUPT_TIP, FRAG_TIP, FOG, MIST_TOP } from '/mist.js';
-import { createWorlds, isWorld } from '/worlds.js';
+import { createWorlds, isWorld, isFirst } from '/worlds.js';
+import { createArrival } from '/arrival.js';
 import { edge, skinOf } from '/stages.js';
 import { createItemUse } from '/useitem.js';
 import { THEMES as WORLD_THEMES, bossSvg } from '/bosses.js';
@@ -32,7 +33,7 @@ const splash = (key, stage = 0) => `${DD}/img/champion/splash/${encodeURICompone
 const itemImg = (id) => `${DD}/${version}/img/item/${id}.png`;
 const cname = (key) => champs[key]?.name || key;
 const POS_FR = { top: 'Top', jungle: 'Jungle', middle: 'Mid', bottom: 'ADC', utility: 'Support' };
-const SOURCES = { starter: 'Starter', drop: 'Drop', wheel: 'Roue', egg: 'Œuf', trade: 'Échange', blade: 'Lame du roi déchu', mist: 'Brume noire', world: 'World Event', market: 'Frog Market', list: 'Carnet du noyé' };
+const SOURCES = { starter: 'Starter', drop: 'Drop', wheel: 'Roue', egg: 'Œuf', trade: 'Échange', blade: 'Lame du roi déchu', mist: 'Brume noire', world: 'World Event', market: 'Le Marché', list: 'Carnet du noyé' };
 const QUEUES = { 400: 'Draft normale', 420: 'Classée Solo/Duo', 440: 'Classée Flex', 490: 'Partie rapide', 450: 'ARAM', 1700: 'Arena' };
 const PHASES = { None: 'Accueil', Lobby: 'Salon', Matchmaking: 'Recherche', ReadyCheck: 'Partie trouvée', ChampSelect: 'Sélection', GameStart: 'Chargement', InProgress: 'En partie', WaitingForStats: 'Fin de partie', PreEndOfGame: 'Fin de partie', EndOfGame: 'Fin de partie' };
 const TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'];
@@ -224,9 +225,10 @@ async function startIntro(preview) {
 const RANK = { game: 0, capture: 1, progress: 2, event: 3, world: 4, end: 5 };
 const cine = [];
 let cineBusy = false; let onScreen = null; // ce qui est affiché en ce moment
-function queueCine(fn, rank = RANK.game, isToast = false) {
+// stage : 'in' | 'out', la montagne se met en scène pour l'arrivée ou le départ d'un event
+function queueCine(fn, rank = RANK.game, isToast = false, stage = null) {
   let i = cine.length; while (i > 0 && cine[i - 1].rank > rank) i--;
-  cine.splice(i, 0, { fn, rank, isToast });
+  cine.splice(i, 0, { fn, rank, isToast, stage });
   if (!cineBusy) nextCine();
 }
 // petites notifications : elles s'empilent entre elles, mais laissent le temps d'être lues avant la suite
@@ -234,6 +236,8 @@ const queueToast = (rank, fn) => queueCine(async () => { fn(); await wait(cine[0
 async function nextCine() {
   if (!cine.length) { cineBusy = false; onScreen = null; checkNick(); worldAsk(); return; }
   cineBusy = true;
+  // un event n'arrive et ne part que sous les yeux du joueur : on attend qu'il revienne sur NuzLoL
+  while (cine[0].stage && (document.hidden || !document.hasFocus())) await wait(250);
   // la roue lancée toute seule arrive un peu après la fin de partie : le World Event l'attend
   if (cine[0].rank >= RANK.world) {
     await wait(150);
@@ -255,13 +259,15 @@ function worldAsk() {
 }
 // le World Event tel que le joueur l'a vu : la montagne et la musique ne changent qu'à son tour dans la file
 let seenWorld = null;
+const leaving = () => (onScreen?.stage === 'out' && !onScreen.gone) || cine.some((x) => x.stage === 'out'); // il occupe encore la montagne jusqu'à sa scène de départ
 function worldShown() {
-  if (!cine.some((x) => x.rank === RANK.world)) seenWorld = S?.run?.status === 'active' ? S.run.world : null;
+  if (!cine.some((x) => x.rank === RANK.world) && !leaving()) seenWorld = S?.run?.status === 'active' ? S.run.world : null;
   return seenWorld;
 }
 const misty = (w) => (w && w.phase !== 'horizon' ? w : null); // à l'horizon, l'interface ne dit rien
 function syncMood() { const w = S?.run?.status === 'active' ? misty(S.run.world) : null; setMood(!w ? 'calm' : WORLD_THEMES[w.type].mood[Number(w.type === 'mist' ? w.phase === 'viego' : w.type === 'market' ? w.phase === 'debt' : w.turns.length >= 2)]); }
 function syncWorld() {
+  if (leaving()) return;
   seenWorld = S?.run?.status === 'active' ? S.run.world : null;
   syncMood();
   if (tab === 'mountain') mountVoxel().catch(() => {});
@@ -273,15 +279,15 @@ function onFx(effects) {
   if (effects.some((e) => e.type === 'world' || e.source === 'market')) askReady = true;
   for (const k of wheelWins(effects)) veil(k); // il rejoint l'équipe à l'écran quand la roue s'arrête
   for (const e of effects) {
-    if (e.type === 'wheelSpun') { const market = effects.some((x) => x.type === 'capture' && x.source === 'market' && x.key === e.result); queueCine(() => showWheel(e.candidates, e.result, market ? { title: 'La roue de Tahm Kench', sub: '10 fois plus de chances de shiny', label: 'Gagné au Frog Market' } : {}).finally(() => reveal(e.result)), market ? RANK.world : RANK.capture); }
+    if (e.type === 'wheelSpun') { const market = effects.some((x) => x.type === 'capture' && x.source === 'market' && x.key === e.result); queueCine(() => showWheel(e.candidates, e.result, market ? { title: 'La roue de Tahm Kench', sub: '10 fois plus de chances de shiny', label: 'Gagné au Marché' } : {}).finally(() => reveal(e.result)), market ? RANK.world : RANK.capture); }
     else if (e.type === 'joker') queueCine(() => showWheel(e.candidates.map((key) => ({ key, weight: 1 })), e.key, { title: 'Roue joker', sub: `Tous tes champions sont bannis ou pris${POS_FR[e.position] ? ` · poste ${POS_FR[e.position]}` : ''}`, label: 'Joue pour cette partie' }), RANK.game);
     else if (e.type === 'capture') queueCine(async () => { while (document.getElementById('intro')) await new Promise((r) => setTimeout(r, 200)); return catchAnim(e.key, e.shiny, e.source); }, ['mist', 'world', 'market'].includes(e.source) ? RANK.world : RANK.capture);
     else if (e.type === 'death') queueCine(() => deathAnim(e.key, e.reason), RANK.game);
     else if (e.type === 'levelUp') queueCine(() => levelAnim(e.key, e.level, e.reward), RANK.progress);
     else if (e.type === 'evolution') queueCine(() => evoAnim(e.key, e.stage), RANK.progress);
     else if (e.type === 'badge') queueCine(() => badgeAnim(e.tier), RANK.progress);
-    else if (e.type === 'mist') { if (e.step !== 'horizon') queueCine(() => mist.onFx(e), RANK.world); } // l'approche reste silencieuse
-    else if (e.type === 'world') { if (!['horizon', 'help'].includes(e.step)) { queueCine(() => worlds.onFx(e), RANK.world); } }
+    else if (e.type === 'mist') { if (e.step !== 'horizon') queueCine(() => mist.onFx(e), RANK.world, false, ['arrive', 'viego'].includes(e.step) ? 'in' : e.step === 'end' ? 'out' : null); } // l'approche reste silencieuse
+    else if (e.type === 'world') { if (!['horizon', 'help'].includes(e.step)) { queueCine(() => worlds.onFx(e), RANK.world, false, isFirst(e, S?.run) ? 'in' : e.step === 'end' ? 'out' : null); } }
     else if (worlds.fx[e.type]) queueCine(() => worlds.fx[e.type](e), e.type === 'rewind' || e.type === 'revive' ? RANK.world : RANK.game);
     else if (e.type === 'solar') queueToast(RANK.progress, () => { sfx.item(); toast('L\'Éclat solaire brille', null, 'gold', `${e.xp} XP pour tout le reste de l'équipe.`); });
     else if (e.type === 'loan') queueToast(RANK.event, () => { sfx.event(); toast(`${e.from} te prête ${cname(e.key)}`, e.key, 'gold', 'Joue-le pour ta prochaine partie : personne ne meurt s\'il perd.'); });
@@ -458,7 +464,7 @@ function banners() {
   }
   if (run.arena && run.status === 'active' && tab === 'mountain') out.push(`<div class="banner arena" style="--c:${TIER_COLORS[run.arena.tier]}"><span class="aico">🏟</span><b>Arène ${esc(S.tiers[run.arena.tier] || run.arena.tier)}</b><span>${esc(run.arena.challenge.text)}</span></div>`);
   if (run.pcOpen && tab === 'pc') out.push(run.world?.type === 'market'
-    ? '<div class="banner event">🐸 <b>Frog Market</b><span>Le PC est ouvert tant que le bateau est là.</span></div>'
+    ? '<div class="banner event">🐸 <b>Le Marché</b><span>Le PC est ouvert tant que le bateau est là.</span></div>'
     : '<div class="banner event">🏥 <b>Centre Pokémon</b><span>Le PC est ouvert jusqu\'à la prochaine partie.</span><span class="grow"></span><button class="small" data-action="closePc">Fermer le PC</button></div>');
   if (run.status === 'over') out.push('<div class="banner over">☠ <b>Run terminée.</b><span class="grow"></span><button class="primary" data-action="newRunPrompt">Nouvelle run</button></div>');
   return out.join('');
@@ -1008,11 +1014,11 @@ function roomFav(v) {
   return c && !['traded', 'gone'].includes(c.status) ? { icon: img(c.key), shiny: c.shiny, sprite: spriteUrl(c.key) } : null;
 }
 async function mountVoxel() {
-  const slot = $('#voxSlot'); if (!slot) return;
+  const host = () => $('#weStage:not(.out) .ws-view') || $('#voxSlot'); if (!host()) return null; // la scène d'un event emprunte la montagne
   voxel ||= import('/voxel.js').then((m) => m.createVoxelMountain());
-  const vx = await voxel; if (!$('#voxSlot')) return;
-  if (vx.canvas.parentNode !== $('#voxSlot')) $('#voxSlot').append(vx.canvas);
-  vx.onPick ||= () => sfx.open();
+  const vx = await voxel; if (!host()) return null;
+  if (vx.canvas.parentNode !== host()) host().append(vx.canvas);
+  vx.onPick ||= (id) => { sfx.open(); if (id === 'boss') goEvent(); }; // le World Boss mène à la fenêtre de son event
   const run = S.run; const colors = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'];
   const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
   const l = ladder(run.lastRank);
@@ -1026,21 +1032,28 @@ async function mountVoxel() {
   for (let t = 0; t < 7; t++) ['IV', 'III', 'II', 'I'].forEach((d, k) => { if (k) divisions.push({ t: ladderT(t * 400 + k * 100), label: `${S.tiers[TIERS[t]]} ${d}`, color: TIER_COLORS[TIERS[t]], reached: l != null && l >= t * 400 + k * 100 }); });
   const ev = run.event ? { ...run.event, name: run.event.key ? (run.champions[run.event.key]?.nickname || cname(run.event.key)) : null } : null;
   const world = worldShown();
+  const risen = (c) => c.status === 'revenant' && c.revivedGame === run.counters.counted; // les réanimés courent jusqu'à la prochaine partie
   vx.update({ camps: TIERS.slice(0, 8).map((t, i) => ({ t: ladderT(i * 400), color: TIER_COLORS[t], reached: i <= best || (l != null && l >= i * 400), next: i === nextT, label: `${S.tiers[t]}${i === 7 ? ' +' : ''}` })), markers, divisions, event: ev, fav: favArt(run),
     // World Event : phase en cours, spectres des morts et prisonniers des World Boss
     mist: world ? { type: world.type, boss: S.worlds[world.type].boss, phase: world.phase, gauge: world.gauge, notches: world.notches, dir: world.dir ?? (world.since * 1.7) % (Math.PI * 2) } : null, // dir : d'où vient la brume
-    walkers: Object.values(run.champions).filter((c) => (world?.phase !== 'horizon' && ((c.spectre && world?.type === 'mist') || (c.status === 'dead' && !c.exiled && world?.type === 'death') || c.frozen)) || captive(c) || c.status === 'revenant').slice(0, 14).map((c) => ({ id: `w:${c.key}`, kind: captive(c) || c.status === 'revenant' ? 'captive' : c.frozen ? 'frozen' : 'spectre', color: c.frozen ? WORLD_THEMES.ice.color : c.status === 'revenant' ? WORLD_THEMES.death.color : c.kidnappedBy === 'viego' || !captive(c) ? '#34d399' : WORLD_THEMES[c.kidnappedBy].color, label: `${c.nickname || cname(c.key)}${captive(c) ? ` · captif${c.kidnapLeft ? ` ${c.kidnapLeft} partie${c.kidnapLeft > 1 ? 's' : ''}` : ''}` : c.frozen ? ' · gelé' : c.status === 'revenant' ? ' · réanimé' : ''}`, icon: img(c.key), sprite: spriteUrl(c.key) })),
+    walkers: Object.values(run.champions).filter((c) => (world?.phase !== 'horizon' && ((c.spectre && world?.type === 'mist') || (c.status === 'dead' && !c.exiled && world?.type === 'death') || c.frozen)) || captive(c) || risen(c)).slice(0, 14).map((c) => ({ id: `w:${c.key}`, kind: captive(c) || c.status === 'revenant' ? 'captive' : c.frozen ? 'frozen' : 'spectre', color: c.frozen ? WORLD_THEMES.ice.color : c.status === 'revenant' ? WORLD_THEMES.death.color : c.kidnappedBy === 'viego' || !captive(c) ? '#34d399' : WORLD_THEMES[c.kidnappedBy].color, label: `${c.nickname || cname(c.key)}${captive(c) ? ` · captif${c.kidnapLeft ? ` ${c.kidnapLeft} partie${c.kidnapLeft > 1 ? 's' : ''}` : ''}` : c.frozen ? ' · gelé' : c.status === 'revenant' ? ' · réanimé' : ''}`, icon: img(c.key), sprite: spriteUrl(c.key) })),
     // tombes des champions morts, plantées à l'altitude où ils sont tombés
     graves: Object.values(run.champions).filter((c) => c.status === 'dead').map((c) => ({ t: ladderT(c.diedLadder ?? 0), label: c.nickname || cname(c.key), shiny: c.shiny })) });
   // l'avatar grimpe (ou glisse) de l'ancienne position à la nouvelle, avec l'altimètre
   const L = l ?? 0, lk = `nuzlol-lastL:${S.profile === 'admin' ? 'admin:' : ''}${run.createdAt}`, prev = localStorage.getItem(lk);
-  if (prev != null && Number(prev) !== L && !document.hidden) {
+  if (prev != null && Number(prev) !== L && !document.hidden && !$('#weStage')) {
     const P = Number(prev), tierUp = Math.floor(L / 400) > Math.floor(P / 400);
     vx.climb(ladderT(P), ladderT(L), { meters: ALT(L) - ALT(P), tierUp, onEnd: () => { if (tierUp) sfx.badge(); } });
     setTimeout(() => (L > P ? sfx.climb : sfx.fall)(), 500);
   }
-  localStorage.setItem(lk, String(L));
+  if (!$('#weStage')) localStorage.setItem(lk, String(L)); // la montée attend la fin de la scène
   if (zoomMeNext) { zoomMeNext = false; vx.zoomMe(); }
+  return vx;
+}
+// ouvre la page Aventure sur la fenêtre de l'event en cours
+function goEvent() {
+  if (tab !== 'mountain') { tab = 'mountain'; location.hash = tab; render(); }
+  setTimeout(() => { const p = $('.mistpanel'); if (!p) return; p.scrollIntoView({ behavior: 'smooth', block: 'center' }); p.classList.remove('look'); void p.offsetWidth; p.classList.add('look'); }, 120);
 }
 
 function multiView() {
@@ -1153,7 +1166,7 @@ function worldRulesView(r) {
     <ul><li>tu as au moins ${w.minTeam} champions dans l'équipe ;</li><li>aucun World Event n'est en cours ;</li><li>un petit event est tombé depuis le dernier World Event. S'il se fait attendre, il est garanti au bout de ${w.smallWithin} parties.</li></ul>
     <p>Les World Events possibles ont la même chance d'être tirés, et un event déjà vu laisse passer les autres d'abord.</p>
     <div class="wrl">${on.map(([k, x]) => `<div style="--wc:${WORLD_THEMES[k].color}">${bossSvg(k)}<div><b>${esc(x.name)}</b><span>${esc(x.boss)}. ${x.when ? `Demande ${esc(x.when)}.` : 'Sans autre condition.'}</span></div></div>`).join('')}</div>
-    <p>Petits events : ${pc(r.events.chance)} de chances après chaque partie, ${r.events.pool.includes('market') ? `dont le Frog Market de Tahm Kench (1 petit event sur ${sm}, avec ${w.minTeam} champions dans l'équipe)` : 'sans le Frog Market'}.</p></div>`;
+    <p>Petits events : ${pc(r.events.chance)} de chances après chaque partie, ${r.events.pool.includes('market') ? `dont le Marché de Tahm Kench (1 petit event sur ${sm}, avec ${w.minTeam} champions dans l'équipe)` : 'sans le Marché'}.</p></div>`;
 }
 function rulesView() {
   const R = S.room; const locked = R && R.host !== R.me; const u = S.update || {};
@@ -1746,7 +1759,7 @@ function ribbonTip(key) {
   const all = Object.entries(S.rewards).filter(([, r]) => r.ribbon && /^Ruban /.test(r.ribbon)).map(([lv, r]) => ({ lv: Number(lv), name: r.ribbon }));
   const got = new Set(c.ribbons || []); const next = all.find((x) => !got.has(x.name));
   const rows = all.map((x) => { const col = RIB_COL[x.name.replace('Ruban ', '')] || '#f5c542'; const has = got.has(x.name);
-    return `<div class="rrow ${has ? 'has' : ''} ${x === next ? 'nx' : ''}" style="--rc:${col}"><span class="rico">${ico('ribbon')}</span><b>${esc(x.name)}</b><small>${has ? 'obtenu' : x === next ? `au niveau ${x.lv}` : `niveau ${x.lv}`}</small>${has ? '<i>✓</i>' : ''}</div>`; }).join('');
+    return `<div class="rrow ${has ? 'has' : ''} ${x === next ? 'nx' : ''}" style="--rc:${col}"><span class="rico">${ico('ribbon')}</span><b>${esc(x.name)}</b><small>${has ? 'obtenu' : `niveau ${x.lv}`}</small>${has ? '<i>✓</i>' : ''}</div>`; }).join('');
   return { ribbons: true, html: `<div class="tiph"><b>Rubans de ${esc(c.nickname || cname(c.key))}</b><span class="tag">${got.size}/${all.length}</span></div>${rows}<div class="rfoot">Un ruban se gagne en montant de niveau.</div>` };
 }
 
@@ -1764,13 +1777,13 @@ document.addEventListener('pointerover', (e) => {
     const d = document.createElement('div'); d.id = 'itemTip';
     const mt = t.dataset.mtip; if (mt) d.className = `mtip ${mt}`; // World Event : bulle prise dans la brume
     if (it.ribbons) d.classList.add('rtip');
-    if (it.wc) d.style.setProperty('--wc', it.wc);
+    const wc = it.wc || (mt === 'term' && t.closest('.we')?.style.getPropertyValue('--wc')); if (wc) { d.style.setProperty('--wc', wc); d.classList.add('we'); }
     if (it.ribbons || it.wc) d.innerHTML = it.html; else d.innerHTML = `<div class="tiph">${it.info ? '' : itemIco(t.dataset.tip, it.icon)}<b>${esc(it.name)}</b>${it.rarity ? `<span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(cap(it.rarity))}</span>` : ''}</div><div>${esc(it.text)}</div>`;
     if (mt) d.insertAdjacentHTML('afterbegin', '<div class="mfx"><i></i><i></i></div>');
     document.body.append(d);
     const w = d.offsetWidth; d.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; d.style.top = `${r.top - d.offsetHeight - 10}px`;
     if (r.top - d.offsetHeight - 10 < 8) d.style.top = `${r.bottom + 10}px`;
-    (it.wc ? () => sfx.we(it.type, 'page') : mt === 'bad' ? sfx.whisper : mt ? sfx.isolde : sfx.vwip)();
+    (it.wc ? () => sfx.we(it.type, 'page') : mt === 'bad' ? sfx.whisper : mt === 'term' ? sfx.vwip : mt ? sfx.isolde : sfx.vwip)();
   }, t.dataset.mtip ? 180 : 500);
 });
 document.addEventListener('pointerout', (e) => {
@@ -1915,11 +1928,12 @@ async function fragmentAnim(key) {
   sfx.shake();
   await overlayCine(`<div class="reveal"><div class="sash"><img src="${img(key)}" alt=""><span class="fragico">${ico('fragment')}</span></div><div class="txt">${esc(cname(key))} est sauvé !</div><div class="muted">Son fragment d'Isolde a disparu à sa place.</div></div>`, 'evolution', 2600);
 }
-const mist = createMist({ champId: (k) => champs[k]?.id, trophies: (t) => worlds.trophies(t), busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
+const arrival = createArrival({ mount: () => { if (onScreen?.stage === 'out') onScreen.gone = true; syncWorld(); return mountVoxel(); } });
+const mist = createMist({ terms: () => S.worlds.mist.terms, play: arrival.play, champId: (k) => champs[k]?.id, trophies: (t) => worlds.trophies(t), busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
 const itemUse = createItemUse({ S: () => S, esc, cname, capOf, card, byStatus, api, sfx, toast, go: (t) => { tab = t; location.hash = t; render(); } });
-const worlds = createWorlds({ esc, img, cname, champId: (k) => champs[k]?.id, cine: overlayCine, sfx, burst, toast, api, S: () => S });
+const worlds = createWorlds({ play: arrival.play, visit: () => goEvent(), esc, img, cname, champId: (k) => champs[k]?.id, cine: overlayCine, sfx, burst, toast, api, S: () => S });
 // le patchnote passe en dernier : après l'intro, le tutoriel, les animations, les surnoms et les décisions d'event
-const BUSY = '#intro, #tuto, #weTuto, #weAsk, #useBar, .modal, .catch, .cine, .trophypop, .pop:not(.hidden), #toasts .toast';
+const BUSY = '#intro, #weStage, #tuto, #weTuto, #weAsk, #useBar, .modal, .catch, .cine, .trophypop, .pop:not(.hidden), #toasts .toast';
 const patchnote = createPatchnote({ esc, sfx, S: () => S, onClose: () => checkNick(), calm: () => {
   const run = S?.run; if (!run || run.status === 'starter' || !localStorage.getItem('nuzlol-intro') || !localStorage.getItem('nuzlol-tuto2')) return false;
   if (cineBusy || cine.length || wheelOpen || askReady || pointerHeld || document.hidden || ['ReadyCheck', 'ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase)) return false;
@@ -2072,7 +2086,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'devCopy') { if (copyArm && Date.now() - copyArm < 4000) { copyArm = 0; await api('/api/profile/copy'); toast('Copie toute fraîche', null, 'gold', 'La sauvegarde admin repart de ta vraie run.'); } else { copyArm = Date.now(); toast('Repartir de ta vraie run ?', null, 'warn', 'La run de test sera remplacée. Clique encore dans les 4 s pour confirmer.'); } }
     else if (a === 'mist') await api('/api/dev', { action: 'mist', op: el.dataset.op, ...(el.dataset.n != null ? { n: Number(el.dataset.n) } : {}), ...(el.dataset.champ ? { key: devVal('mistChamp') } : {}), ...(el.dataset.perfect ? { perfect: true } : {}) });
     else if (a === 'worldDev') await api('/api/dev', { action: 'world', op: el.dataset.op, ...(el.dataset.type ? { type: el.dataset.type } : {}), ...(el.dataset.n != null ? { n: Number(el.dataset.n) } : {}), ...(el.dataset.flag ? { flag: el.dataset.flag, key: devVal('worldChamp') } : {}) });
-    else if (a === 'worldVoice') voiceline(champs[S.worlds[el.dataset.type].champ]?.id, { kind: el.dataset.kind, bus: 'cine' });
+    else if (a === 'worldVoice') voiceline(champs[S.worlds[el.dataset.type].champ]?.id, { kind: el.dataset.kind, bus: 'cine', champ: S.worlds[el.dataset.type].champ });
     else if (a === 'worldPick') { devWorld = el.dataset.type; renderDev(); }
     else if (a === 'worldGame') await api('/api/dev/game', { win: el.dataset.win === '1', who: el.dataset.who, kills: Number(devVal('devKills')) || 0, ...(el.dataset.contract != null ? { contract: el.dataset.contract === '1' } : {}) });
     else if (a === 'worldAsk') worlds.open(true);
@@ -2088,6 +2102,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'voxFocus') { const vx = await voxel; vx?.focus(el.dataset.id); sfx.open(); $('#voxSlot')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (a === 'rankZoom') { zoomMeNext = true; tab = 'mountain'; location.hash = tab; render(); sfx.open(); }
     else if (a === 'favorite') { const was = S.run.favorite === key; await api('/api/run/favorite', { key }); if (was) sfx.unstar(); else sfx.shling(); toast(was ? 'Ce n\'est plus ton favori' : `${cname(key)} devient ton champion favori`, key, 'gold', 'Photo de profil et perso sur la montagne.'); }
+    else if (a === 'goEvent') goEvent();
     else if (a === 'goTab') { tab = el.dataset.t; location.hash = tab; render(); }
     else if (a === 'displayMenu') displayPop().classList.toggle('hidden');
     else if (a === 'displayClose') $('#displayPop')?.classList.add('hidden');

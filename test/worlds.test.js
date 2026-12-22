@@ -41,10 +41,11 @@ test('chaque event se lève d\'un autre côté de la montagne', () => {
 test('horizon silencieux, puis arrivée après la partie suivante, pour chaque event', () => {
   for (const type of E.WORLD_TYPES) {
     let r = dev(six(), 'start', { type });
-    assert.equal(r.state.world.phase, 'horizon'); assert.equal(r.state.pcOpen, true); assert.equal(r.state.event.name, 'Centre Pokémon');
+    const small = type === 'market'; // un bateau au loin, sans Centre Pokémon
+    assert.equal(r.state.world.phase, 'horizon'); assert.equal(r.state.pcOpen, !small); assert.equal(r.state.event?.name, small ? undefined : 'Centre Pokémon');
     assert.ok(!r.effects.some((e) => e.text || e.title), type);
     r = play(r.state, T(r.state)[0].key, true);
-    assert.notEqual(r.state.world.phase, 'horizon', type); assert.equal(r.state.pcOpen, type === 'market'); // le Frog Market laisse changer d'équipe
+    assert.notEqual(r.state.world.phase, 'horizon', type); assert.equal(r.state.pcOpen, type === 'market'); // le Marché laisse changer d'équipe
     assert.ok(r.effects.some((e) => e.type === 'world' && e.title && e.text), type);
   }
 });
@@ -139,11 +140,11 @@ test('Mordekaiser : 3 victoires donnent Mordekaiser et sa masse', () => {
 });
 
 // ---------- Tahm Kench ----------
-test('Frog Market : refuser ne coûte rien', () => {
+test('Marché : refuser ne coûte rien', () => {
   const s = answer(arrive(six(), 'market'), { op: 'leave' }).state;
   assert.equal(s.world, null); assert.equal(at(s, 'dead').length, 0); assert.ok(!s.bag.goldCoin);
 });
-test('Frog Market : 3 tours dont un shiny, équipe bloquée, 2 vies à payer, Tahm Kench et Pièce d\'or', () => {
+test('Marché : 3 tours dont un shiny, équipe bloquée, 2 vies à payer, Tahm Kench et Pièce d\'or', () => {
   let s = arrive(six(), 'market');
   s = answer(s, { op: 'spin' }).state; assert.equal(s.pcOpen, true);
   s = E.move(s, 'Ahri', 'pc', { ctx }).state; s = E.move(s, 'Ahri', 'team', { ctx }).state; // équipe libre tant que le marché est ouvert
@@ -158,7 +159,7 @@ test('Frog Market : 3 tours dont un shiny, équipe bloquée, 2 vies à payer, Ta
   assert.throws(() => E.useItem(s, 'goldCoin', { choice: 'lambMask', ctx }), /commun/);
   s = E.useItem(s, 'goldCoin', { choice: 'focusSash', ctx }).state; assert.equal(s.bag.focusSash, 1); assert.equal(s.bag.goldCoin, 0);
 });
-test('Frog Market : sans réponse, le bateau repart et la partie compte normalement', () => {
+test('Marché : sans réponse, le bateau repart et la partie compte normalement', () => {
   const r = play(arrive(six(), 'market'), 'Ahri', true);
   assert.equal(r.state.world, null); assert.equal(r.state.counters.wins, 1); assert.equal(at(r.state, 'dead').length, 0);
 });
@@ -290,7 +291,7 @@ test('tirage : jamais deux fois le même avant d\'avoir vu les autres, éligibil
   assert.equal(new Set(seen).size, seen.length); assert.ok(!seen.includes('death'));
   for (const w of DEFAULT_RULES.world.pool) assert.ok(E.WORLDS[w]);
 });
-test('rythme : jamais deux World Events sans petit event entre eux, et le Frog Market compte comme un petit', () => {
+test('rythme : jamais deux World Events sans petit event entre eux, et le Marché compte comme un petit', () => {
   const gaps = []; let markets = 0, drafts = 0;
   for (let seed = 1; seed <= 400; seed++) {
     let s = six(seed, 6, { ...base, events: { enabled: true } }); let last = null, small = true;
@@ -299,7 +300,7 @@ test('rythme : jamais deux World Events sans petit event entre eux, et le Frog M
       s.pending.wheels = []; const before = s.world;
       const r = play(s, 'Ahri', true); s = r.state;
       if (r.effects.some((e) => e.type === 'event') || (s.world?.type === 'market' && !before)) small = true;
-      if (s.world?.type === 'market') { markets++; assert.equal(s.world.phase, 'market'); assert.ok(!s.worldSeen?.includes('market')); }
+      if (s.world?.type === 'market') { markets++; assert.equal(s.world.phase, 'horizon'); assert.ok(!s.worldSeen?.includes('market')); }
       else if (s.world) { assert.ok(small, `graine ${seed}, partie ${g}`); small = false; if (last != null) gaps.push(g - last); last = g; if (E.WORLDS[s.world.type].draft) drafts++; }
       if (s.world) { s.world = null; s.event = null; s.pcOpen = false; } // on ne joue pas l'event : seul le tirage compte ici
     }
@@ -311,7 +312,7 @@ test('conditions du tirage : expliquées une par une', () => {
   const on = { ...base, events: { enabled: true } }; let s = six(1, 3, on); let o = E.worldOdds(s); assert.equal(o.missing.length, 2); assert.equal(o.chance, 0.4);
   s = six(1, 6, on); s.smallSince = true; o = E.worldOdds(s); assert.deepEqual(o.missing, []); assert.deepEqual(o.types, ['mist', 'ice', 'masks']);
 });
-test('ancienne run : le Frog Market rejoint les petits events, une seule fois', () => {
+test('ancienne run : le Marché rejoint les petits events, une seule fois', () => {
   const s = six(); delete s.smallSince; s.rules.events.pool = ['pc'];
   const n = E.normalize(s); assert.deepEqual(n.rules.events.pool, ['pc', 'market']); n.rules.events.pool = ['pc']; assert.deepEqual(E.normalize(n).rules.events.pool, ['pc']);
 });

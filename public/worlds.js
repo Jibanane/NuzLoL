@@ -8,6 +8,8 @@ import { voiceline } from '/voice.js';
 import { stage, factsLeft, hasStage, edge, skinOf, wheelTurns } from '/stages.js';
 
 const pl = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
+// l'effet qui fait entrer un event en scène
+export const isFirst = (e, run) => e.step === 'arrive' || !!e.first || (e.step === 'ask' && run?.world?.turns?.length === 0 && e.tone === 'boss' && e.world !== 'death' && !(e.keys || []).length);
 export const isWorld = (w) => !!w && w.type !== 'mist' && w.phase !== 'horizon';
 // l'avertissement de Tahm Kench : il prévient, sans dire ce que ça coûte
 const PRICE = '<p class="wprice"><mark>Tout a un prix.</mark></p>';
@@ -16,10 +18,10 @@ const RIDGE = [[0, 222], [70, 206], [140, 196], [215, 204], [300, 176], [395, 18
 const STOPS = [2, 6, 10];
 const NIGHTS = { ice: ['Premier froid', 'Deuxième froid', 'Le sacrifice'], masks: ['Première danse', 'Deuxième danse', 'Dernière danse'], death: ['Première âme', 'Deuxième âme', 'Dernière âme'], list: ['Premier nom', 'Deuxième nom', 'Dernier nom'], scythe: ['Première moisson', 'Deuxième moisson', 'Le verdict'], sun: ['Premier cran', 'Deuxième cran', 'La Transcendance'], time: ['Première heure', 'Deuxième heure', 'Troisième heure'], conquest: ['Premier assaut', 'Deuxième assaut', 'Dernier assaut'] };
 
-export function createWorlds({ esc, img, cname, champId, cine, sfx, burst, toast, api, S }) {
+export function createWorlds({ esc, img, cname, champId, cine, sfx, burst, toast, api, S, play, visit }) {
   const info = (type) => S().worlds[type];
   const vars = (type) => `--wc:${THEMES[type].color}`;
-  // petit event (Frog Market) : même mise en scène, mais il ne s'appelle ni World Event ni World Boss
+  // petit event (Le Marché) : même mise en scène, mais il ne s'appelle ni World Event ni World Boss
   const label = (type) => (info(type).small ? 'Event' : 'World Event'); const chief = (type) => (info(type).small ? info(type).boss : `${info(type).boss}, World Boss`);
   const own = (type) => ({ ...sfx, ...Object.fromEntries([['mistPage', 'page'], ['mistHover', 'hover'], ['mistClose', 'close'], ['click', 'pick']].map(([a, b]) => [a, () => sfx.we(type, b)])) }); // les sons de cet event
   // ses succès, avec l'explication au survol
@@ -52,7 +54,7 @@ export function createWorlds({ esc, img, cname, champId, cine, sfx, burst, toast
   function panel(run, { compact = false } = {}) {
     const w = run.world; const view = S().world; if (!isWorld(w) || !view?.facts) return '';
     const I = info(w.type); const ask = w.ask;
-    if (compact) return `<button class="mistbar we ${skinOf(w.type)}" style="${vars(w.type)}" data-action="${ask ? 'worldAsk' : 'goTab'}" data-t="mountain">${edge(w.type)}${FOG}${bossSvg(w.type)}<b>${label(w.type)}</b><span>${esc(I.name)}${ask ? ' : une décision t\'attend' : ''}</span><em>${ask ? 'Décider' : w.type === 'market' ? 'Voir' : `${Math.min(3, w.turns.length)} sur 3`}</em></button>`;
+    if (compact) return `<button class="mistbar we ${skinOf(w.type)}" style="${vars(w.type)}" data-action="${ask && w.type !== 'market' ? 'worldAsk' : 'goEvent'}">${edge(w.type)}${FOG}${bossSvg(w.type)}<b>${label(w.type)}</b><span>${esc(I.name)}${ask ? ' : une décision t\'attend' : ''}</span><em>${ask ? 'Décider' : w.type === 'market' ? 'Voir' : `${Math.min(3, w.turns.length)} sur 3`}</em></button>`;
     const st = w.story || { title: I.tagline, text: '' };
     return `<section class="panel mistpanel we ${skinOf(w.type)}" style="${vars(w.type)}">${edge(w.type)}${FOG}<div class="mhead"><div class="mtitle">${I.small ? `<h2>${esc(I.name)}</h2><p>${label(w.type)}</p>` : `<h2>${label(w.type)}</h2><p>${esc(I.name)}</p>`}</div>
         <div class="wside"><span>${esc(chief(w.type))}</span><button class="mhelp" data-action="worldTuto" data-type="${w.type}" aria-label="Revoir l'explication du World Event" title="Comment ça marche ?">?</button></div></div>
@@ -66,7 +68,7 @@ export function createWorlds({ esc, img, cname, champId, cine, sfx, burst, toast
     const I = info(type); const items = Object.keys(S().items).filter((k) => S().items[k].world === type);
     const big = (html) => `<div class="wt-ico">${html}</div>`;
     const vis = I.tuto.map((_, i) => (i === 0 ? big(bossSvg(type)) : i === I.tuto.length - 1 && items.length ? big(items.map((k) => itemIco(k)).join('')) : big(ico(i === 1 ? type : { ice: 'grave', masks: 'masks', death: 'grave', market: i === 2 ? 'star' : 'lock', list: 'chain', scythe: i === 2 ? 'grave' : 'shield', sun: i === 2 ? 'star' : 'grave', time: 'idle', conquest: i === 2 ? 'multi' : 'chain' }[type]))));
-    return tutoWindow({ sfx: own(type), esc, vis, type, color: THEMES[type].color, steps: I.tuto.map(([title, text], i) => ({ title: i ? title : `${I.name} : ${title[0].toLowerCase()}${title.slice(1)}`, text })) });
+    return tutoWindow({ sfx: own(type), esc, vis, type, color: THEMES[type].color, terms: I.terms, steps: I.tuto.map(([title, text], i) => ({ title: i ? title : `${I.name} : ${title[0].toLowerCase()}${title.slice(1)}`, text })) });
   };
 
   // ---------- décision ----------
@@ -76,6 +78,7 @@ export function createWorlds({ esc, img, cname, champId, cine, sfx, burst, toast
   function open(force = false) {
     const run = S().run; const w = run?.status === 'active' ? run.world : null; const a = isWorld(w) ? w.ask : null;
     if (!a || (!force && shown === sig(w))) return;
+    if (a.id === 'market') { shown = sig(w); if (force) visit(); return; } // la roue se lance depuis la fenêtre du marché
     shown = sig(w); document.getElementById('weAsk')?.remove();
     const m = document.createElement('div'); m.id = 'weAsk'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', a.title); m.style.cssText = vars(w.type);
     const snd = own(w.type); const picked = new Set(a.keys.length === a.n && a.keys.length ? a.keys : []);
@@ -110,7 +113,7 @@ export function createWorlds({ esc, img, cname, champId, cine, sfx, burst, toast
     if (c.frozen) return tag('ice', '', 'ice', 'Glace noire', 'Lissandra le retient. Il ne peut ni jouer, ni bouger, jusqu\'au sacrifice.');
     if (c.status === 'kidnapped' && S().worlds[c.kidnappedBy] && c.kidnappedBy !== 'mist') { const I = info(c.kidnappedBy); return tag(c.kidnappedBy, '', 'chain', `Prisonnier : ${I.boss}`, c.kidnapLeft ? `Il revient dans ${pl(c.kidnapLeft, 'partie')}.` : 'Un ami du salon peut le libérer en gagnant avec un champion de la même classe.', c.kidnapLeft ? ` ${c.kidnapLeft} p.` : ''); }
     if (c.status === 'revenant') return tag('death', '', 'death', 'Réanimé par Mordekaiser', `Il peut encore jouer ${pl(c.revenantLeft, 'partie')}, puis il retourne parmi les morts. Une défaite l'y renvoie tout de suite.`, ` ${c.revenantLeft} p.`);
-    if (c.status === 'dead') return c.exiled ? tag('death', 'ko', 'lock', 'Âme exilée', 'Son âme reste dans le Royaume des morts. Rien ne peut la ramener.') : '';
+    if (c.status === 'dead') return c.exiled ? tag('death', 'ko', 'lock', 'Âme exilée', 'Son âme reste dans le Royaume des Morts. Rien ne peut la ramener.') : '';
     if (c.darkin) return tag('scythe', '', 'scythe', 'Darkin', 'Il gagne le double d\'XP. À sa prochaine défaite, il dévorera ton champion le plus faible au lieu de mourir.');
     if (c.ice > 0) return tag('ice', '', 'ice', 'Glace pure', `Il survivra encore à ${pl(c.ice, 'défaite')}, mais ne gagne plus de niveau.`, ` ${c.ice}`);
     if (c.ascended) return tag('sun', '', 'sun', 'Transcendé', 'Il peut dépasser le niveau 10, jusqu\'au niveau 15.');
@@ -127,19 +130,22 @@ export function createWorlds({ esc, img, cname, champId, cine, sfx, burst, toast
   async function onFx(e) {
     const T = e.world; const I = info(T); if (!I || e.step === 'help') return;
     if (e.step === 'horizon') return; // l'approche reste silencieuse
-    const first = ['arrive'].includes(e.step) || (e.step === 'ask' && S().run?.world?.turns?.length === 0 && e.tone === 'boss' && T !== 'death' && !(e.keys || []).length);
-    if (first) {
+    if (isFirst(e, S().run)) {
+      const shut = await play(T, 'arrive');
       sfx.world(T); if (!I.small) setTimeout(() => voiceline(champId(I.champ), { bus: 'cine' }), 1100); // le World Boss prend la parole
       await scene(T, 'viego', `${bossSvg(T)}<div class="mboss">${I.small ? '' : 'World Boss : '}${esc(I.boss)}</div><div class="txt">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div>${e.keys?.length ? faces(e.keys) : ''}`, 4600);
-      if (S().run?.world?.type === T && !I.small) await tuto(T); // le Frog Market s'explique tout seul
+      if (S().run?.world?.type === T) await tuto(T);
+      shut(); if (I.small) visit(); // on arrive devant son étal
       return;
     }
     if (e.step === 'chosen' || e.step === 'target' || e.step === 'freed') { (e.step === 'freed' ? sfx.capture : sfx.corrupt)(); toast(e.title, e.keys?.[0], e.step === 'freed' ? 'gold' : e.step === 'target' ? 'death' : '', e.text); return; }
     if (e.step === 'end') {
+      setTimeout(() => voiceline(champId(I.champ), { bus: 'cine', kind: e.perfect ? 'angry' : 'ban', champ: I.champ }), 900);
       const good = e.tone === 'good' || e.items?.length; if (good) { sfx.we(T, 'good'); if (e.perfect) sfx.shinyCapture(); burst({ n: 150, star: true, colors: [THEMES[T].color, ...GOOD.colors] }); } else sfx.we(T, 'bad');
       const its = [...new Set(e.items || [])];
       await scene(T, `end ${good ? 'win' : e.tone === 'bad' ? 'lose' : ''}`, `${bossSvg(T)}<div class="txt">${esc(e.title)}</div><div class="muted">${esc(e.text)}</div>
         ${its.length ? `<div class="rcards">${its.map((k, i) => `<div class="rcard" style="animation-delay:${0.6 + i * 0.3}s">${itemIco(k, S().items[k]?.icon)}<b>${esc(S().items[k]?.name || k)}</b><span>${k === 'honorBall' ? 'légendaire déjà chez toi' : 'dans ton sac'}</span></div>`).join('')}</div>` : ''}${e.keys?.length ? faces(e.keys) : ''}`, 4800);
+      (await play(T, 'leave'))();
       return;
     }
     if (e.tone === 'good') { sfx.we(T, 'good'); burst({ n: 60, star: true, colors: [THEMES[T].color, ...GOOD.colors] }); } else if (e.tone === 'boss') sfx.we(T, 'ask'); else sfx.we(T, 'bad');
@@ -173,11 +179,11 @@ export function createWorlds({ esc, img, cname, champId, cine, sfx, burst, toast
       <div class="mdl">Tirage normal après la prochaine partie : <b>${s.odds?.missing.length ? 'aucun' : `${Math.round(s.odds.chance * 100)} %`}</b>. ${esc(s.odds?.missing.join(' ') || `À parts égales : ${s.odds.types.map((t) => s.worlds[t].boss).join(', ')}.`)}</div>
       <div class="wdpick">${Object.keys(s.worlds).filter((t) => t !== 'mist').map((t) => `<button class="small ${t === type ? 'on' : ''}" style="${vars(t)}" data-action="worldPick" data-type="${t}" ${cur && t !== type ? 'disabled' : ''}>${ico(t)} ${esc(s.worlds[t].name)}${s.worlds[t].draft ? ' <small>pas en jeu</small>' : ''}</button>`).join('')}</div>
       <div class="mdl">Aller à <span>(l'équipe et les morts nécessaires sont ajoutés tout seuls)</span></div><div class="row">${b('start', 'Horizon', `data-type="${type}" ${w ? 'disabled' : ''}`)}${b('arrive', `Arrivée de ${esc(I.boss)}`, `data-type="${type}" ${w && cur?.phase !== 'horizon' ? 'disabled' : ''}`)}${b('stop', 'Annuler tout', cur ? '' : 'disabled')}<button class="small" data-action="worldTuto" data-type="${type}">Voir le tutoriel</button></div>
-      ${I.small ? '' : `<div class="mdl">Voix de ${esc(I.boss)}</div><div class="row"><button class="small" data-action="worldVoice" data-type="${type}" data-kind="pick">Réplique de sélection (celle de l'arrivée)</button><button class="small" data-action="worldVoice" data-type="${type}" data-kind="ban">Réplique de ban</button></div>`}
+      ${`<div class="mdl">Voix de ${esc(I.boss)}</div><div class="row"><button class="small" data-action="worldVoice" data-type="${type}" data-kind="pick">Réplique de sélection (celle de l'arrivée)</button><button class="small" data-action="worldVoice" data-type="${type}" data-kind="ban">Réplique de ban (départ)</button><button class="small" data-action="worldVoice" data-type="${type}" data-kind="angry">Réplique de colère (run parfaite)</button></div>`}
       <div class="mdl">Jouer une partie avec</div>
       ${wait ? `<div class="mdr"><span>N'importe qui (${esc(I.boss)} arrive juste après)</span>${g('main', 1, 'Victoire')}${g('main', 0, 'Défaite')}</div>` : type === 'list' ? `<div class="mdr"><span>Victoire</span>${g('main', 1, 'Contrat rempli', `data-contract="1" ${off}`)}${g('main', 1, 'Contrat raté', `data-contract="0" ${off}`)}</div><div class="mdr"><span>Défaite</span>${g('main', 0, 'Contrat rempli', `data-contract="1" ${off}`)}${g('main', 0, 'Contrat raté', `data-contract="0" ${off}`)}</div>` : row('main', main) + (['scythe', 'sun', 'ice', 'death'].includes(type) ? row('other', type === 'ice' ? 'Un champion gelé (partie à vide)' : type === 'death' ? 'Un vivant (partie à vide)' : 'Un autre champion') : '')}
       <div class="mdl">Terminer tout de suite avec</div><div class="row">${type === 'ice' ? b('end', 'Aller au sacrifice', 'data-n="0"') : NOTE.map((n, i) => (n == null ? '' : b('end', n, `data-n="${i}" ${off}`))).join('')}</div>
-      ${type === 'market' ? `<div class="mdl">Frog Market</div><div class="row">${b('lucky', cur?.lucky ? 'Prochain tour shiny : oui' : 'Rendre le prochain tour shiny', off)}</div>` : ''}
+      ${type === 'market' ? `<div class="mdl">Le Marché</div><div class="row">${b('lucky', cur?.lucky ? 'Prochain tour shiny : oui' : 'Rendre le prochain tour shiny', off)}</div>` : ''}
       ${type === 'conquest' ? `<div class="mdl">Conquête</div><div class="row">${b('freed', 'Un ami gagne avec la bonne classe', off)}</div>` : ''}
       <div class="mdl">Champion</div><select id="worldChamp">${all.map((c) => `<option value="${esc(c.key)}" ${c.key === champ ? 'selected' : ''}>${esc(cname(c.key))}${c.status === 'dead' ? ' · mort' : c.status === 'revenant' ? ' · réanimé' : ''}${c.exiled ? ' · exilé' : ''}${c.darkin ? ' · Darkin' : ''}${c.ice > 0 ? ' · Glace pure' : ''}${c.ascended ? ' · Transcendé' : ''}</option>`).join('')}</select>
       <div class="row">${[['ice', 'Glace pure'], ['darkin', 'Darkin'], ['ascended', 'Transcendé'], ['revenant', 'Réanimé (mort)'], ['exiled', 'Âme exilée (mort)']].map(([f, l]) => b('flag', l, `data-flag="${f}"`)).join('')}</div>

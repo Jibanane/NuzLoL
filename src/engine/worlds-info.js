@@ -2,17 +2,25 @@
 // L'interface et l'overlay les reçoivent tels quels : changer un texte ici le change partout.
 //   brief  l'event en deux phrases (succès, règles)     when   sa condition, en plus de celles communes à tous
 //   small  un petit event, tiré avec les events ordinaires (il n'occupe pas la place d'un World Event)
+//   terms  les mots surlignés du tutoriel : [mots, explication]. L'explication est un objet du jeu (son nom de code) ou 'Titre|texte'
 //   draft  pas encore en jeu : visible et jouable seulement dans la console admin. Enlève la ligne pour l'activer.
 export const WORLDS = {
   mist: {
     name: 'La Brume noire', boss: 'Viego', champ: 'Viego', icon: '🌫', color: '#34d399', when: '',
     brief: 'Viego corrompt tes champions. Gagne avec eux pour les guérir avant qu\'il ne monte sur la montagne, à la troisième partie.',
+    terms: [
+      ['fragment d\'Isolde', 'Fragment d\'Isolde|La brume ne peut ni corrompre ni emporter celui qui le porte. S\'il perd, le fragment se brise à sa place.'],
+      ['sont corrompus', 'Corrompu|Viego murmure à son oreille. Une victoire avec lui brise l\'emprise.'], ['est corrompu', 'Corrompu|Viego murmure à son oreille. Une victoire avec lui brise l\'emprise.'], ['un corrompu', 'Corrompu|Viego murmure à son oreille. Une victoire avec lui brise l\'emprise.'], ['champion corrompu', 'Corrompu|Viego murmure à son oreille. Une victoire avec lui brise l\'emprise.'],
+      ['Lame du roi déchu', 'ruinedBlade'], ['jauge', 'Jauge de brume|Elle mesure l\'épaisseur de la brume. Elle s\'affiche en haut de la fenêtre de l\'event.'],
+      ['Le PC est fermé', 'PC|C\'est là qu\'attendent les champions qui ne sont pas dans ton équipe. Fermé, tu ne peux échanger personne.'],
+    ],
   },
 
   ice: {
-    name: 'Le Pacte de glace', boss: 'Lissandra', champ: 'Lissandra', icon: '❄', color: '#7dd3fc', when: '',
+    name: 'Le Pacte de Glace', boss: 'Lissandra', champ: 'Lissandra', icon: '❄', color: '#7dd3fc', when: '',
     brief: 'Lissandra gèle un champion par partie. Au bout de 3 parties, tu lui en abandonnes un et elle te laisse un morceau de Glace pure.',
     tagline: 'La Sorcière de glace réclame un sacrifice.',
+    terms: [['glace noire', 'Glace noire|Le champion est bloqué dans ton équipe : ni parties, ni échanges, jusqu\'à la fin du pacte.'], ['Glace pure', 'trueIce'], ['champion gelé', 'Champion gelé|Il est pris dans la glace noire. Tu le reconnais à son cadre de givre.'], ['il meurt', 'Mort|Il rejoint le cimetière, comme après une défaite.']],
     tuto: [
       ['La glace avance', 'Lissandra emprisonne un de tes champions dans la glace noire dès son arrivée, puis un autre après chacune des deux parties suivantes.'],
       ['Impossible de les jouer', 'Un champion gelé reste dans ton équipe, mais tu ne peux ni le jouer, ni le déplacer. Il t\'en restera toujours au moins un de libre.'],
@@ -24,6 +32,7 @@ export const WORLDS = {
     name: 'Le Festival des Masques', boss: 'Kindred', champ: 'Kindred', icon: '🎭', color: '#c4b5fd', when: 'au moins 6 champions vivants',
     brief: 'Pendant 3 parties, chaque victoire peut ramener un mort, et chaque défaite en réclame un deuxième.',
     tagline: 'Agneau et Loup dansent autour de ta montagne.',
+    terms: [['Masque d\'Agneau', 'lambMask'], ['Masque de Loup', 'wolfMask'], ['ramener à la vie', 'Retour à la vie|Il quitte le cimetière et rejoint ton équipe, ou ton PC si elle est pleine.'], ['offrir un autre', 'Offrande|Tu choisis lequel de tes champions Loup emporte. Il meurt.'], ['PC', 'PC|C\'est là qu\'attendent les champions qui ne sont pas dans ton équipe.']],
     tuto: [
       ['Trois parties, deux masques', 'Le festival dure 3 parties. À chacune, soit Agneau est clémente, soit Loup a faim.'],
       ['Une victoire apaise Agneau', 'Tu peux ramener à la vie le dernier champion mort. Si Loup en a emporté deux d\'un coup, tu choisis lequel des deux revient.'],
@@ -32,20 +41,22 @@ export const WORLDS = {
     ],
   },
   death: {
-    name: 'Death Realm', boss: 'Mordekaiser', champ: 'Mordekaiser', icon: '💀', color: '#2ee6d0', when: 'au moins 3 champions morts',
+    name: 'Le Royaume des Morts', boss: 'Mordekaiser', champ: 'Mordekaiser', icon: '💀', color: '#2ee6d0', when: 'au moins 3 champions morts',
     brief: 'Pendant 3 parties, seuls tes champions morts peuvent jouer. Ceux qui gagnent reviennent, ceux qui perdent sont exilés.',
     tagline: 'Les morts ont une dernière bataille à livrer.',
+    terms: [['Masse du Royaume spirituel', 'deathMace'], ['réanimé par Mordekaiser', 'Réanimé par Mordekaiser|Une icône sur sa carte indique combien de parties il lui reste. Ensuite, il retourne parmi les morts.'], ['champions morts', 'Champions morts|Ceux de ton cimetière. Une âme déjà exilée ne peut pas combattre.'], ['Royaume des Morts', 'Âme exilée|Elle flotte au fond du cimetière. Rien ne peut la ramener.']],
     tuto: [
       ['Seuls les morts combattent', 'Pendant 3 parties, tu ne peux jouer que tes champions morts, et chacun une seule fois.'],
       ['Une victoire arrache une âme', 'Le champion joué reviendra à la fin de l\'event, pour autant de parties que tu auras gagné de combats. Il porte alors l\'icône « réanimé par Mordekaiser », ne prend pas de place dans l\'équipe et se joue quand tu veux.'],
-      ['Une défaite l\'exile pour toujours', 'Son âme reste dans le Royaume des morts. Plus aucun objet ni event ne pourra la ramener.'],
+      ['Une défaite l\'exile pour toujours', 'Son âme reste dans le Royaume des Morts. Plus aucun objet ni event ne pourra la ramener.'],
       ['Trois victoires', 'Mordekaiser rejoint ton équipe et te laisse sa Masse du Royaume spirituel : elle échange l\'âme d\'un champion vivant contre celle d\'un mort.'],
     ],
   },
   market: {
-    name: 'Frog Market', boss: 'Tahm Kench', champ: 'TahmKench', icon: '🐸', color: '#fbbf24', small: true, when: '',
+    name: 'Le Marché', boss: 'Tahm Kench', champ: 'TahmKench', icon: '🐸', color: '#fbbf24', small: true, when: '',
     brief: 'Tahm Kench offre jusqu\'à 3 tours de roue, avec 10 fois plus de chances de tomber sur un shiny.',
     tagline: 'Un bateau accoste au pied de la montagne.',
+    terms: [['Pièce d\'or', 'goldCoin'], ['chances de shiny', 'Shiny|Une version rare du champion, qui scintille.'], ['un shiny', 'Shiny|Une version rare du champion, qui scintille.'], ['changer ton équipe', 'Équipe ouverte|Le PC reste ouvert tant que le bateau est à quai.']],
     // ce que la roue coûte ne se dit pas : le joueur le découvre quand Tahm Kench revient
     tuto: [
       ['La roue est gratuite', 'Prends jusqu\'à 3 tours. Chaque tour te donne un champion, avec 10 fois plus de chances de shiny. Tant que le bateau est là, tu peux aussi changer ton équipe.'],
