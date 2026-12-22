@@ -185,7 +185,7 @@ test('Repousse bloque la Team Rocket', () => {
 });
 
 test('console : rank up donne un badge, kill termine la run', () => {
-  let s = started();
+  let s = started(); s.climb = 'ranked';
   s = dev(s, 'rank', { lp: 0 }, { ctx }).state; // Or IV
   const r = dev(s, 'rank', { lp: 400 }, { ctx });
   assert.equal(r.state.lastRank.tier, 'PLATINUM');
