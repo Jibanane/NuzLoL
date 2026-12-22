@@ -57,7 +57,7 @@ Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://lo
 
 Les champions **légendaires** ne tombent plus sur la roue, en drop ou dans un œuf : on les obtient en réussissant un World Event (réglable dans l'onglet Règles). Le bouton « ? » du panneau rouvre le tutoriel.
 
-Après la 20e partie, chaque partie a 3 % de chance de la faire se lever (il faut 4 champions dans l'équipe). Aucun autre event ne tombe tant qu'elle est là, et la fatigue et la négligence sont en pause.
+Elle revient toutes les 8 à 10 parties environ : 4 parties de répit, puis 1 chance sur 2 après chaque partie (il faut 4 champions dans l'équipe). Aucun autre event ne tombe tant qu'elle est là, et la fatigue et la négligence sont en pause.
 
 1. **Approche** : rien n'est annoncé. Un Centre Pokémon ouvre pour une partie, et un banc de brume se devine au loin quand la montagne est tournée dans la bonne direction.
 2. **Arrivée** : un tutoriel explique l'événement, la brume recouvre la montagne, la musique passe en version sombre, le PC ferme, Viego corrompt 2 champions au hasard. La jauge est à 0.

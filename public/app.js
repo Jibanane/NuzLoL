@@ -4,7 +4,7 @@ import { vol, setVolume } from '/audio.js';
 import { musicOn, setMusicOn, setMood } from '/music.js';
 import { ico, itemIco } from '/icons.js';
 import { spriteUrl } from '/sprites.js';
-import { createMist } from '/mist.js';
+import { createMist, CORRUPT_TIP, FRAG_TIP } from '/mist.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -212,6 +212,7 @@ async function nextCine() {
   if (!it.isToast) document.querySelectorAll('#toasts .toast').forEach((t) => t.classList.add('out'));
   if (it.rank === RANK.world) syncWorld();
   try { await it.fn(); } catch { /* animation interrompue */ }
+  onScreen = null; if (it.rank === RANK.world) render(); // le panneau se met à jour après la cinématique
   nextCine();
 }
 // le World Event tel que le joueur l'a vu : la montagne et la musique ne changent qu'à son tour dans la file
@@ -386,7 +387,7 @@ function banners() {
   // la roue et l'Honor Ball ne s'affichent que dans l'onglet Roulette (pastille sur l'onglet)
   if (S.pendingGame) out.push(killsForm());
   if (run.blade) out.push(`<div class="banner bladebar">${itemIco('ruinedBlade')}<b>Lame du roi déchu active</b><span>Le premier adversaire que tu tues et que tu n'as jamais eu est capturé d'office, même si tu perds.</span></div>`);
-  if (run.world && run.status === 'active' && tab !== 'mountain' && tab !== 'team') out.push(mist.panel(run, { compact: true }));
+  if (run.world && run.status === 'active' && tab !== 'mountain') out.push(mist.panel(run, { compact: true }));
   if (run.event) {
     const ev = run.event; const rocket = ev.type === 'teamRocket';
     const ICON = { pc: '🏥', role: '🧭', flash: '⚡', superBall: '🔵', tallGrass: '🌿', rival: '⚔' };
@@ -469,7 +470,7 @@ const byStatus = (st) => Object.values(S.run.champions).filter((c) => (Array.isA
 function teamView() {
   const team = byStatus(['team', 'kidnapped']);
   const size = S.run.rules.team.size;
-  return `${mist.panel(S.run)}<div class="panel teampanel"><h2>Équipe <span class="count">${team.length}/${size}</span> <span class="grow"></span><button class="small" data-action="recap" title="Télécharger une image de ta run">📸 Récap</button></h2>
+  return `<div class="panel teampanel"><h2>Équipe <span class="count">${team.length}/${size}</span> <span class="grow"></span><button class="small" data-action="recap" title="Télécharger une image de ta run">📸 Récap</button></h2>
     <div class="teamwrap">${pickHero()}<div class="grid team2 n${team.length}">${team.map((c) => card(c)).join('')}</div></div></div>
     ${teamInsights(team)}`;
 }
@@ -1114,7 +1115,7 @@ function renderDetail() {
       <div class="lvring"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="44"/><circle class="fg" cx="50" cy="50" r="44" pathLength="100" style="stroke-dasharray:${pct} 100"/></svg><div class="lvin"><small>Niv.</small><b>${c.level}</b></div></div>
       <div class="dtitle grow"><div class="dname">${c.shiny ? PLAT : ''}<span>${esc(c.nickname || cname(c.key))}</span><button class="pen" data-action="nick" data-key="${esc(c.key)}" title="Changer le surnom">${ico('pencil')}</button><button class="favbtn ${run.favorite === c.key ? 'on' : ''}" data-action="favorite" data-key="${esc(c.key)}" title="${run.favorite === c.key ? 'Ton champion favori (clique pour retirer)' : 'En faire ton champion favori : photo de profil et perso sur la montagne'}">${ico('star')}</button></div>
         <div class="dsub">${c.nickname ? `<b>${esc(cname(c.key))}</b> · ` : ''}${esc(ch.title || '')}${c.stage ? ` <span class="gold">${'★'.repeat(c.stage)}</span>` : ''}</div>
-        <div class="row" style="margin-top:10px;gap:6px"><span class="stpill st-${esc(c.status)}" data-tip="${esc(tipInfo(statusFr(c), statusTip(c)))}">${esc(statusFr(c))}</span>${c.corrupted && !captive(c) && c.status !== 'dead' ? '<span class="tag corrupt" data-tip="info:Corrompu|Gagne une partie avec lui pour le guérir et obtenir un fragment d\'Isolde.">Corrompu</span>' : ''}${c.fragment && c.status !== 'dead' ? '<span class="tag fragm" data-tip="info:Fragment d\'Isolde|Immunisé contre la corruption et les enlèvements. À sa prochaine défaite, le fragment disparaît à sa place.">Fragment d\'Isolde</span>' : ''}${(ch.tags || []).map((t) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(ROLE_FR[t] || t)}</span>`).join('')}
+        <div class="row" style="margin-top:10px;gap:6px"><span class="stpill st-${esc(c.status)}" data-tip="${esc(tipInfo(statusFr(c), statusTip(c)))}">${esc(statusFr(c))}</span>${c.corrupted && !captive(c) && c.status !== 'dead' ? `<span class="tag corrupt" data-mtip="bad" data-tip="${CORRUPT_TIP}">Corrompu</span>` : ''}${c.fragment && c.status !== 'dead' ? `<span class="tag fragm" data-mtip="frag" data-tip="${FRAG_TIP}">Fragment d'Isolde</span>` : ''}${(ch.tags || []).map((t) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(ROLE_FR[t] || t)}</span>`).join('')}
         <span class="tag" data-tip="${esc(tipInfo(SOURCES[c.source] || c.source, SOURCE_TIP[c.source] ? `${SOURCE_TIP[c.source]} Capturé à la partie ${c.caughtGame}.` : `Capturé à la partie ${c.caughtGame}.`))}">${esc(SOURCES[c.source] || c.source)} · partie ${c.caughtGame}</span>${c.legendary ? `<span class="tag legend" data-tip="${esc(tipInfo('Légendaire', 'Champion rare tiré à la roulette : il compte double pour certains succès.'))}">🌟 Légendaire</span>` : ''}${skinFor(c.key, c.stage) ? `<span class="tag gold" data-tip="${esc(tipInfo('Skin d\'évolution', 'Skin débloqué en faisant évoluer ce champion.'))}">🎨 ${esc(skinFor(c.key, c.stage).name)}</span>` : ''}${titleChips(c)}${run.rules.multiplayer.soulLink ? `<span class="tag" data-tip="${esc(tipInfo('Lien d\'âme', 'Si ce champion meurt, son partenaire lié chez ton coéquipier meurt aussi.'))}">Lien d'âme n°${c.link + 1}</span>` : ''}</div></div>
     </div>
     <div class="dbody">
@@ -1648,13 +1649,15 @@ document.addEventListener('pointerover', (e) => {
     const it = S?.items?.[tp] || (tp.startsWith('ribbons:') ? ribbonTip(tp.slice(8)) : null) || (tp.startsWith('ribbon:') ? { name: 'Rubans', icon: '', text: tp.slice(7) } : info ? { name: info[0], text: info.slice(1).join('|'), info: true } : null); if (!it || !t.isConnected) return;
     const r = t.getBoundingClientRect();
     const d = document.createElement('div'); d.id = 'itemTip';
+    const mt = t.dataset.mtip; if (mt) d.className = `mtip ${mt}`; // World Event : bulle prise dans la brume
     if (it.ribbons) d.classList.add('rtip');
     if (it.ribbons) d.innerHTML = it.html; else d.innerHTML = `<div class="tiph">${it.info ? '' : itemIco(t.dataset.tip, it.icon)}<b>${esc(it.name)}</b>${it.rarity ? `<span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(cap(it.rarity))}</span>` : ''}</div><div>${esc(it.text)}</div>`;
+    if (mt) d.insertAdjacentHTML('afterbegin', '<div class="mfx"><i></i><i></i></div>');
     document.body.append(d);
     const w = d.offsetWidth; d.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; d.style.top = `${r.top - d.offsetHeight - 10}px`;
     if (r.top - d.offsetHeight - 10 < 8) d.style.top = `${r.bottom + 10}px`;
-    sfx.vwip();
-  }, 500);
+    (mt === 'bad' ? sfx.whisper : mt ? sfx.isolde : sfx.vwip)();
+  }, t.dataset.mtip ? 180 : 500);
 });
 document.addEventListener('pointerout', (e) => {
   if (!tipEl || tipEl.contains(e.relatedTarget)) return;
@@ -1776,7 +1779,7 @@ async function fragmentAnim(key) {
   sfx.shake();
   await overlayCine(`<div class="reveal"><div class="sash"><img src="${img(key)}" alt=""><span class="fragico">${ico('fragment')}</span></div><div class="txt">${esc(cname(key))} est sauvé !</div><div class="muted">Son fragment d'Isolde a disparu à sa place.</div></div>`, 'evolution', 2600);
 }
-const mist = createMist({ esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
+const mist = createMist({ busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
 async function sashAnim(key) {
   sfx.shake();
   await overlayCine(`<div class="reveal"><div class="sash"><img src="${img(key)}" alt=""><span>🥋</span></div><div class="txt">${esc(cname(key))} tient bon !</div><div class="muted">La Ceinture Force s'est brisée à sa place.</div></div>`, 'evolution', 2600);

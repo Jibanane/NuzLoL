@@ -897,6 +897,8 @@ export function normalize(state) {
   s.bag ||= { superBall: 0, honorBall: 0, repel: 0, candy: 0 };
   s.boost ||= {};
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
+  // runs commencées avec l'ancien rythme des World Events : on passe au nouveau, sauf réglage personnel
+  if (s.rules.mist.chance === 0.03 && s.rules.mist.cooldown === 20) Object.assign(s.rules.mist, { chance: DEFAULT_RULES.mist.chance, cooldown: DEFAULT_RULES.mist.cooldown });
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
   // v5.3 : nerf de l'XP pour les runs déjà commencées (gains par kill réduits)
