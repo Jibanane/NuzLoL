@@ -198,7 +198,7 @@ function scheduleAutoSpin() {
 function publishView() {
   if (!store.room || !store.run) return;
   const v = E.publicView(store.run);
-  v.achievements = Object.keys(store.run.achievements || {}).length;
+  v.achievements = Object.keys(store.run.achievements || {}).filter((id) => ACH[id]).length;
   v.hardcore = !!store.run.rules.hardcore;
   room.publish(v);
 }

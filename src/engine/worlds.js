@@ -609,7 +609,7 @@ export const captorName = (c) => (c.kidnappedBy === 'viego' ? 'Viego' : WORLDS[c
 export function revenantAfterGame(s, me, { now, ctx, effects }) {
   if (me.status !== 'revenant') return;
   if (--me.revenantLeft > 0) return;
-  Object.assign(me, { status: 'dead', diedAt: now, diedGame: s.counters.counted, deathReason: 'fin du sursis de Mordekaiser' });
+  Object.assign(me, { status: 'dead', diedAt: now, diedGame: s.counters.counted, deathReason: 'fin du sursis de Mordekaiser', diedWorld: 'death' });
   log(s, now, 'death', `Le sursis de ${nameOf(ctx, me.key)} est terminé : il retourne parmi les morts.`, { key: me.key });
   effects.push({ type: 'revenantEnd', key: me.key });
 }

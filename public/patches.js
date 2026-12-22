@@ -18,6 +18,8 @@ export const PATCHES = [
       'Les World Boss parlent quand ils arrivent, et ils peuvent rejoindre ton équipe.',
       'De nouveaux succès récompensent les runs parfaites de chaque event.',
       'De nouveaux objets, à donner d\'un clic : l\'objet suit ta souris jusqu\'au champion.',
+      'Le cimetière est refait : chaque tombe porte la raison et la date de la mort, et son allure dépend de ce qui a tué le champion.',
+      'Le cimetière change de décor pendant les events, et les âmes exilées par Mordekaiser y errent.',
       'Ce patchnote, avec un bouton en haut à droite pour le retrouver.',
     ],
     better: [
@@ -26,11 +28,14 @@ export const PATCHES = [
       'Ton rang se met à jour en direct, même quand le suivi est coupé.',
       'Les parties jouées sans suivi apparaissent dans le résumé de fin de session.',
       'Les légendaires ont un halo bleu platine.',
+      'Renommer un champion ou graver une épitaphe s\'ouvre dans une vraie fenêtre du jeu.',
       'La tente Maître reste grise tant que tu ne l\'as pas atteinte.',
     ],
     fixes: [
       'L\'overlay est plus léger : il ne sollicite plus la carte graphique.',
       'NuzLoL tourne au ralenti quand tu es sur LoL.',
+      'Mordekaiser, son trône et son château restent en place quand la montagne tourne.',
+      'Les tombes sont plantées dans le sol et apparaissent toutes ensemble.',
       'La roue ne dévoile plus le champion avant de s\'arrêter.',
       'Les animations de fin de partie passent l\'une après l\'autre, sans se chevaucher.',
       'Les hautes herbes et le ballon passent bien derrière la montagne.',
@@ -102,5 +107,13 @@ export const PATCHES = [
 ];
 export const VERSION = PATCHES[0].version;
 export const minor = (v) => String(v || '').split('.').slice(0, 2).join('.');
+// la dernière grosse mise à jour (X.0) : c'est elle que le bouton ouvre
+export const majorIndex = (list = PATCHES) => Math.max(0, list.findIndex((p) => /^\d+\.0\./.test(p.version)));
+// ce qui s'ouvre au lancement. Une seule version de retard : elle seule. Plusieurs : la grosse mise à jour, puis la dernière.
+export function catchUp(seen, list = PATCHES) {
+  if (announce(seen, list[0].version) !== 'open') return [];
+  const at = list.findIndex((p) => minor(p.version) === minor(seen)); const big = majorIndex(list);
+  return big === 0 || at === 1 ? [0] : [big, 0];
+}
 // au lancement : une version avec des ajouts s'annonce seule, une version de bugs se contente d'une pastille
 export const announce = (seen, now = VERSION) => (seen === now ? null : minor(seen) === minor(now) ? 'dot' : 'open');

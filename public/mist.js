@@ -29,6 +29,7 @@ function fogTexture(size = 256) {
   }
   x.putImageData(d, 0, 0); document.documentElement.style.setProperty('--fogtex', `url(${c.toDataURL()})`);
 }
+export const MIST_TOP = '<div class="mist-top" aria-hidden="true"><div class="mfx"><i></i><i></i></div></div>'; // la bordure de la Brume : elle coule du haut de la fenêtre
 export const FOG = '<div class="mfx" aria-hidden="true"><i></i><i></i></div>';
 // jauge : un tube de brume, qui se remplit de « from » à « to »
 export function gaugeTube(from, to) {
@@ -149,7 +150,7 @@ export function createMist({ champId, trophies, busy, esc, img, cname, cine, sfx
     const g = gaugeNow(w);
     const tale = story(run, bad);
     const must = w.phase === 'viego' && ['duel', 'forced'].includes(w.choice.mode) ? w.choice.keys : [];
-    return `<section class="panel mistpanel ph-${w.phase}">${FOG}<div class="mhead"><div class="mtitle"><h2>World Event</h2><p>La Brume noire</p></div>
+    return `<section class="panel mistpanel ph-${w.phase}">${FOG}${MIST_TOP}<div class="mhead"><div class="mtitle"><h2>World Event</h2><p>La Brume noire</p></div>
         <div class="mgauge g${Math.min(3, g.to)}"><div class="mgl"><span>Jauge de brume</span><b>${g.to}</b><button class="mhelp" data-action="mistTuto" aria-label="Revoir l'explication du World Event" title="Comment ça marche ?">?</button></div>${gaugeTube(g.from, g.to)}</div></div>
       ${trail(w)}
       <div class="mfoot"><div class="mstory"><p>${tale[0]}</p><p>${tale.slice(1).join(' ')}</p></div><div class="mside">${must.length ? `<div class="mpics">${must.map((k) => pic(k, 'bad')).join('')}</div>` : ''}${trophies('mist')}</div></div></section>`;

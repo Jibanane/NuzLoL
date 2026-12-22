@@ -1548,42 +1548,6 @@ body.fxtrans img:not(.ld):not(.pbimg) { background: linear-gradient(90deg, #1b24
 .ss-mini.dead img { filter: grayscale(1) brightness(.7); } .ss-mini i { position: absolute; top: -6px; right: -4px; color: #e5e7eb; font-style: normal; font-size: 12px; }
 .sessbox > button { margin-top: 14px; }
 
-/* ---------- Cimetière pixel art ---------- */
-.cemetery { position: relative; overflow: hidden; padding-bottom: 42px; background: linear-gradient(#0a0f24 0%, #141b3a 55%, #1d2347 100%); border-color: #2a3366; min-height: 300px; }
-.cm-sky { position: absolute; inset: 0; pointer-events: none; }
-.cm-stars { position: absolute; inset: 0; opacity: .8; background-image: radial-gradient(1.5px 1.5px at 8% 14%, #fff 99%, transparent), radial-gradient(1.5px 1.5px at 23% 34%, #c7d2fe 99%, transparent), radial-gradient(2px 2px at 41% 9%, #fff 99%, transparent), radial-gradient(1.5px 1.5px at 57% 26%, #e0e7ff 99%, transparent), radial-gradient(1.5px 1.5px at 69% 6%, #fff 99%, transparent), radial-gradient(2px 2px at 88% 19%, #fef3c7 99%, transparent), radial-gradient(1.5px 1.5px at 94% 40%, #fff 99%, transparent), radial-gradient(1.5px 1.5px at 33% 48%, #a5b4fc 99%, transparent); animation: cmtw 4s steps(2) infinite; }
-@keyframes cmtw { 50% { opacity: .45; } }
-.cm-moon { position: absolute; top: 18px; right: 34px; width: 44px; height: 44px; background: #fef3c7; box-shadow: 0 0 30px 6px #fde68a55; clip-path: polygon(30% 0, 70% 0, 70% 10%, 90% 10%, 90% 30%, 100% 30%, 100% 70%, 90% 70%, 90% 90%, 70% 90%, 70% 100%, 30% 100%, 30% 90%, 10% 90%, 10% 70%, 0 70%, 0 30%, 10% 30%, 10% 10%, 30% 10%); }
-.cm-moon::after { content: ''; position: absolute; left: 30%; top: 30%; width: 20%; height: 20%; background: #f5deb0; box-shadow: 14px 9px 0 -2px #f5deb0; }
-.cm-fog { position: absolute; left: -20%; right: -20%; bottom: 30px; height: 70px; background: radial-gradient(50% 60% at 30% 60%, #94a3b822, transparent), radial-gradient(40% 50% at 75% 50%, #94a3b81c, transparent); animation: cmfog 14s ease-in-out infinite alternate; }
-@keyframes cmfog { to { transform: translateX(8%); } }
-.cm-title { position: relative; font-size: 22px; color: #e0e7ff; text-shadow: 0 2px 0 #000; }
-.cm-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 42px; background: linear-gradient(#1f3d2b 0 6px, #173022 6px 12px, #2b2116 12px); box-shadow: 0 -4px 0 #2f5a3d inset; }
-.cm-ground::before { content: ''; position: absolute; left: 0; right: 0; top: -6px; height: 6px; background: repeating-linear-gradient(90deg, #2f5a3d 0 6px, transparent 6px 10px, #2f5a3d 10px 12px, transparent 12px 20px); }
-.cm-yard { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: 44px 30px; padding: 18px 10px 0; }
-.tomb { position: relative; width: 150px; display: flex; flex-direction: column; align-items: center; cursor: pointer; animation: tombin .5s cubic-bezier(.2,1.4,.4,1) backwards; animation-delay: var(--d); }
-@keyframes tombin { from { transform: translateY(18px); opacity: 0; } }
-.tomb .stone { position: relative; width: 132px; min-height: 168px; padding: 16px 10px 12px; display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; background: linear-gradient(90deg, #8b93a7 0 8px, #9aa3b8 8px calc(100% - 10px), #6b7389 calc(100% - 10px)); clip-path: polygon(24% 0, 76% 0, 76% 4%, 88% 4%, 88% 9%, 94% 9%, 94% 16%, 100% 16%, 100% 100%, 0 100%, 0 16%, 6% 16%, 6% 9%, 12% 9%, 12% 4%, 24% 4%); filter: drop-shadow(0 4px 0 #0007); transition: transform .2s; }
-.tomb:hover .stone { transform: translateY(-4px); }
-.tomb .stone::before { content: ''; position: absolute; inset: auto 0 0 0; height: 10px; background: #5d6479; }
-.tomb.shiny .stone { background: linear-gradient(90deg, #c9b37a 0 8px, #e3cf96 8px calc(100% - 10px), #a68f58 calc(100% - 10px)); }
-.tomb.gone .stone { background: linear-gradient(90deg, #7a5a3a 0 8px, #8f6a44 8px calc(100% - 10px), #5e4329 calc(100% - 10px)); clip-path: polygon(0 10%, 50% 0, 100% 10%, 100% 100%, 0 100%); }
-.tomb .rip { font-family: 'Pixelify Sans', Inter, sans-serif; font-weight: 700; font-size: 15px; letter-spacing: 2px; color: #3f4556; text-shadow: 0 1px 0 #c3cad9; }
-.tomb .tav img { width: 40px; height: 40px; border: 3px solid #4b5163; image-rendering: pixelated; filter: grayscale(.85) contrast(1.05) brightness(.95); }
-.tomb.shiny .tav img { filter: sepia(.6) saturate(1.4); border-color: #7c6630; }
-.tomb .tnm { font-family: 'Pixelify Sans', Inter, sans-serif; font-size: 16px; color: #1f2433; line-height: 1.05; text-shadow: 0 1px 0 #c3cad9; }
-.tomb .tsub { font-size: 10px; color: #3f4556; margin-top: -2px; }
-.tomb .tmeta { font-size: 10.5px; font-weight: 700; color: #3f4556; }
-.tomb .tep { font-size: 11px; color: #262b3a; line-height: 1.2; padding: 0 2px; } .tomb .tadd { color: #4b5163; opacity: .7; font-style: italic; }
-.tomb .tpen { position: absolute; top: 18px; right: 10px; width: 22px; height: 22px; padding: 0; border-radius: 6px; background: #4b5163; color: #e5e7eb; border: 0; font-size: 12px; opacity: 0; transition: opacity .2s; }
-.tomb:hover .tpen { opacity: 1; }
-.tomb .mound { width: 150px; height: 12px; margin-top: -2px; background: linear-gradient(#4a3826 0 4px, #3a2c1d 4px); clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%); }
-.tomb .candle { position: absolute; bottom: 30px; right: -4px; width: 8px; height: 16px; background: #f5f0e1; box-shadow: inset -2px 0 0 #d6ceb5; }
-.tomb .candle i { position: absolute; left: 1px; top: -10px; width: 6px; height: 9px; background: #fbbf24; box-shadow: 0 0 10px 4px #fbbf2466; clip-path: polygon(50% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%); animation: candleflick .9s steps(3) infinite; animation-delay: var(--d); }
-@keyframes candleflick { 33% { transform: scale(.85, 1.1) translateX(-1px); background: #f59e0b; } 66% { transform: scale(1.05, .9) translateX(1px); background: #fde68a; } }
-.tomb .tcause { position: absolute; top: calc(100% + 12px); white-space: nowrap; font-size: 11px; color: #c7d2fe; text-shadow: 0 1px 0 #000; font-weight: 600; text-align: center; position: relative; z-index: 1; }
-.cm-empty { position: relative; display: flex; flex-direction: column; align-items: center; padding: 20px 0 10px; color: #a5b4fc; }
-.tomb.ghost { opacity: .35; cursor: default; } .tomb.ghost .stone { min-height: 110px; justify-content: center; }
 /* v5.1 : balls centrées sur la barre, texte collé dessous */
 .steps .sline { top: 33px; }
 .steps .step .sdot.sball { margin-bottom: 0; }
@@ -1929,7 +1893,6 @@ body[data-event="we-time"] .evb-p { animation-name: evtime; } @keyframes evtime 
 .card.frozen, .tslot.frozen { border-color: #7dd3fc !important; box-shadow: 0 0 0 1px #0369a1, 0 0 22px rgba(125,211,252,.35) !important; } .card.frozen img.portrait { filter: saturate(.35) brightness(1.15) hue-rotate(160deg); }
 .card.frozen > .art, .tslot.frozen::after { content: ""; display: block !important; position: absolute; inset: 0; opacity: 1 !important; border-radius: inherit; pointer-events: none; background: linear-gradient(135deg, rgba(224,242,254,.5), transparent 22% 60%, rgba(186,230,253,.4) 62% 66%, transparent 68%), linear-gradient(200deg, rgba(125,211,252,.5), rgba(12,74,110,.45)) !important; }
 .card.revenant { border-color: #2ee6d0 !important; box-shadow: 0 0 20px rgba(46,230,208,.25) !important; } .card.revenant img.portrait { filter: saturate(.4) sepia(.35) hue-rotate(40deg); } .revh { display: flex; align-items: center; gap: 8px; margin: 18px 0 10px; font-size: 18px; } .revh .ic { width: 20px; height: 20px; color: #2ee6d0; }
-.tomb.exiled .stone { filter: grayscale(1) brightness(.6); } .tomb.exiled .candle { display: none; }
 .card .src-world, .card .src-market, .card .src-list { background: rgba(245,197,66,.16); color: #fde68a; }
 
 /* cinématiques */
@@ -1973,3 +1936,6 @@ body[data-event="we-time"] .evb-p { animation-name: evtime; } @keyframes evtime 
 .turns .got { cursor: pointer; transition: scale .15s, box-shadow .15s, border-color .15s; } .turns .got:hover, .turns .got:focus-visible { scale: 1.14; border-color: #fff !important; box-shadow: 0 0 26px rgba(253,230,138,.85); outline: 0; } .turns li:has(.got:hover) small { color: #fff; }
 body:has(#weAsk) #detail { z-index: 130; }
 .sr-off { flex: none; white-space: nowrap; margin-left: 8px; }
+
+/* Brume noire : la brume qui coule du haut des fenêtres, à la place d'une bordure */
+.mist-top { position: absolute !important; z-index: 0; inset: 0 0 auto; height: 110px; overflow: hidden; pointer-events: none; opacity: .9; border-radius: inherit; -webkit-mask: linear-gradient(#000 15%, transparent); mask: linear-gradient(#000 15%, transparent); }

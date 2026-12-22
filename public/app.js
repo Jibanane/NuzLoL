@@ -6,8 +6,9 @@ import { musicOn, setMusicOn, setMood } from '/music.js';
 import { ico, itemIco } from '/icons.js';
 import { spriteUrl } from '/sprites.js';
 import { voiceline } from '/voice.js';
-import { createMist, CORRUPT_TIP, FRAG_TIP } from '/mist.js';
+import { createMist, CORRUPT_TIP, FRAG_TIP, FOG, MIST_TOP } from '/mist.js';
 import { createWorlds, isWorld } from '/worlds.js';
+import { edge, skinOf } from '/stages.js';
 import { createItemUse } from '/useitem.js';
 import { THEMES as WORLD_THEMES, bossSvg } from '/bosses.js';
 import { createPatchnote } from '/patchnote.js';
@@ -728,31 +729,36 @@ function pixelate(url, n = 18) {
   return null;
 }
 const pxImg = (url) => { const d = pixelate(url); return `<img class="pxi ${d ? 'px' : ''}" data-src="${esc(url)}" src="${esc(d || url)}" alt="">`; };
+// Ce qui l'a emporté donne son allure à la tombe. Les morts d'avant cette version n'ont que la raison écrite.
+const tombKind = (c) => c.diedWorld || (c.spectre || /Viego/.test(c.deathReason) ? 'mist' : /Lissandra/.test(c.deathReason) ? 'ice' : /Loup/.test(c.deathReason) ? 'masks' : /Tahm Kench/.test(c.deathReason) ? 'market' : /Mordekaiser/.test(c.deathReason) ? 'death' : '');
+const TOMB_ICO = { ice: 'ice', mist: 'mist', masks: 'masks', death: 'death', market: 'market' };
+const SKYLINE = `<svg class="cm-far" viewBox="0 0 1000 130" preserveAspectRatio="xMidYMax slice" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 92h60v-6h70v-8h90v8h80v-10h120v6h90v-10h130v8h110v-6h90v10h80v-6h80v52H0z"/><path d="M470 84V44h12V30h10V16h6V4h4v12h6v14h10v14h12v40zM532 84V56h48v-8h8v8h12v28zM120 84V58h-14v-6h14V40h-8v-6h8V22h5v20h12v6h-12v10h10v6h-10v20zM806 84V60h-10v-6h10V38h-12v-6h12V20h5v26h14v6h-14v12h8v6h-8v14zM250 88V72h-8v-6h8v-8h6v8h8v6h-8v16zM690 86V72h-8v-6h8v-8h6v8h8v6h-8v14zM900 90V78h-6v-5h6v-7h5v7h6v5h-6v12z"/><path class="lit" d="M487 52h6v10h-6zM548 64h5v8h-5zM572 64h5v8h-5z"/></svg>`;
 function deadView() {
   const d = byStatus(['dead', 'gone']).sort((a, b) => (b.diedAt || 0) - (a.diedAt || 0));
+  const lost = d.filter((c) => c.status === 'dead' && c.exiled), buried = d.filter((c) => !lost.includes(c)); // les âmes exilées n'ont pas de tombe : elles errent au fond
+  const ev = misty(S.run.world)?.type || '';
   const reason = (c) => c.status === 'gone' ? 'Parti de la pension' : c.deathReason ? cap(c.deathReason) : 'Tombé au combat';
+  const day = (c) => (c.diedAt ? new Date(c.diedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
   const tomb = (c, i) => {
-    const nm = esc(c.nickname || cname(c.key));
-    const gone = c.status === 'gone';
-    return `<div class="tomb ${c.exiled ? 'exiled' : ''} ${gone ? 'gone' : ''} ${c.shiny ? 'shiny' : ''}" data-action="detail" data-key="${esc(c.key)}" style="--d:${(i % 7) * 0.37}s">
+    const nm = esc(c.nickname || cname(c.key)), gone = c.status === 'gone', k = gone ? '' : tombKind(c);
+    return `<div class="cm-tomb ${k ? `k-${k}` : ''} ${gone ? 'gone' : ''} ${c.shiny ? 'shiny' : ''}" data-action="detail" data-key="${esc(c.key)}" style="--d:${(i % 7) * 0.37}s">
       <div class="stone">
-        <span class="rip">${c.exiled ? 'EXILÉ' : gone ? 'ADIEU' : 'R.I.P'}</span>
+        <span class="rip">${k && TOMB_ICO[k] ? ico(TOMB_ICO[k]) : ''}${gone ? 'ADIEU' : 'R.I.P'}</span>
         <span class="tav">${pxImg(img(c.key))}</span>
         <b class="tnm">${c.shiny ? '✦ ' : ''}${nm}</b>
-        ${c.nickname ? `<small class="tsub">${esc(cname(c.key))}</small>` : ''}
-        <span class="tmeta">Niv. ${c.level} · ${c.games} partie${c.games > 1 ? 's' : ''}</span>
-        <em class="tep">${c.epitaph ? `« ${esc(c.epitaph)} »` : gone ? '' : '<span class="tadd">graver une épitaphe…</span>'}</em>
-        ${gone ? '' : `<button class="tpen" data-action="epitaph" data-key="${esc(c.key)}" title="Épitaphe">✎</button>`}
+        <span class="twhy">${esc(reason(c))}</span>
+        ${day(c) ? `<time>${day(c)}</time>` : ''}
+        ${gone ? '' : `<button class="tep ${c.epitaph ? '' : 'tadd'}" data-action="epitaph" data-key="${esc(c.key)}" title="Graver une épitaphe">${c.epitaph ? `« ${esc(c.epitaph)} »` : 'Graver une épitaphe'}</button>`}
       </div>
-      <div class="mound"></div>
-      ${gone ? '' : '<span class="candle"><i></i></span>'}
-      <div class="tcause">${esc(reason(c))}${c.diedAt ? ` · ${new Date(c.diedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}` : ''}</div>
+      <div class="mound"></div>${gone ? '' : '<span class="candle"><i></i></span>'}${ev === 'death' ? '<span class="wisps"><i></i><i></i><i></i></span>' : ''}
     </div>`;
   };
-  return `<div class="panel cemetery"><div class="cm-sky"><span class="cm-moon"></span><span class="cm-stars"></span><span class="cm-fog"></span></div>
+  const soul = (c, i) => `<button class="cm-soul" data-action="detail" data-key="${esc(c.key)}" style="left:${5 + ((i * 37.7) % 84)}%;top:${10 + ((i * 41) % 62)}px;--d:${-(i * 1.7)}s" data-tip="${esc(tipInfo('Âme exilée', 'Mordekaiser a gardé son âme. Elle ne reviendra plus.'))}"><span>${pxImg(img(c.key))}</span><b>${esc(c.nickname || cname(c.key))}</b></button>`;
+  return `<div class="panel cemetery ${ev ? `ev-${ev} ${skinOf(ev)}` : ''} ${lost.length ? 'haunted' : ''}" ${ev ? `style="--wc:${WORLD_THEMES[ev].color}"` : ''}><div class="cm-sky"><span class="cm-stars"></span><span class="cm-moon"></span></div>${SKYLINE}<div class="cm-ground"></div>${ev === 'mist' ? MIST_TOP : ev ? edge(ev) : ''}
     <h2 class="cm-title">Cimetière <span class="count">${d.length}</span></h2>
-    ${d.length ? `<div class="cm-yard">${d.map(tomb).join('')}</div>` : '<div class="cm-empty"><div class="tomb ghost"><div class="stone"><span class="rip">ICI</span><span class="tmeta">personne</span></div><div class="mound"></div></div><p>Personne n\'est tombé. Pour l\'instant.</p></div>'}
-    <div class="cm-ground"></div></div>`;
+    ${lost.length ? `<div class="cm-souls">${lost.map(soul).join('')}</div>` : ''}
+    ${buried.length ? `<div class="cm-yard">${buried.map(tomb).join('')}</div>` : lost.length ? '<div class="cm-yard"></div>' : '<div class="cm-empty"><div class="cm-tomb ghost"><div class="stone"><span class="rip">ICI</span><span class="twhy">Personne</span></div><div class="mound"></div></div><p>Personne n\'est tombé. Pour l\'instant.</p></div>'}
+    <div class="cm-air" aria-hidden="true">${ev === 'mist' ? FOG : ''}</div></div>`;
 }
 function bagView() {
   const run = S.run;
@@ -1801,6 +1807,28 @@ function checkNick() {
   setTimeout(() => m.querySelector('input')?.focus(), 50);
 }
 
+// ---------- petites fenêtres : écrire un texte, confirmer ----------
+// Rendent une promesse : le texte (ou true) si on valide, null si on annule.
+function askBox(cls, html, read) {
+  return new Promise((done) => {
+    $('#askModal')?._end(null);
+    const m = document.createElement('div'); m.id = 'askModal'; m.className = 'modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    m.innerHTML = `<form class="box ${cls}">${html}</form>`; const f = m.firstChild, from = document.activeElement;
+    const end = (v) => { if (!m.isConnected || m.classList.contains('fading')) return; removeEventListener('keydown', key, true); m.classList.add('fading'); if (v == null) sfx.close(); else sfx.item(); setTimeout(() => { m.remove(); from?.focus?.({ preventScroll: true }); }, 180); done(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); end(null); } else if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#askModal textarea')) { e.preventDefault(); f.requestSubmit(); } };
+    m._end = end; addEventListener('keydown', key, true);
+    f.addEventListener('submit', (e) => { e.preventDefault(); e.stopPropagation(); end(read(f)); });
+    m.addEventListener('click', (e) => { if (e.target === m || e.target.closest('[data-no]')) end(null); });
+    m.addEventListener('pointerover', (e) => { if (e.target.closest('button') && !e.target.closest('button').contains(e.relatedTarget)) sfx.hover(); });
+    document.body.append(m); sfx.open(); const t = f.querySelector('input, textarea') || f.querySelector('.primary'); setTimeout(() => { t.focus(); t.select?.(); }, 40);
+  });
+}
+const askNick = (c) => askBox(`nickbox ${c.shiny ? 'plat' : ''}`, `<img src="${img(c.key)}" alt=""><h2>${c.shiny ? PLAT : ''}Renomme ${esc(c.nickname || cname(c.key))}</h2>
+  <input name="v" maxlength="24" autocomplete="off" placeholder="${esc(cname(c.key))}" value="${esc(c.nickname || '')}" aria-label="Surnom"><div class="askrow"><button type="button" data-no>Annuler</button><button class="primary" type="submit">Valider</button></div>`, (f) => f.v.value.trim());
+const askEpitaph = (c) => askBox('epibox', `<div class="epistone k-${tombKind(c)}"><span class="rip">R.I.P</span><span class="tav">${pxImg(img(c.key))}</span><b class="tnm">${esc(c.nickname || cname(c.key))}</b>
+  <textarea name="v" maxlength="80" rows="3" placeholder="Quelques mots pour lui…" aria-label="Épitaphe">${esc(c.epitaph || '')}</textarea></div><div class="askrow"><button type="button" data-no>Annuler</button><button class="primary" type="submit">Graver</button></div>`, (f) => f.v.value.replace(/\s+/g, ' ').trim());
+const askOk = (title, text, ok = 'Confirmer') => askBox('okbox', `<h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}<div class="askrow"><button type="button" data-no>Annuler</button><button class="primary" type="submit">${esc(ok)}</button></div>`, () => true);
+
 // ---------- frise de la run ----------
 function timeline() {
   const ICON = { capture: '🔴', death: '☠', badge: '🏅', evolution: '✨', event: '🎲', achievement: '🏆', run: '🎬' };
@@ -2004,7 +2032,7 @@ document.addEventListener('click', async (ev) => {
     if (a === 'detail') { detailKey = key; sfx.open(); renderDetail(); if (S.run.champions[key]?.shiny) setTimeout(() => sfx.shling(), 320); }
     else if (a === 'closeDetail') closeDetail();
     else if (a === 'introGo') { if (!document.getElementById('intro')) startIntro(false); }
-    else if (a === 'newRunPrompt') { if (confirm('Lancer une nouvelle run ?')) { await api('/api/run/new', {}); setTimeout(() => startIntro(false), 500); } }
+    else if (a === 'newRunPrompt') { if (await askOk('Lancer une nouvelle run ?', '', 'C\'est parti')) { await api('/api/run/new', {}); setTimeout(() => startIntro(false), 500); } }
     else if (a === 'wheel') { if (!wheelOpen) await api('/api/run/wheel'); }
     else if (a === 'honorMode') { honorMode = !honorMode; sfx.click(); render(); }
     else if (a === 'honor') { if (!honorMode) return; honorMode = false; await api('/api/run/wheel', { choose: key }); }
@@ -2069,20 +2097,20 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'tutoEnd') showTuto(TUTO.length);
     else if (a === 'devRival') await api('/api/dev', { action: 'rival', lp: Number(el.dataset.lp) });
     else if (a === 'candyOn') await api('/api/run/item', { item: 'candy', key });
-    else if (a === 'nick') { const v = prompt(`Surnom pour ${cname(key)} :`, S.run.champions[key].nickname || ''); if (v != null) await api('/api/run/text', { key, field: 'nickname', value: v }); }
-    else if (a === 'epitaph') { const v = prompt(`Épitaphe pour ${cname(key)} :`, S.run.champions[key].epitaph || ''); if (v != null) await api('/api/run/text', { key, field: 'epitaph', value: v }); }
+    else if (a === 'nick') { const v = await askNick(S.run.champions[key]); if (v != null) await api('/api/run/text', { key, field: 'nickname', value: v }); }
+    else if (a === 'epitaph') { const v = await askEpitaph(S.run.champions[key]); if (v != null) await api('/api/run/text', { key, field: 'epitaph', value: v }); }
     else if (a === 'skipGame') await api('/api/game/skip');
-    else if (a === 'abandon') { if (confirm('Abandonner la run en cours ?')) await api('/api/run/abandon'); }
-    else if (a === 'rulesReset') { if (confirm('Remettre toutes les règles par défaut ?')) await api('/api/run/rules', { rules: S.defaults }); }
+    else if (a === 'abandon') { if (await askOk('Abandonner la run ?', 'Tes champions et ta progression dans cette run seront perdus.', 'Abandonner')) await api('/api/run/abandon'); }
+    else if (a === 'rulesReset') { if (await askOk('Remettre les règles par défaut ?', '', 'Remettre')) await api('/api/run/rules', { rules: S.defaults }); }
     else if (a === 'roomCreate' || a === 'roomJoin') {
       const server = $('#srv').value.trim(); localStorage.setItem('nuzlol-server', server);
       if (a === 'roomCreate') await api('/api/room/create', { server }); else await api('/api/room/join', { server, code: $('#roomCode').value });
-    } else if (a === 'roomLeave') { if (confirm('Quitter le salon ?')) await api('/api/room/leave'); }
+    } else if (a === 'roomLeave') { if (await askOk('Quitter le salon ?', '', 'Quitter')) await api('/api/room/leave'); }
     else if (a === 'roomPushRules') { await api('/api/run/rules', { rules: S.run.rules }); toast('Règles partagées avec le salon'); }
     else if (a === 'mute') { setMuted(!isMuted()); render(); if ($('#soundPop') && !$('#soundPop').classList.contains('hidden')) soundPop(); }
     else if (a === 'soundMenu') { const p = soundPop(); p.classList.toggle('hidden'); }
     else if (a === 'soundClose') $('#soundPop')?.classList.add('hidden');
-    else if (a === 'preset') { if (confirm(`Appliquer le préréglage « ${S.presets[el.dataset.p].name} » ? Les autres règles reviennent à leur valeur par défaut.`)) { await api('/api/run/preset', { preset: el.dataset.p }); toast(`Préréglage ${S.presets[el.dataset.p].name} appliqué`); } }
+    else if (a === 'preset') { if (await askOk(`Appliquer « ${S.presets[el.dataset.p].name} » ?`, 'Les autres règles reviennent à leur valeur par défaut.', 'Appliquer')) { await api('/api/run/preset', { preset: el.dataset.p }); toast(`Préréglage ${S.presets[el.dataset.p].name} appliqué`); } }
     else if (a === 'discordTest') { await api('/api/discord/test'); toast('Message de test envoyé sur Discord'); }
     else if (a === 'discordOff') { await api('/api/settings', { discord: '' }); toast('Discord déconnecté'); }
     else if (a === 'recap') await makeRecap();

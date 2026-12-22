@@ -2,7 +2,8 @@
 // ton drapeau grimpe avec tes LP. Rendu en basse résolution puis agrandi sans lissage.
 // v4.4 : plus grande, zoomable (molette / boutons), camps physiques (tente, feu, bannière),
 // bornes de division visibles en zoom, étiquettes lisibles et décor qui change selon l'event actif.
-import { BOSSES, MARKET_BOAT, MORDE_THRONE, KIN_LAMB, KIN_WOLF, THEMES } from '/bosses.js';
+import { drawMorde, MORDE_H } from '/morde.js';
+import { BOSSES, MARKET_BOAT, KIN_LAMB, KIN_WOLF, THEMES } from '/bosses.js';
 
 const N = 40;                 // cellules par côté
 const LH = 330; let LW = 480; // résolution interne ; la largeur suit le cadre pour ne jamais couper la montagne
@@ -141,11 +142,11 @@ export function createVoxelMountain() {
   let aim = null;
   // zoome sur un joueur et tourne la montagne pour qu'il soit face à toi
   const BOSS_T = 1; // au sommet, visible de tous les côtés
-  const spot = (id) => state.markers.find((x) => x.id === id) || (id === 'boss' && fog.king > 0 && fog.type !== 'market' ? { t: BOSS_T, lift: fog.type === 'death' ? 20 : 0 } : null) || (state.walkers || []).find((x) => x.id === id && x.t != null);
+  const spot = (id) => state.markers.find((x) => x.id === id) || (id === 'boss' && fog.king > 0 && fog.type !== 'market' ? { t: BOSS_T, lift: fog.type === 'death' ? 16 : 0 } : null) || (state.walkers || []).find((x) => x.id === id && x.t != null);
   const focusOn = (id) => {
     focusId = id; zTarget = Math.max(zTarget, 2.8);
     const m = spot(id); if (!m) return;
-    const [i, j] = pathAt(Math.min(1, m.t)); const wx = i - cx, wy = j - cx;
+    const [i, j] = pathAt(Math.min(1, m.t)); const [wx, wy] = id === 'boss' && fog.type === 'death' ? [0.45, 1] : [i - cx, j - cx]; // Mordekaiser : vu de trois quarts, de face
     aim = Math.atan2(wx - wy, wx + wy);
   };
 
@@ -169,7 +170,7 @@ export function createVoxelMountain() {
   let cs = 1, sn = 0, pf = [0, 0];
   const raw = (wx, wy, h) => { const rx = wx * cs - wy * sn, ry = wx * sn + wy * cs; return [(rx - ry) * TILE * 0.72, (rx + ry) * TILE * 0.36 - h * UNIT, rx + ry]; };
   const project = (wx, wy, h) => { const p = raw(wx, wy, h); return [LW / 2 + (p[0] - pf[0]) * zoom, LH * 0.5 + (p[1] - pf[1]) * zoom, p[2]]; };
-  const at = (t, lift = 0) => { const [i, j] = pathAt(Math.min(1, Math.max(0, t))); return project(i - cx, j - cx, H[i][j] + lift); };
+  const at = (t, lift = 0) => { const [i, j] = pathAt(Math.min(topT(), Math.max(0, t))); return project(i - cx, j - cx, H[i][j] + lift); };
   // rectangles aux bords arrondis de façon cohérente : deux morceaux qui se touchent n'ont jamais de fente entre eux
   const R = (x, y, w, h, col) => { if (col) g.fillStyle = col; const x0 = Math.round(x), y0 = Math.round(y); g.fillRect(x0, y0, Math.max(1, Math.round(x + w) - x0), Math.max(1, Math.round(y + h) - y0)); };
   // case de sol voisine du chemin (jamais le chemin, jamais le vide) pour planter un décor dessus
@@ -303,6 +304,20 @@ export function createVoxelMountain() {
     }
     return c;
   }
+  // image d'un mort : à peine floue, bleuie par le royaume de Mordekaiser
+  const GHOST = '#2ee6d0'; const ghosts2 = new Map();
+  function ghosted(src) {
+    const im = getImg(src); if (!im.complete || !im.naturalWidth) return im;
+    let c = ghosts2.get(src);
+    if (!c) {
+      c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d');
+      x.filter = 'blur(2px) saturate(.6)'; x.drawImage(im, 0, 0, 96, 96); x.filter = 'none'; x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(12,60,84,.34)'; x.fillRect(0, 0, 96, 96); x.fillStyle = 'rgba(46,230,208,.14)'; x.fillRect(0, 0, 96, 96);
+      Object.assign(c, { complete: true, naturalWidth: 96, naturalHeight: 96 }); ghosts2.set(src, c);
+    }
+    return c;
+  }
+  // contour en halo autour du portrait d'un mort
+  const ghostRing = (x, y, w, h, k) => { g.save(); g.shadowColor = GHOST; g.shadowBlur = 7 * k; g.fillStyle = GHOST; for (let n = 0; n < 2; n++) R(x - 0.7 * k, y - 0.7 * k, w + 1.4 * k, h + 1.4 * k); g.restore(); };
   // perso sur la montagne : le champion choisi (portrait carré sur un petit corps), sinon Clawd
   function drawAvatar(m, t) {
     const ph = m.me ? 0 : m.t * 40;
@@ -318,7 +333,7 @@ export function createVoxelMountain() {
     }
     // sprite 2.5D pixelisé du champion (prototype), avec une respiration en idle
     if (f.sprite) {
-      const sp = f.corrupted ? tinted(f.sprite) : getImg(f.sprite);
+      const sp = f.ghost ? ghosted(f.sprite) : f.corrupted ? tinted(f.sprite) : getImg(f.sprite);
       if (sp.complete && sp.naturalWidth) {
         const br = reduce.matches ? 0 : Math.sin(t / 380 + ph);
         const px = k, h = sp.naturalHeight * px * (1 + 0.04 * br), w = sp.naturalWidth * px * (1 - 0.02 * br); // gros pixels, taille d'un perso de la montagne
@@ -327,7 +342,7 @@ export function createVoxelMountain() {
         return true;
       }
     }
-    const im = f.corrupted ? tinted(f.icon) : getImg(f.icon);
+    const im = f.ghost ? ghosted(f.icon) : f.corrupted ? tinted(f.icon) : getImg(f.icon);
     // la photo de profil EST le corps : bras et jambes de stickman en pixels, directement autour du cadre
     const step = reduce.matches ? 0 : Math.floor(t / 200 + ph) % 2; const ink = '#0b1020';
     const hs = 10 * k; const hx = X - hs / 2, hy = Y - 4 * k - hs;
@@ -338,6 +353,7 @@ export function createVoxelMountain() {
     const ay = hy + hs * 0.45, sw = step ? 1 : -1;
     R(hx - k, ay, k, k, ink); R(hx - 2 * k, ay + sw * k, k, k, ink); R(hx - 3 * k, ay + 2 * sw * k, k, k, m.color);
     R(hx + hs, ay, k, k, ink); R(hx + hs + k, ay - sw * k, k, k, ink); R(hx + hs + 2 * k, ay - 2 * sw * k, k, k, m.color);
+    if (f.ghost) ghostRing(hx, hy, hs, hs, k * 0.8);
     if (im.complete && im.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(im, hx, hy, hs, hs); }
     else R(hx, hy, hs, hs, '#334155');
     g.strokeStyle = f.shiny ? '#f5c542' : m.me ? '#0b1020' : m.color; g.lineWidth = 1; g.strokeRect(Math.round(hx) + 0.5, Math.round(hy) + 0.5, Math.round(hs) - 1, Math.round(hs) - 1);
@@ -471,7 +487,7 @@ export function createVoxelMountain() {
   };
   // le portrait du champion, translucide, sans bras ; ses jambes traînent derrière lui comme un voile
   function drawSpectre({ w, p, i, dir }, t) {
-    const k = Math.max(1, zoom); const [X, Y] = p; const im = w.icon && tinted(w.icon);
+    const k = Math.max(1, zoom); const [X, Y] = p; const dead = fog.type === 'death'; const im = w.icon && (dead ? ghosted : tinted)(w.icon);
     const hs = 11 * k, x0 = X - hs / 2, y0 = Y - hs; const wave = (n) => (reduce.matches ? 0 : Math.sin(t / 420 + i * 2 - n * 0.75));
     const a = 0.74 + (reduce.matches ? 0 : 0.12 * Math.sin(t / 900 + i));
     const au = g.createRadialGradient(X, Y - hs / 2, hs * 0.3, X, Y - hs / 2, hs * 1.25); const gc = fog.type === 'death' ? '103,232,240' : '110,231,183'; au.addColorStop(0, `rgba(${gc},.34)`); au.addColorStop(1, `rgba(${gc},0)`);
@@ -482,9 +498,9 @@ export function createVoxelMountain() {
       const th = (n < 4 ? 2.2 : n < 8 ? 1.6 : 1) * k;
       const lx = X + leg * 2.8 * k - th / 2 + sens * sp * n * k + (1 - sp) * wave(n) * n * 0.14 * k;
       const ly = Y - k + n * (1 - 0.45 * sp) * k + sp * wave(n + leg) * n * 0.13 * k;
-      g.fillStyle = `rgba(167,243,208,${a * (1 - n / 12)})`; R(lx, ly, th, th);
+      g.fillStyle = `rgba(${dead ? '103,232,220' : '167,243,208'},${a * (1 - n / 12)})`; R(lx, ly, th, th);
     }
-    g.globalAlpha = Math.min(1, a + 0.12);
+    g.globalAlpha = Math.min(1, a + 0.12); if (dead) { ghostRing(x0 + k, y0, hs - 2 * k, hs, k * 0.8); ghostRing(x0, y0 + k, hs, hs - 2 * k, k * 0.8); }
     // corps aux coins arrondis : trois bandes du portrait, sans cadre
     const band = (dx, dy, w, h) => { if (im?.complete && im.naturalWidth) { const q = im.naturalWidth / hs; g.imageSmoothingEnabled = false; g.drawImage(im, dx * q, dy * q, w * q, h * q, x0 + dx, y0 + dy, w, h); } else R(x0 + dx, y0 + dy, w, h, '#1f6f5c'); };
     band(2 * k, 0, hs - 4 * k, k); band(k, k, hs - 2 * k, k); band(0, 2 * k, hs, hs - 3 * k); band(k, hs - k, hs - 2 * k, k);
@@ -493,7 +509,7 @@ export function createVoxelMountain() {
   // position continue sur le sentier (les prisonniers marchent sans à-coups)
   const along = (t) => { const f = Math.max(0, Math.min(1, t)) * (path.length - 1), a = path[Math.floor(f)], b = path[Math.min(path.length - 1, Math.ceil(f))], q = f % 1; const mix = (x, y) => x + (y - x) * q; return project(mix(a[0], b[0]) - cx, mix(a[1], b[1]) - cx, mix(H[a[0]][a[1]], H[b[0]][b[1]])); };
   function drawCaptive(w, t) {
-    w.pos = along(w.t); drawAvatar({ t: w.t, pos: w.pos, fav: { icon: w.icon, sprite: w.sprite, corrupted: w.color === '#34d399' }, color: w.color }, t);
+    w.pos = along(w.t); drawAvatar({ t: w.t, pos: w.pos, fav: { icon: w.icon, sprite: w.sprite, corrupted: w.color === '#34d399', ghost: w.color === GHOST }, color: w.color }, t);
     const k = Math.max(1, zoom); // fumerolles
     if (w.kind === 'frozen') { // pris dans un bloc de glace, planté sur le sentier
       const [X, Y] = w.pos; g.fillStyle = 'rgba(186,230,253,.42)'; R(X - 7 * k, Y - 15 * k, 14 * k, 16 * k); R(X - 5 * k, Y - 18 * k, 9 * k, 3 * k);
@@ -504,7 +520,7 @@ export function createVoxelMountain() {
   }
   function drawBoss(t) {
     if (fog.type === 'market') return null; // Tahm Kench reste sur son bateau
-    if (fog.type === 'death') return drawThrone(t);
+    if (fog.type === 'death') return throneLabel();
     const { rows, pal } = BOSSES[fog.type], C = theme();
     const [X, Y0] = at(BOSS_T); const k = Math.max(1.5, zoom * 1.25); const f = fog.king;
     const Y = Y0 - (1 - f) * 40 - (reduce.matches ? 0 : (1 + Math.sin(t / 420)) * 0.8 * k);
@@ -619,18 +635,19 @@ export function createVoxelMountain() {
     for (let r = 18; r < 34; r += 0.8) { const [x, y] = project(Math.cos(MOON) * r, Math.sin(MOON) * r, 0); const w = (30 - (r - 18) * 1.1 + (still ? 0 : Math.sin(t / 420 + r * 2.1) * 5)) * zoom; g.fillStyle = `rgba(${S.glint[1]},${k * v * 0.34 * (1 - (r - 18) / 18)})`; R(x - w / 2 + (still ? 0 : Math.sin(t / 600 + r) * 2), y, w, Math.max(1, 1.4 * zoom)); }
   }
   // un pavé posé dans le monde : ses deux faces visibles et son dessus, éclairés comme le terrain
-  function box(x, y, w, h0, h1, col, win) {
+  function box(x, y, w, h0, h1, col, win, dim = 0) { // dim : faces sans fenêtre, un bit chacune
     if (h1 <= h0) return; const e = w / 2; const c = [[-e, -e], [e, -e], [e, e], [-e, e]].map(([a, b]) => [a + x, b + y]); const top = c.map(([a, b]) => project(a, b, h1)); const drop = (h1 - h0) * UNIT * zoom;
     for (let q = 0; q < 4; q++) {
       const nx = [0, 1, 0, -1][q], ny = [-1, 0, 1, 0][q]; const rx = nx * cs - ny * sn, ry = nx * sn + ny * cs; if (rx + ry <= 0) continue;
       const a = top[q], b = top[(q + 1) % 4]; g.fillStyle = css(col, 0.62 + 0.3 * Math.max(0, rx * 0.6 - ry * 0.8));
       g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(b[0], b[1] + drop); g.lineTo(a[0], a[1] + drop); g.closePath(); g.fill();
-      if (win) for (const [u, down, ww, hh] of win) { const f = drop - down * UNIT * zoom; if (f <= 0) continue; const X = a[0] + (b[0] - a[0]) * u, Y = a[1] + (b[1] - a[1]) * u + down * UNIT * zoom; const wide = Math.abs(b[0] - a[0]) * ww; if (wide < 0.6) continue; R(X - wide / 2, Y, wide, Math.min(f, hh * UNIT * zoom), theme().color); }
+      if (win && !(dim >> q & 1)) for (const [u, down, ww, hh] of win) { // la fenêtre suit la face, pas la caméra
+        const f = drop - down * UNIT * zoom; if (f <= 0) continue; const X = a[0] + (b[0] - a[0]) * u, Y = a[1] + (b[1] - a[1]) * u + down * UNIT * zoom; const dx = (b[0] - a[0]) * ww / 2, dy = (b[1] - a[1]) * ww / 2, tall = Math.min(f, hh * UNIT * zoom); g.fillStyle = theme().color; g.beginPath(); g.moveTo(X - dx, Y - dy); g.lineTo(X + dx, Y + dy); g.lineTo(X + dx, Y + dy + tall); g.lineTo(X - dx, Y - dy + tall); g.closePath(); g.fill(); }
     }
     g.fillStyle = css(col, 1.12); g.beginPath(); top.forEach((p, q) => g[q ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath(); g.fill();
   }
   // la nécropole : des tours dressées dans l'eau tout autour de l'île
-  const TOWERS = Array.from({ length: 17 }, (_, i) => ({ a: (i / 17) * Math.PI * 2 + ((i * 0.618) % 1) * 0.25, r: 26 + ((i * 5) % 4) * 1.5, w: 1.3 + ((i * 3) % 4) * 0.4, h: 6 + ((i * 7) % 11) * 1.1 }));
+  const TOWERS = Array.from({ length: 17 }, (_, i) => ({ a: (i / 17) * Math.PI * 2 + ((i * 0.618) % 1) * 0.25, r: 26 + ((i * 5) % 4) * 1.5, w: 1.3 + ((i * 3) % 4) * 0.4, h: 6 + ((i * 7) % 11) * 1.1, dim: [5, 6, 9, 3, 12, 10][i % 6] }));
   function necropolis(t, front) {
     if (fog.type !== 'death' || fog.over < 0.01) return;
     const list = TOWERS.map((o) => { const x = Math.cos(o.a) * o.r, y = Math.sin(o.a) * o.r; return { ...o, x, y, z: raw(x, y, 0)[2] }; }).filter((o) => o.z >= 0 === front).sort((p, q) => p.z - q.z);
@@ -638,33 +655,53 @@ export function createVoxelMountain() {
     for (const o of list) { // elles sortent de l'eau, puis ne bougent plus
       const h = o.h * up; const lit = [[0.3, 2.5, 0.16, 1.4], [0.7, 5.5, 0.16, 1.4], ...(o.h > 14 ? [[0.35, 9.5, 0.16, 1.4]] : [])]; g.globalAlpha = Math.min(1, fog.over * 1.5);
       const c = front ? [[24, 42, 64], [31, 54, 78], [19, 33, 52]] : [[30, 36, 62], [38, 45, 76], [24, 29, 50]]; // devant, le voile de l'event n'est pas passé dessus
-      box(o.x, o.y, o.w, -1, h, c[0], lit); box(o.x, o.y, o.w * 1.25, h, h + 0.9 * up, c[1]); box(o.x, o.y, o.w * 0.8, h + 0.9 * up, h + 2.6 * up, c[0]); box(o.x, o.y, o.w * 0.5, h + 2.6 * up, h + 4.4 * up, c[1]); box(o.x, o.y, o.w * 0.18, h + 4.4 * up, h + 7.5 * up, c[2]); g.globalAlpha = 1;
+      box(o.x, o.y, o.w, -1, h, c[0], lit, o.dim); box(o.x, o.y, o.w * 1.25, h, h + 0.9 * up, c[1]); box(o.x, o.y, o.w * 0.8, h + 0.9 * up, h + 2.6 * up, c[0]); box(o.x, o.y, o.w * 0.5, h + 2.6 * up, h + 4.4 * up, c[1]); box(o.x, o.y, o.w * 0.18, h + 4.4 * up, h + 7.5 * up, c[2]); g.globalAlpha = 1;
       const [X, Y] = project(o.x, o.y, 0); g.fillStyle = `rgba(167,243,236,${0.3 * fog.over})`; const w = o.w * 9 * zoom; R(X - w / 2, Y + o.w * 3 * zoom, w, Math.max(1, zoom * 0.8));
     }
   }
-  // le château de Mordekaiser sort du sommet, le trône sur son toit
-  const ROOF = 46;
-  const sunk = () => (1 - fog.king) * 34; // de combien il est encore enfoncé dans la montagne
+  // ---- le château de Mordekaiser : il sort du sommet, le trône sur son toit ----
+  // Il est bâti case par case, comme le terrain : chaque pan de mur part du sol et le relief le cache normalement.
+  const ROOF = 42; const DARK = [30, 36, 62], WALL = [44, 52, 84], TRIM = [64, 75, 114];
+  const sunk = () => (1 - fog.king) * 30; // de combien il est encore enfoncé dans la montagne
+  const keepAt = (dx, dy) => { const x = Math.abs(dx), y = Math.abs(dy), far = Math.max(x, y), near = Math.min(x, y);
+    if (far > 3.6) return null;
+    if (far < 3) return { top: ROOF, col: WALL, trim: [ROOF - 1.2, ROOF], win: near === 1.5 ? [[35.5, 39.5]] : [] }; // le donjon, qui porte le trône
+    if (near > 3) return { top: 40, col: DARK, trim: [37, 38], win: [[31, 33.5]], spire: 47 }; // les quatre tours d'angle
+    return near > 2 ? { top: 36, col: DARK, trim: [34.8, 36], win: [] } : { top: near === 0.5 ? 34 : 32.5, col: WALL, trim: null, win: [], door: dy === 3.5 && near === 0.5 }; }; // le rempart ; la porte est du côté où Mordekaiser regarde
+  const KEEP = new Map(); for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const c = keepAt(i - cx, j - cx); if (c) KEEP.set(i * N + j, c); }
+  const castleOn = () => fog.type === 'death' && fog.king > 0.01;
+  // le sentier s'arrête aux portes du château tant qu'il est là : personne n'est enterré dans ses murs
+  const GATE_T = (() => { let k = path.length - 1; while (k > 0 && KEEP.has(path[k][0] * N + path[k][1])) k--; return k / (path.length - 1); })();
+  const topT = () => (castleOn() ? GATE_T : 1);
   function castle() {
-    if (fog.king < 0.01) return;
-    // il se dessine avec la case de son emprise la plus proche de nous : la montagne derrière lui, les pentes devant
-    let best = null, z = -1e9; for (let i = Math.floor(cx - 4); i <= Math.ceil(cx + 4); i++) for (let j = Math.floor(cx - 4); j <= Math.ceil(cx + 4); j++) { const d = raw(i - cx, j - cx, 0)[2]; if (d > z) { z = d; best = [i, j]; } }
-    anchor(best[0], best[1], () => {
-      const s = sunk(), lo = 17; const b = (x, y, w, h0, h1, col, win) => box(x, y, w, Math.max(lo, h0 - s), Math.max(lo, h1 - s), col, win);
-      const wall = [44, 52, 84], dark = [30, 36, 62], trim = [62, 72, 110]; const T = 2.5;
-      const parts = [{ z: 0, f() { b(0, 0, 4.8, lo, 40, wall, [[0.5, 4.5, 0.2, 1.2], [0.5, 5.4, 0.32, 5]]); for (const [x, y] of [[-2.2, 0], [2.2, 0], [0, -2.2], [0, 2.2]].sort((p, q) => raw(p[0], p[1], 0)[2] - raw(q[0], q[1], 0)[2])) b(x, y, 0.8, 40, 41.4, trim); b(0, 0, 3.8, 40, 42, dark); b(0, 0, 3, 42, 44, trim, [[0.5, 0.7, 0.6, 0.6]]); b(0, 0, 3.6, 44, ROOF, dark); } }];
-      for (const [x, y] of [[-T, -T], [T, -T], [T, T], [-T, T]]) parts.push({ z: raw(x, y, 0)[2], f() { b(x, y, 1.7, lo, 37, dark, [[0.5, 2.4, 0.26, 1.8], [0.5, 7, 0.26, 1.8]]); b(x, y, 2.3, 37, 38.2, trim); b(x, y, 1.5, 38.2, 40, dark); b(x, y, 1, 40, 42, trim); b(x, y, 0.45, 42, 46, dark); } });
-      parts.sort((p, q) => p.z - q.z).forEach((p) => p.f());
+    if (!castleOn()) return; const s = sunk(); const topOf = (i, j) => Math.max(H[i]?.[j] ?? 0, (KEEP.get(i * N + j)?.top ?? 0) - s);
+    for (const [key, c] of KEEP) { const i = Math.floor(key / N), j = key % N, top = c.top - s; if (top <= H[i][j]) continue;
+      anchors.set(key, [() => {
+        const x = i - cx, y = j - cx, lo = H[i][j];
+        for (let q = 0; q < 4; q++) {
+          const nx = [0, 1, 0, -1][q], ny = [-1, 0, 1, 0][q]; const rx = nx * cs - ny * sn, ry = nx * sn + ny * cs; if (rx + ry <= 0) continue;
+          const from = Math.max(lo, topOf(i + nx, j + ny)); if (from >= top) continue; const k = 0.62 + 0.3 * Math.max(0, rx * 0.6 - ry * 0.8);
+          const a = [x + (nx - ny) / 2, y + (ny + nx) / 2], b = [x + (nx + ny) / 2, y + (ny - nx) / 2]; // les deux arêtes de la face
+          const face = (h0, h1, u0, u1, col) => { h0 = Math.max(from, h0); h1 = Math.min(top, h1); if (h1 <= h0) return; const m = (u, h) => project(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, h); g.fillStyle = col; g.beginPath(); [m(u0, h0), m(u1, h0), m(u1, h1), m(u0, h1)].forEach((p, n) => g[n ? 'lineTo' : 'moveTo'](p[0], p[1])); g.closePath(); g.fill(); };
+          face(from, top, -0.03, 1.03, css(c.col, k)); if (c.trim) face(c.trim[0] - s, c.trim[1] - s, -0.03, 1.03, css(TRIM, k));
+          if ((nx && Math.abs(x) > Math.abs(y) - 0.1) || (ny && Math.abs(y) > Math.abs(x) - 0.1)) for (const [w0, w1] of c.win) face(w0 - s, w1 - s, 0.3, 0.7, theme().color);
+          if (c.door && ny > 0) { face(from, 31.5 - s, -0.02, 1.02, '#5eead4'); face(from, 30.4 - s, -0.02, 1.02, '#d9fff9'); }
+        }
+        g.fillStyle = css(c.trim ? TRIM : c.col, 1.12); g.beginPath(); [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].forEach(([p, q], n) => { const m = project(x + p, y + q, top); g[n ? 'lineTo' : 'moveTo'](m[0], m[1]); }); g.closePath(); g.fill();
+        if (c.spire) { box(x, y, 0.72, top, c.spire - 3.5 - s, DARK); box(x, y, 0.34, Math.max(top, c.spire - 3.5 - s), c.spire - s, TRIM); }
+      }]);
+    }
+    // le trône se dessine avec la case du toit la plus proche de nous : les tours de devant passent devant lui
+    let best = null, z = -1e9; for (const [key, c] of KEEP) if (c.top === ROOF) { const i = Math.floor(key / N), j = key % N, d = raw(i - cx, j - cx, 0)[2]; if (d > z) { z = d; best = key; } }
+    if (anchors.has(best)) anchors.get(best).push(() => {
+      const t = performance.now(), A = cs + sn, B = cs - sn, h0 = ROOF - s; const p = reduce.matches ? 1 : 0.85 + 0.15 * Math.sin(t / 420); const a = Math.min(1, Math.max(0, (fog.king - 0.3) / 0.3));
+      const [X, Y] = project(0, 0, h0 + 10); g.globalAlpha = a; halo(X, Y, 34 * zoom * p, '46,230,208', 0.4); g.globalAlpha = 1;
+      const lit = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => { const rx = x * cs - y * sn, ry = x * sn + y * cs; return 0.72 + 0.34 * Math.max(0, rx * 0.6 - ry * 0.8); });
+      drawMorde(g, { px: project, v: 0.27, vh: 0.72, h0, A, B, lit, alpha: a, flame: p });
+      if (!reduce.matches) for (let q = 0; q < 7; q++) { const e = (t / 1700 + q / 7) % 1; g.fillStyle = `rgba(167,243,236,${0.8 * (1 - e) * a})`; R(X + Math.sin(q * 2.1 + e * 3) * 17 * zoom, Y + (26 - e * 62) * zoom, Math.max(1, zoom), Math.max(1, zoom)); }
     });
   }
-  function drawThrone(t) {
-    const [X, Y] = project(0, 0, ROOF - sunk()); const k = Math.max(1.75, zoom * 1.45), h = MORDE_THRONE.rows.length; const a = Math.max(0, (fog.king - 0.35) / 0.65);
-    const y = Y + 2.5 * k; const p = reduce.matches ? 1 : 0.85 + 0.15 * Math.sin(t / 420);
-    g.globalAlpha = a; halo(X, y - h * 0.6 * k, 26 * k * p, '46,230,208', 0.42); sprite(X, y, k, MORDE_THRONE.rows, MORDE_THRONE.pal);
-    if (!reduce.matches) for (let q = 0; q < 7; q++) { const e = (t / 1700 + q / 7) % 1; g.fillStyle = `rgba(167,243,236,${0.8 * (1 - e) * a})`; R(X + Math.sin(q * 2.1 + e * 3) * 11 * k, y - e * 34 * k, k * 0.8, k * 0.8); }
-    g.globalAlpha = 1;
-    return { x: X, y: y - (h + 1) * k, text: `World Boss · ${state.mist?.boss || ''}`, color: theme().color, id: 'boss', bold: true };
-  }
+  function throneLabel() { const [X, Y] = project(0, 0, ROOF - sunk() + MORDE_H * 0.72 + 1); return { x: X, y: Y, text: `World Boss · ${state.mist?.boss || ''}`, color: theme().color, id: 'boss', bold: true }; }
   // les craquelures au pied de la montagne, du côté d'où viendra Mordekaiser : le royaume des morts luit dessous
   let cracks = { dir: null, at: new Map(), heart: null };
   function crackMap() {
@@ -776,7 +813,7 @@ export function createVoxelMountain() {
     const foc = (focusId && spot(focusId)) || me;
     const k = Math.min(1, (zoom - 1) / 0.9);
     // le château de Mordekaiser dépasse du sommet : le point visé monte avec lui (et le sol tremble pendant qu'il sort)
-    const castle = fog.type === 'death' ? fog.king : 0; const fh = FH + castle * 14;
+    const castle = fog.type === 'death' ? fog.king : 0; const fh = FH + castle * 16;
     let target = [0, 0, fh];
     if (foc) { const [i, j] = pathAt(Math.min(1, foc.t)); target = [i - cx, j - cx, H[i][j] + 4 + (foc.lift || 0)]; }
     const fw = [target[0] * k, target[1] * k, fh + (target[2] - fh) * k];
@@ -803,7 +840,7 @@ export function createVoxelMountain() {
     for (const x of ghosts) if (x.p[2] < 0) drawSpectre(x, t);
     // tout ce qui est posé sur la montagne est dessiné avec sa case : le relief peut le cacher
     anchors = new Map(); if (fog.type === 'conquest' && fog.over > 0.01) warBanners(t); if (fog.over > 0.01) SCENERY[fog.type]?.(t); if (fog.type === 'death') crackGlow(t);
-    const atCell = (t) => pathAt(Math.min(1, Math.max(0, t)));
+    const atCell = (t) => pathAt(Math.min(topT(), Math.max(0, t)));
     for (const c of state.camps) { const [i, j] = atCell(c.t); anchor(i, j, () => drawCamp(c, t)); }
     for (const p of PROPS) anchor(p.cell[0], p.cell[1], () => drawProp(p, t));
     if (zoom >= 1.45) for (const d of state.divisions) { const [i, j] = atCell(d.t); anchor(i, j, () => drawDivision(d)); }

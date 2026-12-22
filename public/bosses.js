@@ -6,11 +6,9 @@ const LISSANDRA = [
   '....c...c...c....', '....cc.ccc.cc....', '.....cciiicc.....', '.....ciiiiic.....', '.....iiiiiii.....', '.....sskkkss.....', '......sssss......', '.......sss.......',
   '....cddddddddc...', '...cddbbbbbddc...', '...ddbbbibbbdd...', '..sd.bbbibbb.ds..', '..c..bbbibbb..c..', '.....bbbbbbb.....', '....bbbbbbbbb....', '...bbbdbbbdbbb...', '..cbbddbbbddbbc..', '.ccc.cccccccccccc'];
 const KINDRED = [
-  '................kk...', '..w.w.........kkkkk..', '..w.w........kkwwwkk.', '..www........kwbwbwk.', '..wkkk.......kwwwwwk.', '..kbkbk......kkwwwkk.', '..kkkkk.......kkkkk..', '...www.......kkkkkk..',
-  '..wwwwwb....kkkkkkk..', '.www.ww.b..kkkkkkk...', '.ww..ww.b.kkkkkkk....', '.....www.bkkkkkk.....', '....wwwwwb.kkkk......', '....ww.ww...kkk......', '....ww.ww....kk......', '....dd.dd.....k......'];
+  '..............k...k..', '..w.w.........kk.kk..', '..w.w........kkkkkkk.', '..www.......wwwwkkkk.', '..wkkk.....wwwbbwkkk.', '..kbkbk.kwwwwwwwwkkkk', '..kkkkk..wwwwwwwkkkkk', '...www......wwwwkkkkk', '..wwwwwb...kkkkkkkkk.', '.www.ww.b..kkkkkkkk..', '.ww..ww.b.kkkkkkkk...', '.....www.bkkkkkk.....', '....wwwwwb.kkkk......', '....ww.ww...kkk......', '....ww.ww....kk......', '....dd.dd.....k......'];
 const MORDE = [
-  '.....g...g...g.....', '.....aa.aaa.aa.....', '.....aaaaaaaaa.....', '.....akkakkaka.....', '.....agkkkgkaa.....', '......aaaaaaa......', '..aaa..akaka..aaa..', '.aaaaaaaaaaaaaaaaa.', '.aagaaaddaddaaagaa.',
-  '.aaa.addddddda.aaa.', '..aa..ddgggdd..aa..', '.kk...ddgggdd...kk.', '.mmm..adddddda.....', 'mmgmm.aaaaaaaa.....', 'mgggm.aaa..aaa.....', 'mmgmm.aaa..aaa.....', '.mmm.aaaa..aaaa....'];
+  '...........m..m..m......', '........m..mm.m.mm..m...', '........mm.mammmam.mm...', '.........mmaaaaaaamm....', '..........akkkakkka.....', '..........aggkakgga.....', '..m....m..akkkakkka..m..', '.mdm..mmm.dakakakad.mmm.', 'mgdgmmmaaadakakakadaaamm', 'mdgdmmaaaaadddddddaaaaam', 'mgdgmaaaaadaaaaaaadaaaaa', '.mdm.daaadaaddgddaadaaad', '..m...dddkadggwggdakddd.', '..k...aad.addagadda.daa.', '..k...aad.kkkkkkkkk.daa.', '..k...mad.adaakaada.dam.', '..k...kk..addakadda..kk.', '..k.......aaa.k.aaa.....', '..k.......maa...aam.....', '..k......daaa...aaad....', '..k......kkkk...kkkk....'];
 const TAHM = [
   '......hhhhhh.......', '......hhhhhh.......', '......hrrrrh.......', '....hhhhhhhhhh.....', '....gggggggggg.....', '...ggyggggggygg....', '...gggggggggggg....', '..gmmmmmmmmmmmmg...', '..gtmmmmmmmmmmtg...', '...ggggggggggggg...',
   '..vvvvwwwwwwvvvv...', '.vvvvvwwbwwwvvvvv..', '.gv.vvwwwwwwvv.vg..', '.g..vvwwbwwwvv..g..', '....vvvvvvvvvv.....', '....pppp..pppp.....'];
@@ -31,12 +29,11 @@ const SWAIN = [
   '................kk...', '.....wwwww.....kkrk..', '....wwwwwww...kkkkk..', '....wsssssw..kkkkk...', '....wsrsrsw..kkk.....', '....sssssss.kk.......', '.....swwws...........', '...kkkswskkk.........', '..kkkrrkrrkkk........', '.kkkkrrgrrkkkkk......',
   '.kk.krrgrrk.krrk.....', '.kk.krrgrrk..rrr.....', '.ss.kkrrrkk..r.r.....', '....kkkkkkk..........', '...kkkk.kkkk.........', '...kkk...kkk.........', '...ggg...ggg.........'];
 
-const MORDE_PAL = { a: '#64748b', k: '#0f172a', g: '#2ee6d0', d: '#334155', m: '#475569' };
 export const BOSSES = {
   mist: { rows: VIEGO, pal: VIEGO_PAL },
   ice: { rows: LISSANDRA, pal: { c: '#e0f2fe', i: '#38bdf8', s: '#cbd5e1', k: '#0c1d3a', d: '#1e3a5f', b: '#16305a' } },
   masks: { rows: KINDRED, pal: { w: '#f1f5f9', k: '#312e5e', b: '#7dd3fc', d: '#1e1b3a' } },
-  death: { rows: MORDE, pal: MORDE_PAL },
+  death: { rows: MORDE, pal: { a: '#5b6884', m: '#93a1bd', d: '#343f59', k: '#10131f', g: '#2ee6d0', w: '#d5fff9' } },
   market: { rows: TAHM, pal: { h: '#1f2937', r: '#f59e0b', g: '#4d8b57', y: '#fde047', m: '#7f1d3a', t: '#fef3c7', v: '#5b2a4e', w: '#f5e6c8', b: '#f59e0b', p: '#3b1f33' } },
   list: { rows: PYKE, pal: { r: '#b91c1c', k: '#111827', g: '#5eead4', s: '#6b7f8c', b: '#cbd5e1' } },
   scythe: { rows: RHAAST, pal: { r: '#dc2626', k: '#1f1720', h: '#312e42', s: '#e7c9b3', e: '#f43f5e', d: '#57534e' } },
@@ -46,12 +43,7 @@ export const BOSSES = {
 };
 // les deux moitiés de Kindred, en petit, qui courent autour de la montagne
 export const KIN_LAMB = ['.w.w.....', '.w.w.....', 'kkkww....', 'kbkwww...', 'kkkwwwww.', '..wwwwwww', '..w.ww.w.', '.w..w...w'];
-export const KIN_WOLF = ['.k.k.......', 'kkkkk......', 'kbwkkkkkk..', 'wwwkkkkkkkk', '..kkkkkkkk.', '..kk.kk.kkk', '.k..k...k..'];
-// Mordekaiser sur son trône : le dossier hérissé, puis lui, assis, la masse posée contre sa jambe
-export const MORDE_THRONE = { rows: [
-  '..t.......t.......t..', '..t...t..ttt..t...t..', '.ttt..t..tgt..t..ttt.', '.tgt.ttt.ttt.ttt.tgt.', '.ttttttttttttttttttt.', '.tsssssssssssssssstt.', '.tsssg..g..g..gsssst.', '.tsssaa.aaa.aassssst.', '.tsssaaaaaaaaassssst.', '.tsssakkakkakassssst.', '.tsssagkkkgkaassssst.', '.tssssaaaaaaasssssst.',
-  '.taaassakakassaaasst.', '.taaaaaaaaaaaaaaasst.', '.taagaaaddaddaaagast.', '.taaasaddddddasaaast.', 'ttkkssddgggddsskksttt', 'tttaaaddgggddaaaatttt', 'tstaaaaaaaaaaaaaatsts', 'tstaaaaddddaaaaaatsts', '.tsaaaass.saaaasmmst.', '.tsaaasssssaaasmmgmt.', '.tsaaasssssaaasmgggm.', '.ttkkktttttkkktmmgmt.', 'ttttttttttttttttmmttt', 'tstststststststststst'],
-  pal: { ...MORDE_PAL, t: '#1a2036', s: '#0d1122' } };
+export const KIN_WOLF = ['...k.k........', '...kkkk.......', '..wwbkkk......', 'kwwwwwkkkkkk..', '.wwwwkkkkkkkk.', '..k.kkkkkkkkkk', '....kk.kk..kk.', '...k..k...k.k.'];
 export const MARKET_BOAT = { rows: BOAT, pal: { b: '#7c4a24', d: '#4a2a14', p: '#a16207', l: '#fde68a', o: '#fbbf24' } };
 
 // Ambiance : color (interface), puff (trois teintes de la nappe, de la plus claire à la plus sombre),
