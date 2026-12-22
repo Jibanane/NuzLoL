@@ -50,6 +50,15 @@
   #pick .ru { font-size: .82em; color: #e9d9ae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #pick .bar { height: .3em; background: #0009; border-radius: 3px; overflow: hidden; margin-top: .3em; } #pick .bar i { display: block; height: 100%; background: linear-gradient(90deg, #60a5fa, #a78bfa); }
   body.select #team, body.select #info { display: none; }
+  @font-face { font-family: 'Fredoka'; src: url('/fonts/Fredoka.ttf') format('truetype'); font-weight: 300 700; font-display: swap; }
+  #info { font-family: 'Fredoka', system-ui, sans-serif; } #info span { display: inline-flex; align-items: baseline; gap: .18em; } #info b { font-size: 1.35em; font-weight: 700; line-height: 1; } #info .w { color: #34d399; } #info .l { color: #fb7185; } #info .d { color: #94a3b8; align-items: center; } #info .d .ic { width: 1.05em; height: 1.05em; } #info .rk { color: #f5c542; }
+  /* dans le client (hors sélection) : une petite rangée sous le titre du salon. Mesures prises sur un client en 1280 × 720 (--u). */
+  body.client { --u: calc(var(--W, 100vw) / 1280); }
+  body.client #team { left: calc(16 * var(--u)); top: calc(132 * var(--u)); padding: calc(5 * var(--u)); gap: calc(5 * var(--u)); border-radius: calc(9 * var(--u)); } body.client #team > .ball { display: none; }
+  body.client .c img { width: calc(26 * var(--u)); height: calc(26 * var(--u)); box-sizing: border-box; border-width: 1px; border-radius: calc(6 * var(--u)); }
+  body.client .c .lv { right: calc(-3 * var(--u)); bottom: calc(-3 * var(--u)); min-width: calc(11 * var(--u)); padding: 0 1px; border-width: 1px; font: 700 calc(8.5 * var(--u))/1.25 'Fredoka', system-ui, sans-serif; } body.client .c .xp { height: calc(2.5 * var(--u)); }
+  body.client #info { left: calc(16 * var(--u)); top: calc(174 * var(--u)); padding: calc(3 * var(--u)) calc(8 * var(--u)); gap: calc(8 * var(--u)); font-size: calc(10.5 * var(--u)); border-radius: 999px; } body.client #info .iti { width: calc(14 * var(--u)); height: calc(14 * var(--u)); }
+  body.client #side { top: calc(200 * var(--u)); }
   #info .iti { width: 20px; height: 20px; vertical-align: -5px; }
   .ball { display: inline-block; border-radius: 50%; background: linear-gradient(180deg, #ef4444 0 46%, #111 46% 54%, #f4f4f4 54%); border: 2px solid #111; position: relative; }
   .ball::after { content: ""; position: absolute; inset: 0; margin: auto; width: 30%; height: 30%; border-radius: 50%; background: #f4f4f4; border: 2px solid #111; }
@@ -130,7 +139,7 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hi
 <div id="joker"></div>
 <script type="module">
 import { sfx, burst } from '/fx.js';
-import { itemIco } from '/icons.js';
+import { ico, itemIco } from '/icons.js';
 import { veil, unveil, view, wheelWins } from '/veil.js';
 import { bossSvg, THEMES } from '/bosses.js';
 const params = new URLSearchParams(location.search);
@@ -400,7 +409,7 @@ function render() {
   put('team', '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : c.frozen ? 'frozen' : c.key === must ? 'must' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= capOf(c) ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join(''));
   const dead = Object.values(run.champions).filter((c) => c.status === 'dead').length;
   const using = [run.boost?.superBall && 'superBall', run.blade && 'ruinedBlade', run.boost?.solar && 'solarShard', run.drowned?.length && 'drownedList'].filter(Boolean); // objets en cours d'utilisation
-  put('info', `<span>${run.counters.wins}V ${run.counters.losses}D</span><span>☠ ${dead}</span>${run.lastRank ? `<span>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${using.length ? `<span title="Objets en cours">${using.map((k) => itemIco(k)).join(' ')}</span>` : ''}`);
+  put('info', `<span class="w"><b>${run.counters.wins}</b>V</span><span class="l"><b>${run.counters.losses}</b>D</span><span class="d">${ico('grave')}<b>${dead}</b></span>${run.lastRank ? `<span class="rk">${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${using.length ? `<span title="Objets en cours">${using.map((k) => itemIco(k)).join(' ')}</span>` : ''}`);
   // un champion tué apparaît 5 secondes avec sa chance de drop, puis s'efface
   const kills = S.lol.liveKills || {};
   if (lastKills) for (const [k, n] of Object.entries(kills)) if (n > (lastKills[k] || 0) && !run.champions[k]) {
@@ -413,6 +422,7 @@ function render() {
   const me = run.champions[S.lol.pick];
   const showPick = !inGame && me;
   document.body.classList.toggle('select', S.lol.phase === 'ChampSelect' || !!showPick);
+  document.body.classList.toggle('client', !inGame);
   $('pick').style.display = showPick ? 'block' : 'none';
   if (showPick) {
     const pctXp = me.level >= capOf(me) ? 100 : Math.round(100 * me.xp / xpTo(me.level)); const rune = me.build?.runes?.keystone;
@@ -428,7 +438,7 @@ function render() {
   const capTxt = run.pending.wheels.length ? 'Roue disponible !' : placement ? 'Gagne cette partie : roue disponible à la clé' : winsCap ? 'Gagne cette partie : roue disponible à la clé' : '';
   // seulement pendant le chargement : les données de la partie n'arrivent qu'une fois en jeu
   const loading = inGame && !S.lol.liveKills; const showCap = !!capTxt && loading;
-  $('capture').style.display = showCap ? 'flex' : 'none'; $('event').style.top = showCap ? '' : '14px';
+  $('capture').style.display = showCap ? 'flex' : 'none'; $('event').style.top = inGame && !showCap ? '14px' : '';
   $('captureTxt').textContent = capTxt;
   const w = run.world?.phase === 'horizon' ? null : run.world; // l'approche reste silencieuse
   $('event').className = `panel ${w ? (w.type === 'mist' ? 'mist' : 'we') : ''}`; $('event').style.setProperty('--wc', w ? THEMES[w.type].color : '');
