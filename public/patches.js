@@ -46,7 +46,7 @@ export const PATCHES = [
       'Les events s\'appellent maintenant Le Royaume des Morts, Le Marché et Le Pacte de Glace.',
       'La lune de Kindred est partagée entre Agneau et Loup.',
       'Le Marché s\'ouvre directement sous la montagne, sans fenêtre en plus.',
-      'L\'overlay ne montre que ton équipe.',
+      'L\'overlay ne montre que ton équipe, et aucun event ne s\'affiche pendant tes parties.',
       'Les champions réanimés courent sur la montagne jusqu\'à ta prochaine partie seulement.',
       'La barre d\'event grandit un peu au survol.',
     ],
