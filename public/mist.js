@@ -1,4 +1,4 @@
-// Brume noire côté interface : panneau de suivi, cinématiques et section de la console admin.
+// Brume noire côté interface : panneau de suivi, tutoriel, cinématiques et section de la console admin.
 import { ico, itemIco } from '/icons.js';
 
 const MODE_TXT = {
@@ -15,38 +15,62 @@ export function mistEnding(g) {
   return { cls: 'lose', title: 'Viego l\'emporte', text: `Aucune récompense, les fragments disparaissent et ${g} champions sont enlevés pour ${g} parties. Les porteurs de fragment sont protégés, et il t'en reste toujours au moins un.` };
 }
 
-export function createMist({ esc, img, cname, cine, sfx, burst, showWheel, toast, wait }) {
+export function createMist({ esc, img, cname, cine, sfx, burst, showWheel, toast, state }) {
   const pic = (k, cls = '', tag = '') => `<span class="mpic ${cls}" data-action="detail" data-key="${esc(k)}"><img src="${img(k)}" alt=""><b>${esc(cname(k))}</b>${tag ? `<small>${esc(tag)}</small>` : ''}</span>`;
   const list = (ks) => { const n = ks.map(cname); return n.length > 1 ? `${n.slice(0, -1).join(', ')} et ${n.at(-1)}` : n[0] || ''; };
 
   // ---------- panneau de suivi ----------
+  // à l'horizon, rien ne s'affiche : c'est au joueur de remarquer la brume
   function panel(run, { compact = false } = {}) {
-    const w = run.world; if (w?.type !== 'mist') return '';
+    const w = run.world; if (w?.type !== 'mist' || w.phase === 'horizon') return '';
     const cs = Object.values(run.champions).filter((c) => c.status === 'team').sort((a, b) => a.link - b.link);
-    const bad = cs.filter((c) => c.corrupted), frag = cs.filter((c) => c.fragment), ghosts = Object.values(run.champions).filter((c) => c.spectre);
-    const now = w.phase === 'horizon' ? 0 : w.phase === 'viego' ? 3 : 1 + Math.min(1, w.game);
-    const steps = ['Horizon', 'Partie 1', 'Partie 2', 'Viego'].map((n, i) => {
-      const tr = w.phase !== 'horizon' && i > 0 ? w.turns[i - 1] : null;
+    const bad = cs.filter((c) => c.corrupted);
+    const now = w.phase === 'viego' ? 2 : Math.min(1, w.game);
+    const steps = ['Partie 1', 'Partie 2', 'World Boss'].map((n, i) => {
+      const tr = w.turns[i];
       return `<li class="${i < now ? 'done' : i === now ? 'on' : ''}"><i></i><b>${n}</b>${tr ? `<small class="${tr.win ? 'w' : 'l'}">${tr.win ? 'Victoire' : 'Défaite'}${tr.gain ? ` · +${tr.gain}` : ''}</small>` : i === now ? '<small>maintenant</small>' : ''}</li>`;
     }).join('');
-    const title = { horizon: 'La brume approche', mist: 'La montagne est sous la brume', viego: 'Viego est sur la montagne' }[w.phase];
-    if (compact) return `<div class="mistbar" data-action="goTab" data-t="mountain">${ico('mist')}<b>Brume noire</b><span>${esc(title)}</span>${w.phase === 'horizon' ? '' : `<em>Jauge ${w.gauge}</em>`}</div>`;
-    const end = mistEnding(w.gauge);
+    const title = { mist: 'La montagne est sous la brume', viego: 'World Boss : Viego est sur la montagne' }[w.phase];
+    if (compact) return `<div class="mistbar" data-action="goTab" data-t="mountain">${ico('mist')}<b>World Event · Brume noire</b><span>${esc(title)}</span><em>Jauge ${w.gauge}</em></div>`;
     const must = w.choice && w.choice.mode !== 'free' ? (w.choice.mode === 'corrupted' ? bad.map((c) => c.key) : w.choice.keys) : [];
     const cost = (a, b, cls) => `<div class="${cls}"><span>${a}</span><b>${b}</b></div>`;
-    const body = w.phase === 'horizon'
-      ? '<p class="mlead">Le <b>PC est ouvert jusqu\'à ta prochaine partie</b>. Ensuite, la brume recouvre la montagne, Viego corrompt 2 champions de ton équipe et le PC reste fermé jusqu\'à son départ.</p>'
-      : w.phase === 'mist'
+    const body = w.phase === 'mist'
         ? `<div class="mcosts">${cost('Gagner avec un corrompu', 'Il guérit et gagne un fragment d\'Isolde', 'w')}${cost('Perdre avec un corrompu', 'Il meurt, jauge +1, 2 nouveaux corrompus', 'l')}${cost('Gagner avec un autre', 'Jauge +1, 2 nouveaux corrompus', 'm')}${cost('Perdre avec un autre', 'Il meurt, jauge +2, 2 nouveaux corrompus', 'l')}</div>`
         : `<div class="mviego"><div><b>Dernière partie</b><span>${MODE_TXT[w.choice.mode]}</span></div>${must.length ? `<div class="mpics">${must.map((k) => pic(k, 'bad')).join('')}</div>` : ''}</div>`;
-    return `<div class="panel mistpanel ph-${w.phase}"><div class="mhead"><span class="mico">${ico('mist')}</span><div class="grow"><small>Événement mondial</small><h2>Brume noire</h2><span>${esc(title)}</span></div>
-        ${w.phase === 'horizon' ? '' : `<div class="mgauge g${Math.min(3, w.gauge)}"><small>Jauge de brume</small><b>${w.gauge}</b><div>${Array.from({ length: Math.max(5, w.gauge) }, (_, i) => `<i class="${i < w.gauge ? 'on' : ''}"></i>`).join('')}</div></div>`}</div>
-      <ol class="msteps">${steps}</ol>${body}
-      ${w.phase === 'horizon' ? '' : `<div class="mrow">
-        <div><h4>Corrompus</h4><div class="mpics">${bad.map((c) => pic(c.key, 'bad')).join('') || '<span class="muted small">Aucun</span>'}</div></div>
-        <div><h4>Fragments d'Isolde</h4><div class="mpics">${frag.map((c) => pic(c.key, 'frag')).join('') || '<span class="muted small">Aucun</span>'}</div></div>
-        ${ghosts.length ? `<div><h4>Spectres</h4><div class="mpics">${ghosts.map((c) => pic(c.key, 'ghost')).join('')}</div></div>` : ''}</div>
-      <div class="mend ${end.cls}"><small>Si Viego repart à ${w.gauge}</small><b>${end.title}</b><span>${end.text}</span></div>`}</div>`;
+    return `<div class="panel mistpanel ph-${w.phase}"><div class="mhead"><span class="mico">${ico('mist')}</span><div class="grow"><small>World Event</small><h2>Brume noire</h2><span>${esc(title)}</span></div>
+        <div class="mgauge g${Math.min(3, w.gauge)}"><small>Jauge de brume</small><b>${w.gauge}</b><div>${Array.from({ length: Math.max(5, w.gauge) }, (_, i) => `<i class="${i < w.gauge ? 'on' : ''}"></i>`).join('')}</div></div>
+        <button class="mhelp" data-action="mistTuto" aria-label="Revoir l'explication du World Event" title="Comment ça marche ?">?</button></div>
+      <ol class="msteps">${steps}</ol>${body}</div>`;
+  }
+
+  // ---------- tutoriel ----------
+  // S'ouvre à l'arrivée de la brume, et depuis le bouton « ? » du panneau. La promesse se résout à la fermeture.
+  function tuto(run) {
+    document.getElementById('weTuto')?._close();
+    const bad = Object.values(run?.champions || {}).filter((c) => c.status === 'team' && c.corrupted).map((c) => c.key);
+    const cards = (list) => `<div class="wt-cards">${list.map(([cls, t, x]) => `<div class="${cls}"><b>${t}</b><span>${x}</span></div>`).join('')}</div>`;
+    const steps = [
+      { t: 'World Event : la Brume noire', v: `<div class="wt-ico">${ico('mist')}</div>`, x: 'Viego, le World Boss, s\'empare de la montagne pour 3 parties. Le PC est fermé jusqu\'à son départ.' },
+      { t: 'Tes champions corrompus', v: bad.length ? faces(bad, 'bad') : `<div class="wt-ico">${ico('fragment')}</div>`, x: `${bad.length ? `${esc(list(bad))} ${bad.length > 1 ? 'sont corrompus' : 'est corrompu'}. ` : ''}Gagne avec un corrompu pour le guérir. Il reçoit un fragment d'Isolde, qui le sauvera de sa prochaine défaite.` },
+      { t: 'La jauge de brume', v: '<div class="wt-gauge"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>', x: 'Elle monte quand tu perds, et quand tu joues un champion qui n\'est pas corrompu. Garde-la le plus bas possible.' },
+      { t: 'Le World Boss', v: `<div class="wt-ico king">${ico('crown')}</div>`, x: 'Viego débarque pour la 3e partie. Plus la jauge est haute, moins tu choisis ton champion.', c: cards([['w', 'Jauge 0', 'Tu joues qui tu veux'], ['m', 'Jauge 1', 'Un corrompu, au choix'], ['m', 'Jauge 2', 'Un corrompu parmi deux'], ['l', 'Jauge 3 et plus', 'Un corrompu imposé']]) },
+      { t: 'La récompense', v: `<div class="wt-ico">${itemIco('ruinedBlade')}</div>`, x: 'Les World Events sont le moyen d\'obtenir des champions légendaires.', c: cards([['w', 'Jauge 0', 'La Lame du roi déchu et un légendaire'], ['m', 'Jauge 1', 'Pareil, mais Viego enlève 1 champion pour 1 partie'], ['l', 'Jauge 2 et plus', 'Rien, et Viego enlève autant de champions que la jauge, pour autant de parties']]) },
+    ];
+    return new Promise((done) => {
+      const m = document.createElement('div'); m.id = 'weTuto'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+      let i = 0;
+      const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
+      const close = () => { removeEventListener('keydown', key); m.remove(); done(); };
+      const go = (d) => { if (i + d >= steps.length) return close(); i = Math.max(0, i + d); draw(); };
+      const draw = () => {
+        const s = steps[i];
+        m.innerHTML = `<div class="wt-box"><div class="tstep">${steps.map((_, n) => `<i class="${n === i ? 'on' : n < i ? 'done' : ''}"></i>`).join('')}</div><div class="wt-vis">${s.v}</div><h3>${s.t}</h3><p>${s.x}</p>${s.c || ''}
+          <div class="row"><button class="small" data-wt="end">Passer</button><span class="grow"></span>${i ? '<button data-wt="prev">Retour</button>' : ''}<button class="primary" data-wt="next">${i === steps.length - 1 ? 'Compris' : 'Suivant'}</button></div></div>`;
+        m.querySelector('[data-wt="next"]').focus({ preventScroll: true });
+      };
+      m.addEventListener('click', (e) => { const a = e.target.closest('[data-wt]')?.dataset.wt; if (!a) return; sfx.click(); if (a === 'end') close(); else go(a === 'next' ? 1 : -1); });
+      addEventListener('keydown', key); m._close = close; draw(); document.body.append(m); m.querySelector('[data-wt="next"]').focus();
+    });
   }
 
   // ---------- étiquettes des cartes ----------
@@ -57,17 +81,16 @@ export function createMist({ esc, img, cname, cine, sfx, burst, showWheel, toast
   // ---------- cinématiques ----------
   const scene = (cls, html, ms) => cine(`<div class="mfog"><i></i><i></i><i></i></div><div class="reveal">${html}</div>`, `mist ${cls}`, ms);
   const faces = (ks, cls = '') => `<div class="mfaces">${ks.map((k, i) => `<figure class="${cls}" style="--i:${i}"><img src="${img(k)}" alt=""><figcaption>${esc(cname(k))}</figcaption></figure>`).join('')}</div>`;
-  async function onFx(e, state) {
-    if (e.step === 'horizon') { sfx.mist(); await scene('horizon', '<div class="txt">Une brume noire se lève…</div><div class="muted">Le PC est ouvert jusqu\'à ta prochaine partie. Après, il sera trop tard.</div>', 3600); }
-    else if (e.step === 'arrive') { sfx.mist(); await scene('', `<div class="txt">La brume recouvre la montagne</div>${faces(e.keys, 'bad')}<div class="muted">${esc(list(e.keys))} ${e.keys.length > 1 ? 'sont corrompus' : 'est corrompu'} par Viego.</div>`, 4200); }
+  async function onFx(e) {
+    if (e.step === 'arrive') { sfx.mist(); await scene('', `<div class="txt">La brume recouvre la montagne</div>${faces(e.keys, 'bad')}<div class="muted">${esc(list(e.keys))} ${e.keys.length > 1 ? 'sont corrompus' : 'est corrompu'} par Viego.</div>`, 4200); await tuto(state()); }
     else if (e.step === 'turn') {
       if (e.healed) { sfx.evolution(); burst({ n: 90, star: true, colors: ['#a7f3d0', '#67e8f9', '#fff'] }); await scene('heal', `${faces([e.key], 'frag')}<div class="txt">${esc(cname(e.key))} est guéri</div><div class="muted">Il porte un fragment d'Isolde : immunisé, et sauvé de sa prochaine défaite.</div>`, 3200); }
       if (e.gain || e.corrupted.length) { sfx.corrupt(); await scene('', `<div class="mbig">${e.gain ? `Jauge +${e.gain}` : `Jauge ${e.gauge}`}</div>${e.corrupted.length ? `${faces(e.corrupted, 'bad')}<div class="muted">${e.corrupted.length > 1 ? 'Nouveaux corrompus' : 'Nouveau corrompu'} : ${esc(list(e.corrupted))}</div>` : `<div class="muted">La jauge de brume est à ${e.gauge}.</div>`}`, 3200); }
     } else if (e.step === 'viego') {
-      sfx.viego(); await scene('viego', `<div class="mking">${ico('crown')}</div><div class="txt">Viego débarque</div><div class="muted">Jauge de brume : ${e.gauge}. ${MODE_TXT[e.mode]}</div>`, 3400);
+      sfx.viego(); await scene('viego', `<div class="mking">${ico('crown')}</div><div class="mboss">World Boss</div><div class="txt">Viego débarque</div><div class="muted">Jauge de brume : ${e.gauge}. ${MODE_TXT[e.mode]}</div>`, 3400);
       await draw(e);
     } else if (e.step === 'redraw') { toast('Champion imposé banni ou pris', e.keys[0], 'death', `Viego désigne ${list(e.keys)}.`); sfx.warn(); }
-    else if (e.step === 'end') await ending(e, state);
+    else if (e.step === 'end') await ending(e);
     else if (e.step === 'empty') toast('La brume se lève', null, '', 'Plus personne à corrompre. Le PC est ouvert pour refaire ton équipe.');
   }
   // jauge 2 et plus : la roue désigne les corrompus
@@ -94,9 +117,9 @@ export function createMist({ esc, img, cname, cine, sfx, burst, showWheel, toast
     const cs = run ? Object.values(run.champions).filter((c) => c.status === 'team').sort((x, y) => x.link - y.link) : [];
     const n = { corrupted: cs.filter((c) => c.corrupted).length, fragment: cs.filter((c) => c.fragment).length }; n.healthy = cs.length - n.corrupted - n.fragment;
     const captives = run ? Object.values(run.champions).filter((c) => c.kidnappedBy === 'viego').length : 0;
-    const phase = !w ? 'Pas de brume' : { horizon: 'À l\'horizon', mist: `Sur la montagne · partie ${w.game + 1} sur 3`, viego: 'Viego est là · partie 3 sur 3' }[w.phase];
+    const phase = !w ? 'Pas de brume' : { horizon: 'À l\'horizon (le joueur ne voit rien)', mist: `Sur la montagne · partie ${w.game + 1} sur 3`, viego: 'Viego est là · partie 3 sur 3' }[w.phase];
     const row = (who, label) => `<div class="mdr"><span>${label} <i>${n[who]}</i></span>${g(who, 1, 'Victoire', !n[who])}${g(who, 0, 'Défaite', !n[who])}</div>`;
-    return `<section class="mdev"><h4>${ico('mist')} Brume noire</h4>
+    return `<section class="mdev"><h4>${ico('mist')} World Event · Brume noire</h4>
       <div class="mdstate"><b>${phase}</b>${w && w.phase !== 'horizon' ? `<span>Jauge <button class="small" data-action="mist" data-op="gauge" data-n="${w.gauge - 1}" ${w.gauge ? '' : 'disabled'}>−</button><b>${w.gauge}</b><button class="small" data-action="mist" data-op="gauge" data-n="${w.gauge + 1}">+</button></span>` : ''}${captives ? `<span>${pl(captives, 'prisonnier')}</span>` : ''}</div>
       <div class="mdl">Aller à</div><div class="row">${b('start', 'Horizon', w ? 'disabled' : '')}${b('arrive', 'Arrivée de la brume', w && w.phase !== 'horizon' ? 'disabled' : '')}${b('viego', w?.phase === 'viego' ? 'Refaire le tirage' : 'Arrivée de Viego')}${b('stop', 'Annuler tout', w ? '' : 'disabled')}</div>
       <div class="mdl">Jouer une partie avec</div>
@@ -106,5 +129,5 @@ export function createMist({ esc, img, cname, cine, sfx, burst, showWheel, toast
       <div class="row">${b('corrupt', 'Corrompre / guérir', `data-champ="1" ${w && w.phase !== 'horizon' ? '' : 'disabled'}`)}${b('fragment', 'Donner / retirer un fragment', 'data-champ="1"')}${b('spectre', 'En faire un spectre', `data-champ="1" ${w ? '' : 'disabled'}`)}</div>
       <div class="mdl">Préparer</div><div class="row">${b('fill', 'Remplir l\'équipe')}${b('blade', run?.blade ? 'Désactiver la Lame' : 'Activer la Lame')}${b('free', 'Libérer les prisonniers', captives ? '' : 'disabled')}</div></section>`;
   }
-  return { panel, badge, onFx, dev };
+  return { panel, badge, onFx, dev, tuto };
 }

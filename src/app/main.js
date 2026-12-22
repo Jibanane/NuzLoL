@@ -238,9 +238,8 @@ function notifyDiscord(effects, s) {
   if (lines.length) discordSend(lines.join('\n'));
 }
 const MIST_FEED = {
-  horizon: () => 'voit la Brume noire se lever à l\'horizon',
   arrive: () => 'est recouvert par la Brume noire',
-  viego: (e) => `affronte Viego (jauge de brume : ${e.gauge})`,
+  viego: (e) => `affronte le World Boss Viego (jauge de brume : ${e.gauge})`,
   end: (e) => (e.gauge ? `voit Viego repartir avec ${e.kidnapped.length} champion${e.kidnapped.length > 1 ? 's' : ''}` : 'repousse Viego sans perdre personne'),
 };
 function shareEffects(effects) {

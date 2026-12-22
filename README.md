@@ -53,12 +53,14 @@ Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://lo
 | Badges | Un badge par nouvelle division de classement atteinte |
 | Files comptées | Draft normale, Classée Solo/Duo, Classée Flex, Partie rapide. Remakes (moins de 4 min) ignorés |
 
-### Brume noire (événement mondial)
+### World Event : la Brume noire
+
+Les champions **légendaires** ne tombent plus sur la roue, en drop ou dans un œuf : on les obtient en réussissant un World Event (réglable dans l'onglet Règles). Le bouton « ? » du panneau rouvre le tutoriel.
 
 Après la 20e partie, chaque partie a 3 % de chance de la faire se lever (il faut 4 champions dans l'équipe). Aucun autre event ne tombe tant qu'elle est là, et la fatigue et la négligence sont en pause.
 
-1. **Horizon** : la brume approche derrière la montagne, le PC est ouvert pour une partie.
-2. **Arrivée** : elle recouvre la montagne, le PC ferme, Viego corrompt 2 champions au hasard. La jauge est à 0.
+1. **Approche** : rien n'est annoncé. Un Centre Pokémon ouvre pour une partie, et un banc de brume se devine au loin quand la montagne est tournée dans la bonne direction.
+2. **Arrivée** : un tutoriel explique l'événement, la brume recouvre la montagne, la musique passe en version sombre, le PC ferme, Viego corrompt 2 champions au hasard. La jauge est à 0.
 3. **Parties 1 et 2** :
 
 | Tu joues | Victoire | Défaite |
@@ -67,7 +69,7 @@ Après la 20e partie, chaque partie a 3 % de chance de la faire se lever (il fau
 | un champion sain | jauge +1, 2 nouveaux corrompus | il meurt, jauge +2, 2 nouveaux corrompus |
 | un porteur de fragment | jauge +1, 2 nouveaux corrompus | pareil, mais le fragment se brise à sa place |
 
-4. **Viego débarque**. Jauge 0 : tu joues qui tu veux. Jauge 1 : un corrompu au choix. Jauge 2 : la roue en désigne deux, tu choisis. Au-delà : elle t'en impose un. Gagner avec un corrompu le guérit ; perdre coûte +1.
+4. **Viego, le World Boss, débarque**. Jauge 0 : tu joues qui tu veux. Jauge 1 : un corrompu au choix. Jauge 2 : la roue en désigne deux, tu choisis. Au-delà : elle t'en impose un. Gagner avec un corrompu le guérit ; perdre coûte +1.
 5. **Fin**, selon la jauge : à 0, Lame du roi déchu, un champion légendaire, et les fragments restent ; à 1, mêmes récompenses mais les fragments partent et 1 champion est enlevé pour 1 partie ; à 2 ou plus, aucune récompense et autant de champions enlevés pour autant de parties, le plus fort d'abord.
 
 **Fragment d'Isolde** : immunise contre la corruption et les enlèvements, et sauve d'une défaite. **Lame du roi déchu** : une fois activée, le premier adversaire tué que tu n'as jamais eu est capturé d'office, même en défaite.
