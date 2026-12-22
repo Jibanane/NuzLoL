@@ -14,6 +14,8 @@ export function createItemUse({ S, esc, cname, capOf, card, byStatus, api, sfx, 
   const wantsDead = () => use.item === 'lambMask' || (use.item === 'deathMace' && !use.first);
   // { ok, text } : l'effet sur ce champion, ou la raison du refus
   function verdict(c) {
+    if (S().itemsLocked) return { text: 'Partie en cours' };
+    if (c.fallen) return { text: 'Tombé au combat' };
     if (wantsDead()) return c.exiled ? { text: 'Son âme est exilée' } : { ok: true, text: use.item === 'deathMace' ? 'Le ramener' : 'Il revient à la vie' };
     const lock = S().locks?.[c.key];
     switch (use.item) {

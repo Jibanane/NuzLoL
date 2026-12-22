@@ -1,5 +1,5 @@
 // Interface du NuzLoL (sans framework).
-import { veil, unveil, view, wheelWins } from '/veil.js';
+import { veil, unveil, view, wheelWins, fallenOf } from '/veil.js';
 import { sfx, burst, shakeScreen, isMuted, setMuted } from '/fx.js';
 import { vol, setVolume } from '/audio.js';
 import { musicOn, setMusicOn, setMood } from '/music.js';
@@ -283,12 +283,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function reveal(key) { if (unveil(key)) { S = view(); render(); } }
 function onFx(effects) {
   if (effects.some((e) => e.type === 'world' || e.source === 'market')) askReady = true;
-  for (const k of wheelWins(effects)) veil(k); // il rejoint l'équipe à l'écran quand la roue s'arrête
+  for (const k of wheelWins(effects)) veil(k, fallenOf(effects)); // il rejoint l'équipe à l'écran quand la roue s'arrête
   for (const e of effects) {
     if (e.type === 'wheelSpun') { const market = effects.some((x) => x.type === 'capture' && x.source === 'market' && x.key === e.result); queueCine(() => showWheel(e.candidates, e.result, market ? { title: 'La roue de Tahm Kench', sub: '10 fois plus de chances de shiny', label: 'Gagné au Marché' } : {}).finally(() => reveal(e.result)), market ? RANK.world : RANK.capture); }
     else if (e.type === 'joker') queueCine(() => showWheel(e.candidates.map((key) => ({ key, weight: 1 })), e.key, { title: 'Roue joker', sub: `Tous tes champions sont bannis ou pris${POS_FR[e.position] ? ` · poste ${POS_FR[e.position]}` : ''}`, label: 'Joue pour cette partie' }), RANK.game);
     else if (e.type === 'capture') queueCine(async () => { while (document.getElementById('intro')) await new Promise((r) => setTimeout(r, 200)); return catchAnim(e.key, e.shiny, e.source); }, ['mist', 'world', 'market'].includes(e.source) ? RANK.world : RANK.capture);
-    else if (e.type === 'death') queueCine(() => deathAnim(e.key, e.reason), RANK.game);
+    else if (e.type === 'death') queueCine(() => deathAnim(e.key, e.reason), e.afterWheel ? RANK.capture : RANK.game);
     else if (e.type === 'levelUp') queueCine(() => levelAnim(e.key, e.level, e.reward), RANK.progress);
     else if (e.type === 'evolution') queueCine(() => evoAnim(e.key, e.stage), RANK.progress);
     else if (e.type === 'badge') queueCine(() => badgeAnim(e.tier), RANK.progress);
@@ -423,9 +423,9 @@ function nextCapture(run) {
   const r = run.rules; const c = run.counters;
   const left = r.capture.placementGames - c.counted;
   if (run.pending?.wheels?.length) return `🎯 Roulette prête !`;
-  if (left > 0) return `🎯 Roulette à chaque victoire (${left} partie${left > 1 ? 's' : ''})`;
-  if (c.captureMilestone != null && run.lastRank) return `🎯 Roulette au prochain palier de ${r.capture.lpStep} LP`;
-  const n = r.capture.winsStep - c.winsSinceCapture;
+  if (left > 0) return `🎯 Roulette à chaque ${r.capture.lostOnDefeat ? 'victoire' : 'partie, gagnée ou perdue'} (${left} partie${left > 1 ? 's' : ''})`;
+  if (r.capture.lpStep > 0 && c.captureMilestone != null && run.lastRank) return `🎯 Roulette au prochain palier de ${r.capture.lpStep} LP`;
+  const n = Math.max(1, r.capture.winsStep - c.winsSinceCapture);
   return `🎯 Roulette dans ${n} victoire${n > 1 ? 's' : ''}`;
 }
 
@@ -510,6 +510,7 @@ function card(c, opts = {}) {
     c.legendary ? '<span class="tag legend">🌟 Légendaire</span>' : '',
     c.held ? `<span class="tag held" title="${esc(S.items[c.held]?.name)}">${itemIco(c.held, S.items[c.held]?.icon)} ${esc(S.items[c.held]?.name)}</span>` : '',
     c.stage ? `<span class="tag gold">${'★'.repeat(c.stage)}</span>` : '',
+    c.fallen ? '<span class="tag angry">En sursis</span>' : '',
     c.resting ? '<span class="tag tired">😴 Refuse</span>' : '',
     c.status === 'kidnapped' && !captive(c) ? `<span class="tag kid" data-tip="${esc(tipInfo('Kidnappé', STATUS_TIP.kidnapped))}">⛓ Kidnappé</span>` : '',
     c.status === 'gone' ? '<span class="tag angry">Parti</span>' : '',
@@ -538,6 +539,7 @@ const pcIsOpen = (run) => !(run.world?.type === 'mist' && run.world.phase !== 'h
 function moveButtons(c) {
   const run = S.run; const acts = [];
   if (run.status !== 'active') return '';
+  if (c.fallen) return '<div class="mvrow muted small">Tombé au combat : il meurt dès que la roue a tourné.</div>';
   const pcOk = pcIsOpen(run);
   if (c.corrupted) return '<div class="mvrow muted small">Corrompu par Viego : il ne peut pas quitter l\'équipe.</div>';
   if (S.locks[c.key]) return `<div class="mvrow muted small">${esc(S.locks[c.key])}</div>`;
@@ -777,11 +779,11 @@ function deadView() {
 }
 function bagView() {
   const run = S.run;
-  const using = new Set(activeItems(run).map((x) => x.k));
+  const using = new Set(activeItems(run).map((x) => x.k)); const off = S.itemsLocked;
   const shownItems = Object.entries(S.items).filter(([k, it]) => !it.world || run.bag[k] > 0 || using.has(k) || k === 'ruinedBlade'); // les objets des World Events se découvrent
   // objet à donner à un champion : il passe au bout de la souris (useitem.js)
-  const hand = (k, label = 'Utiliser') => `<button class="small" data-action="handItem" data-item="${k}" ${run.bag[k] && run.status === 'active' && itemUse.possible(k) ? '' : 'disabled'}>${label}</button>`;
-  const use = (k, label, on = true) => `<button class="small" data-action="useWorld" data-item="${k}" ${run.bag[k] && on ? '' : 'disabled'}>${label}</button>`;
+  const hand = (k, label = 'Utiliser') => `<button class="small" data-action="handItem" data-item="${k}" ${!off && run.bag[k] && run.status === 'active' && itemUse.possible(k) ? '' : 'disabled'}>${label}</button>`;
+  const use = (k, label, on = true) => `<button class="small" data-action="useWorld" data-item="${k}" ${!off && run.bag[k] && on ? '' : 'disabled'}>${label}</button>`;
   const friends = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view?.status === 'active');
   const WORLD_ACT = {
     trueIce: () => hand('trueIce'),
@@ -794,10 +796,11 @@ function bagView() {
     banner: () => (friends.length ? `<select data-w="w-to" aria-label="Ami à qui prêter">${friends.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>${hand('banner', 'Prêter')}` : '<span class="muted small">Rejoins un salon pour prêter un champion</span>'),
   };
   return `<div class="panel bagpanel"><h2><span class="hico2 bagico">${ico('backpack')}</span>Sac</h2>
+    ${off ? '<div class="baglock">Partie en cours : tes objets sont bloqués jusqu\'au résultat.</div>' : ''}
     <div class="bag">${shownItems.map(([k, it]) => {
-      const act = WORLD_ACT[k] ? (run.bag[k] ? WORLD_ACT[k]() : '') : k === 'superBall' ? `<button class="small" data-action="useItem" data-item="superBall" ${run.bag[k] && !run.boost?.superBall ? '' : 'disabled'}>Utiliser</button>`
+      const act = WORLD_ACT[k] ? (run.bag[k] ? WORLD_ACT[k]() : '') : k === 'superBall' ? `<button class="small" data-action="useItem" data-item="superBall" ${!off && run.bag[k] && !run.boost?.superBall ? '' : 'disabled'}>Utiliser</button>`
         : k === 'candy' || k === 'buildDisc' ? hand(k)
-        : k === 'ruinedBlade' ? `<button class="small" data-action="useItem" data-item="ruinedBlade" ${run.bag[k] && !run.blade ? '' : 'disabled'}>${run.blade ? 'Active' : 'Activer'}</button>`
+        : k === 'ruinedBlade' ? `<button class="small" data-action="useItem" data-item="ruinedBlade" ${!off && run.bag[k] && !run.blade ? '' : 'disabled'}>${run.blade ? 'Active' : 'Activer'}</button>`
         : k === 'honorBall' || k === 'repel' || it.auto ? '<span class="muted small">Automatique</span>'
         : it.held ? hand(k, 'Équiper') : '';
       return `<div class="itemcard ${using.has(k) ? 'using' : run.bag[k] ? '' : 'empty-item'}"><div class="ico">${itemIco(k, it.icon)}</div><div class="grow">
@@ -936,20 +939,21 @@ function captureCard(run, l) {
   const left = r.capture.placementGames - c.counted;
   let pct = 0; let center = ''; let title = ''; let sub = ''; let dots = '';
   if (left > 0) {
-    title = 'Chaque victoire lance la roulette'; pct = (c.counted / r.capture.placementGames) * 100;
+    const any = !r.capture.lostOnDefeat;
+    title = any ? 'Chaque partie lance la roulette' : 'Chaque victoire lance la roulette'; pct = (c.counted / r.capture.placementGames) * 100;
     center = `<b>${left}</b><span>partie${left > 1 ? 's' : ''}</span>`;
-    sub = `Phase de placement : encore ${left} partie${left > 1 ? 's' : ''} où chaque victoire lance la roue.`;
+    sub = any ? 'Victoire ou défaite. Si tu perds, la roue tourne avant la mort de ton champion.' : `Encore ${left} partie${left > 1 ? 's' : ''} où chaque victoire lance la roue.`;
     dots = Array.from({ length: r.capture.placementGames }, (_, i) => `<i class="${i < c.counted ? 'on' : ''}"></i>`).join('');
-  } else if (c.captureMilestone != null && run.lastRank) {
+  } else if (r.capture.lpStep > 0 && c.captureMilestone != null && run.lastRank) {
     const step = r.capture.lpStep; const next = c.captureMilestone; const from = next - step;
     pct = Math.max(0, Math.min(100, ((l - from) / step) * 100));
     title = `Palier de ${step} LP`; center = `<b>${Math.max(0, next - l)}</b><span>LP</span>`;
     sub = `Encore ${Math.max(0, next - l)} LP pour la prochaine roue (palier jamais atteint).`;
     dots = Array.from({ length: 5 }, (_, i) => `<i class="${i < (from / step) % 5 ? 'on' : ''}"></i>`).join('');
   } else {
-    const n = r.capture.winsStep; const w = c.winsSinceCapture || 0;
-    pct = (w / n) * 100; title = `${n} victoires = 1 roulette`; center = `<b>${n - w}</b><span>victoire${n - w > 1 ? 's' : ''}</span>`;
-    sub = `Hors classée : une roue toutes les ${n} victoires.`;
+    const n = r.capture.winsStep; const w = Math.min(n - 1, c.winsSinceCapture || 0);
+    pct = (w / n) * 100; title = n > 1 ? `${n} victoires = 1 roulette` : '1 victoire = 1 roulette'; center = `<b>${n - w}</b><span>victoire${n - w > 1 ? 's' : ''}</span>`;
+    sub = r.capture.lpStep > 0 ? 'Hors classée. Le rythme se règle dans les Règles.' : 'Le rythme se règle dans les Règles.';
     dots = Array.from({ length: n }, (_, i) => `<i class="${i < w ? 'on' : ''}"></i>`).join('');
   }
   const R0 = 42; const C0 = 2 * Math.PI * R0;
@@ -1095,7 +1099,7 @@ const LABELS = {
   queues: ['Files comptées', { allowed: 'Files' }],
   remakeSeconds: 'Durée minimale (s) : en dessous, remake ignoré',
   team: ['Équipe', { size: 'Taille de l\'équipe', pcAccess: 'Accès au PC' }],
-  capture: ['Captures', { placementGames: 'Parties de placement (chaque victoire = capture)', lpStep: 'Classée : une capture tous les … LP', winsStep: 'Hors classée : une capture toutes les … victoires', wheelWeighting: 'Pondération de la roue', wheelPool: 'Contenu de la roue', wheelSize: 'Taille de la roue (champions)', lostOnDefeat: 'Pas de capture si la partie est perdue' }],
+  capture: ['Captures', { lpStep: 'Classée : une roulette tous les … LP au lieu des victoires (0 : désactivé)', wheelWeighting: 'Pondération de la roue', wheelPool: 'Contenu de la roue', wheelSize: 'Taille de la roue (champions)' }],
   drops: ['Drops par kill', { enabled: 'Activés', base: 'Chance au 1er kill', perExtraKill: 'Bonus par kill supplémentaire', max: 'Chance maximale', onDefeat: 'Possibles en défaite' }],
   shiny: ['Shiny', { chance: 'Chance de shiny' }],
   death: ['Mort', { onDefeat: 'Défaite = mort du champion joué' }],
@@ -1130,12 +1134,25 @@ function field(path, val) {
   if (typeof val === 'number') return `<input type="number" step="any" data-rule="${id}" value="${val}">`;
   return `<input data-rule="${id}" value="${esc(val)}">`;
 }
+// le rythme de la roulette a son propre panneau, en tête de l'onglet
+const PACE = new Set(['capture.placementGames', 'capture.winsStep', 'capture.lostOnDefeat']);
+function pacePanel(r, locked) {
+  const c = r.capture; const off = locked ? 'disabled' : '';
+  const step = (k, min, max, title, text) => `<div class="pace-row"><div class="grow"><b>${title}</b><span class="muted small">${text}</span></div>
+    <div class="stepper"><button type="button" data-action="pace" data-k="${k}" data-v="${c[k] - 1}" aria-label="Moins" ${locked || c[k] <= min ? 'disabled' : ''}>−</button><output>${c[k]}</output><button type="button" data-action="pace" data-k="${k}" data-v="${c[k] + 1}" aria-label="Plus" ${locked || c[k] >= max ? 'disabled' : ''}>+</button></div></div>`;
+  return `<div class="panel pace"><h2>Rythme de la roulette</h2>
+    <p class="muted">${locked ? 'L\'hôte du salon fixe ce rythme.' : 'Le changement s\'applique tout de suite à ta run.'}</p>
+    ${step('winsStep', 1, 20, 'Victoires pour une roulette', c.lpStep > 0 ? 'Hors classée. En classée, c\'est un palier de LP, à régler plus bas dans Captures.' : 'Dans toutes les files, classée comprise.')}
+    ${step('placementGames', 0, 20, 'Premières parties avec roulette', 'Au début de la run, chacune de ces parties donne une roulette.')}
+    <div class="pace-row"><div class="grow"><b>Même en cas de défaite</b><span class="muted small">Pour ces premières parties. La roue tourne avant la mort du champion, donc la run continue.</span></div>
+      <label class="switch"><input type="checkbox" data-pace="lostOnDefeat" aria-label="Même en cas de défaite" ${c.lostOnDefeat ? '' : 'checked'} ${off}><span></span></label></div></div>`;
+}
 function rulesForm(rules) {
   return Object.entries(rules).map(([k, v]) => {
     const lab = LABELS[k];
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       const [title, sub] = lab || [k, {}];
-      return `<fieldset><legend>${esc(title)}</legend>${Object.entries(v).map(([k2, v2]) => `<label><span>${esc(sub[k2] || k2)}</span><span class="row">${field([k, k2], v2)}</span></label>`).join('')}</fieldset>`;
+      return `<fieldset><legend>${esc(title)}</legend>${Object.entries(v).filter(([k2]) => !PACE.has(`${k}.${k2}`)).map(([k2, v2]) => `<label><span>${esc(sub[k2] || k2)}</span><span class="row">${field([k, k2], v2)}</span></label>`).join('')}</fieldset>`;
     }
     return `<fieldset><legend>Divers</legend><label><span>${esc(lab || k)}</span>${field([k], v)}</label></fieldset>`;
   }).join('');
@@ -1168,8 +1185,8 @@ function worldRulesView(r) {
 }
 function rulesView() {
   const R = S.room; const locked = R && R.host !== R.me; const u = S.update || {};
-  return `${worldRulesView(S.run.rules)}<div class="panel rules"><h2>Règles de la run</h2>
-    <p class="muted">Valeurs par défaut tirées des lives de Splinter. ${locked ? 'Tu es dans un salon : c\'est l\'hôte qui fixe les règles.' : 'Modifiables à tout moment ; en salon, l\'hôte les partage avec tout le monde.'}</p>
+  return `${pacePanel(S.run.rules, locked)}${worldRulesView(S.run.rules)}<div class="panel rules"><h2>Règles de la run</h2>
+    <p class="muted">Valeurs par défaut inspirées des lives de Splinter. ${locked ? 'Tu es dans un salon : c\'est l\'hôte qui fixe les règles.' : 'Modifiables à tout moment ; en salon, l\'hôte les partage avec tout le monde.'}</p>
     <form id="rulesForm">${rulesForm(S.run.rules)}${locked ? '' : '<div class="row"><button class="primary" type="submit">Enregistrer</button><button type="button" data-action="rulesReset">Valeurs par défaut</button></div>'}</form></div>
     ${locked ? '' : `<div class="panel"><h2>Préréglages</h2><div class="presets">${Object.entries(S.presets || {}).map(([k, p]) => `<button class="preset ${k === 'hardcore' && S.run.rules.hardcore ? 'on' : ''}" data-action="preset" data-p="${k}"><b>${k === 'hardcore' ? '💀 ' : k === 'chill' ? '🌿 ' : '🎮 '}${esc(p.name)}</b><span class="muted small">${esc(p.text)}</span></button>`).join('')}</div></div>`}
     <div class="panel"><h2>Import dans LoL</h2>
@@ -1253,12 +1270,12 @@ function renderDetail() {
         ${b.runes?.keystone ? `<div class="runes"><span class="ks">✦ ${esc(b.runes.keystone)}</span><span>${esc(b.runes.primary || '')}</span><span>${esc(b.runes.secondary || '')}</span></div>` : ''}
         <div class="items">${(b.items || []).map((i) => `<div class="it ${mustBuild.includes(i) ? 'forced' : ''}" title="${esc(i.name || i.id)}"><img src="${itemImg(i.id)}" alt=""><span>${esc(i.name || i.id)}</span></div>`).join('')}</div>
         <div class="row" style="margin-top:8px">${b.from ? `<span class="muted small priv">Build de ${esc(b.from)}</span>` : ''}<span class="grow"></span>${S.lol.connected && !['dead', 'gone'].includes(c.status) ? `<button class="small" data-action="lolImport" data-key="${esc(c.key)}">Importer dans LoL</button>` : ''}</div>`
-        : `<div class="row"><span class="muted grow">Pas encore de build (starter, œuf ou partie sans données).${run.bag.buildDisc > 0 ? '' : ' Une Capsule Technique peut lui en débloquer un.'}</span>${run.bag.buildDisc > 0 && run.status === 'active' && ['team', 'pc', 'pension'].includes(c.status) ? `<button class="small gold" data-action="discOn" data-key="${esc(c.key)}">${itemIco('buildDisc')} Débloquer son build (${run.bag.buildDisc})</button>` : ''}</div>`}</div>
+        : `<div class="row"><span class="muted grow">Pas encore de build (starter, œuf ou partie sans données).${run.bag.buildDisc > 0 ? '' : ' Une Capsule Technique peut lui en débloquer un.'}</span>${run.bag.buildDisc > 0 && run.status === 'active' && !c.fallen && ['team', 'pc', 'pension'].includes(c.status) ? `<button class="small gold" data-action="discOn" data-key="${esc(c.key)}" ${lockAttr()}>${itemIco('buildDisc')} Débloquer son build (${run.bag.buildDisc})</button>` : ''}</div>`}</div>
       ${(c.ribbons || []).length ? `<div class="dsec" style="--sc:#f5c542"><h3><em>${ico('ribbon')}</em>Rubans</h3><div class="row">${c.ribbons.map((r) => `<span class="ribbon" style="--rc:${RIB_COL[r.replace('Ruban ', '')] || '#a855f7'}">${ico('ribbon')} ${esc(r)}</span>`).join('')}</div></div>` : ''}
       <div class="dsec" style="--sc:#60a5fa"><h3><em>${ico('star')}</em>Récompenses de niveau</h3><div class="rewards rw5">${rewardTrack(c, nextLv)}</div></div>
       ${c.status === 'dead' ? `<div class="dsec" style="--sc:#ef4444"><h3><em>${ico('grave')}</em>Épitaphe</h3><div>${c.epitaph ? `« ${esc(c.epitaph)} »` : '<span class="muted">Aucune.</span>'}</div></div>` : ''}
       ${moveButtons(c)}<div class="row" style="margin-top:16px">${c.status === 'dead' ? `<button class="small" data-action="epitaph" data-key="${esc(c.key)}">🪦 Épitaphe</button>` : ''}
-        ${run.bag.candy > 0 && ['team', 'pc', 'pension'].includes(c.status) && c.level < maxLv && !(c.ice > 0) ? `<button class="small gold" data-action="candyOn" data-key="${esc(c.key)}">🍬 Super Bonbon (${run.bag.candy})</button>` : ''}</div>
+        ${run.bag.candy > 0 && !c.fallen && ['team', 'pc', 'pension'].includes(c.status) && c.level < maxLv && !(c.ice > 0) ? `<button class="small gold" data-action="candyOn" data-key="${esc(c.key)}" ${lockAttr()}>🍬 Super Bonbon (${run.bag.candy})</button>` : ''}</div>
     </div></div>`;
   // ne réécrit la fiche que si son contenu change, et sans rejouer l'animation d'ouverture
   if (m._html === html) return;
@@ -1266,8 +1283,9 @@ function renderDetail() {
   m.innerHTML = html; m._html = html; m._key = detailKey;
   if (again) { const bx = m.querySelector('.box'); bx.classList.add('noanim'); bx.scrollTop = sc; }
 }
+const lockAttr = () => (S.itemsLocked ? 'disabled title="Pas d\'objet pendant une partie"' : '');
 function detailExtras(c) {
-  const run = S.run; const alive = ['team', 'pc', 'pension'].includes(c.status);
+  const run = S.run; const alive = !c.fallen && ['team', 'pc', 'pension'].includes(c.status);
   const held = c.held ? S.items[c.held] : null;
   const heldOpts = Object.entries(S.items).filter(([k, it]) => it.held && run.bag[k] > 0);
   const tags = champs[c.key]?.tags || [];
@@ -1275,8 +1293,8 @@ function detailExtras(c) {
   const weak = Object.entries(S.classBeats || {}).filter(([, v]) => tags.some((t) => v.includes(t))).map(([k]) => k);
   const chip = (t) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(S.classFr?.[t] || t)}</span>`;
   return `<div class="dgrid2">
-    <div class="dsec heldsec" style="--sc:#34d399"><h3><em>${ico('bag')}</em>Objet tenu</h3>${!held && !(alive && run.status === 'active' && heldOpts.length) ? '<div class="heldnone">Aucun</div>' : ''}${held ? `<div class="heldbox"><span class="hico" data-tip="${esc(c.held)}">${itemIco(c.held, held.icon)}</span><div class="grow"><b>${esc(held.name)}</b><div class="muted small">${esc(held.text)}</div></div>${alive && run.status === 'active' ? `<button class="small" data-action="unequip" data-key="${esc(c.key)}">Retirer</button>` : ''}</div>` : ''}
-      ${alive && run.status === 'active' && heldOpts.length ? `<div class="row" style="margin-top:8px">${heldOpts.map(([k, it]) => `<button class="small" data-tip="${k}" data-action="equip" data-item="${k}" data-key="${esc(c.key)}">${itemIco(k, it.icon)} Donner ${esc(it.name)} (${run.bag[k]})</button>`).join('')}</div>` : ''}</div>
+    <div class="dsec heldsec" style="--sc:#34d399"><h3><em>${ico('bag')}</em>Objet tenu</h3>${!held && !(alive && run.status === 'active' && heldOpts.length) ? '<div class="heldnone">Aucun</div>' : ''}${held ? `<div class="heldbox"><span class="hico" data-tip="${esc(c.held)}">${itemIco(c.held, held.icon)}</span><div class="grow"><b>${esc(held.name)}</b><div class="muted small">${esc(held.text)}</div></div>${alive && run.status === 'active' ? `<button class="small" data-action="unequip" data-key="${esc(c.key)}" ${lockAttr()}>Retirer</button>` : ''}</div>` : ''}
+      ${alive && run.status === 'active' && heldOpts.length ? `<div class="row" style="margin-top:8px">${heldOpts.map(([k, it]) => `<button class="small" data-tip="${k}" data-action="equip" data-item="${k}" data-key="${esc(c.key)}" ${lockAttr()}>${itemIco(k, it.icon)} Donner ${esc(it.name)} (${run.bag[k]})</button>`).join('')}</div>` : ''}</div>
     ${run.rules.classes?.enabled !== false && tags.length ? `<div class="dsec" style="--sc:#fb923c"><h3><em>${ico('swords')}</em>Faiblesses de classe</h3>
       <div class="small"><span class="muted">Super efficace contre</span> ${beats.map(chip).join(' ') || '—'}</div>
       <div class="small" style="margin-top:6px"><span class="muted">Craint</span> ${weak.map(chip).join(' ') || '—'}</div>
@@ -1573,7 +1591,7 @@ function wheelView() {
     const tot = w.candidates.reduce((t, c) => t + c.weight, 0);
     cur = `<div class="panel wheelnext ${honorMode && run.bag.honorBall > 0 ? 'honormode' : ''}"><h2 class="wn-head"><span class="wn-title">Roue disponible</span>${run.pending.wheels.length > 1 ? `<span class="wn-count">${run.pending.wheels.length} roues en attente</span>` : ''}<span class="grow"></span><span class="wn-hint">Appuie sur <kbd>Espace</kbd> pour la lancer</span><button class="spinbtn big" data-action="wheel"><span class="sb-ball"></span><span class="sb-txt">Lancer la roue</span></button></h2>
       <div class="wcands">${w.candidates.map((c) => `<div class="wc ${c.killed ? 'killed' : ''}" ${run.bag.honorBall > 0 ? `data-action="honor" data-key="${esc(c.key)}"` : ''}><em class="wc-pick">${itemIco('honorBall', '')}Choisir</em><img src="${img(c.key)}" alt=""><b>${esc(cname(c.key))}</b><span>${Math.round((100 * c.weight) / tot)} %</span>${c.killed ? `<i class="wc-kill">${ico('kills')} tué</i>` : ''}</div>`).join('')}</div>
-      ${run.bag.honorBall > 0 ? `<div class="wn-honor">${itemIco('honorBall', '')}<span><b>Honor Ball × ${run.bag.honorBall}</b> · prends le champion que tu veux, sans tourner la roue.</span><span class="grow"></span><button class="hb-use" data-action="honorMode">${honorMode ? 'Annuler' : 'Utiliser une Honor Ball'}</button></div>` : ''}</div>`;
+      ${run.bag.honorBall > 0 ? `<div class="wn-honor">${itemIco('honorBall', '')}<span><b>Honor Ball × ${run.bag.honorBall}</b> · prends le champion que tu veux, sans tourner la roue.</span><span class="grow"></span><button class="hb-use" data-action="honorMode" ${lockAttr()}>${honorMode ? 'Annuler' : 'Utiliser une Honor Ball'}</button></div>` : ''}</div>`;
   } else cur = `<div class="panel hero"><div class="ball big spin-slow"></div><h2>Pas de roue en attente</h2><p class="muted">${esc(nextCapture(run).replace('🎯 ', ''))}.</p></div>`;
   return `${cur}
     <div class="panel"><h2>Gagnés à la roue <span class="count">${hist.length}</span></h2>${hist.length ? `<div class="grid">${hist.map((c) => card(c, { readonly: true })).join('')}</div>` : '<div class="muted">Aucun pour l\'instant.</div>'}</div>`;
@@ -1695,7 +1713,7 @@ async function skinMenu(key) {
   m.innerHTML = `<div class="box skinbox"><button class="close" data-action="skinClose">${ico('close')}</button>
     <div class="skhead"><span class="skico">${ico('palette')}</span><div><h2>Skins de <span class="nickfont">${esc(c.nickname || cname(key))}</span></h2><div class="muted small">${esc(cname(key))}</div></div></div>
     <div class="skcount"><div class="skc-num"><b>${got}</b><span>/ ${total}</span></div><div class="grow"><div class="skc-bar"><div style="width:${pctS}%"></div></div><div class="small muted">${got ? `${pctS} % de la collection` : 'Aucun skin obtenu pour l\'instant'}</div></div>
-      <button class="primary" data-action="skinRoll" data-key="${esc(key)}" ${c.skinTickets > 0 && S.run.status === 'active' ? '' : 'disabled'}>${ico('palette')} Ticket skin × ${c.skinTickets || 0}</button></div>
+      <button class="primary" data-action="skinRoll" data-key="${esc(key)}" ${c.skinTickets > 0 && S.run.status === 'active' && !S.itemsLocked ? '' : 'disabled'}>${ico('palette')} Ticket skin × ${c.skinTickets || 0}</button></div>
     <div class="sktiles">${tile(0, 'Classique', cur === 0 || (cur == null && !evo))}${evo ? tile('', evo.name, cur == null) : ''}${(c.skins || []).filter((n) => n !== 0).map((n) => tile(n, sk.find((x) => x.num === n)?.name || `Skin ${n}`, cur === n)).join('')}</div>
     <div class="muted small" style="text-align:center">Un ticket aux niveaux 3, 6 et 9 de chaque champion.</div></div>`;
 }
@@ -2146,6 +2164,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'epitaph') { const v = await askEpitaph(S.run.champions[key]); if (v != null) await api('/api/run/text', { key, field: 'epitaph', value: v }); }
     else if (a === 'skipGame') await api('/api/game/skip');
     else if (a === 'abandon') { if (await askOk('Abandonner la run ?', 'Tes champions et ta progression dans cette run seront perdus.', 'Abandonner')) await api('/api/run/abandon'); }
+    else if (a === 'pace') await api('/api/run/rules', { rules: { capture: { [el.dataset.k]: Number(el.dataset.v) } } });
     else if (a === 'rulesReset') { if (await askOk('Remettre les règles par défaut ?', '', 'Remettre')) await api('/api/run/rules', { rules: S.defaults }); }
     else if (a === 'roomCreate') await api('/api/room/create', {});
     else if (a === 'roomCreateOn') {
@@ -2226,6 +2245,7 @@ document.addEventListener('submit', async (ev) => {
 window.addEventListener('hashchange', () => { if ($('#weStage') && location.hash !== '#mountain') { location.hash = 'mountain'; return; } tab = location.hash.slice(1) || 'mountain'; render(); });
 boot();
 // console dev : changer de champion recharge la liste de ses skins
+document.addEventListener('change', (e) => { if (e.target.dataset?.pace) api('/api/run/rules', { rules: { capture: { lostOnDefeat: !e.target.checked } } }).catch(() => { e.target.checked = !e.target.checked; }); });
 document.addEventListener('change', (e) => { const k = e.target.dataset?.import; if (k) api('/api/lol/imports', { [k]: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; }); });
 document.addEventListener('change', (e) => { if (e.target.id === 'devChamp') { e.target.blur(); renderDev(); } });
 // Ctrl+Z : annule la dernière action de clic (déplacement, objet, favori, skin, surnom) pendant 10 s

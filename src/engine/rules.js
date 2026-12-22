@@ -17,13 +17,13 @@ export const DEFAULT_RULES = {
     pcAccess: 'event',     // 'always' : échanges libres avec le PC | 'event' : seulement quand l'event « PC » tombe
   },
   capture: {
-    placementGames: 5,     // pendant les N premières parties comptées, chaque victoire est une partie de capture
-    lpStep: 100,           // en classée, ensuite : une capture tous les 100 LP gagnés (palier jamais atteint)
-    winsStep: 3,           // hors classée : une capture toutes les N victoires
+    placementGames: 5,     // les N premières parties comptées donnent chacune une roulette
+    lostOnDefeat: false,   // true : pendant ces premières parties, une défaite ne donne pas de roulette
+    winsStep: 2,           // ensuite : une roulette toutes les N victoires, classée comprise
+    lpStep: 0,             // 100 : en classée, une roulette tous les 100 LP gagnés (palier jamais atteint) au lieu des victoires ; 0 : désactivé
     wheelWeighting: 'kills', // 'kills' : poids = nombre de kills sur le champion | 'uniform'
     wheelPool: 'mixed',    // 'mixed' : champions tués + champions au hasard (roulette façon Splinter) | 'kills' : seulement les tués | 'all' : au hasard
     wheelSize: 12,         // nombre de cases de la roulette
-    lostOnDefeat: true,    // partie de capture perdue = pas de capture
   },
   drops: {
     enabled: true,
@@ -202,7 +202,8 @@ export const LEVEL_REWARDS = {
 
 // Préréglages proposés dans l'onglet Règles.
 export const PRESETS = {
-  splinter: { name: 'Splinter (normal)', text: 'Les règles des lives de Splinter.', rules: {} },
+  normal: { name: 'Normal', text: 'Les règles de base de NuzLoL.', rules: {} },
+  splinter: { name: 'Splinter', text: 'Son rythme d\'origine : les 5 premières victoires, puis une roulette toutes les 3 victoires, ou tous les 100 LP en classée.', rules: { capture: { lostOnDefeat: true, winsStep: 3, lpStep: 100 } } },
   hardcore: {
     name: 'Hardcore', text: 'Drops plus rares, events plus fréquents, une partie à vide tue un champion au hasard, PC fermé hors event, XP réduite.',
     rules: { hardcore: true, drops: { base: 0.01, perExtraKill: 0.005, max: 0.12 }, voidGames: { penaltyKillRandom: true }, events: { chance: 0.3 }, levels: { xpWin: 70 }, team: { pcAccess: 'event' }, starter: { rerolls: 0 } },

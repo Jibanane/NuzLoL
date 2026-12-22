@@ -41,6 +41,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     discStep: true, // le palier de dresseur 10 donne déjà la Capsule Technique
     arena: null,
     world: null, // World Event en cours (voir worlds.js)
+    wheelPace: true, // le rythme 2.5 de la roulette est déjà dans ses règles
     swiftplay: true, // la file 480 est déjà dans ses règles
     smallSince: false, // un petit event est tombé depuis le dernier World Event
     blade: false, // Lame du roi déchu activée
@@ -125,7 +126,9 @@ export function levelUp(s, c, now, ctx, effects) {
 
 function checkOver(s, now, effects, ctx = {}) {
   if (s.status !== 'active') return;
-  if (!Object.values(s.champions).some(isAlive) && s.bag.wolfMask > 0 && W.souls(s).length) {
+  const anyAlive = Object.values(s.champions).some(isAlive);
+  if (!anyAlive && s.pending.wheels.length) return; // une roue attend encore : elle peut sauver la run
+  if (!anyAlive && s.bag.wolfMask > 0 && W.souls(s).length) {
     s.bag.wolfMask--;
     const c = W.souls(s).sort((a, b) => (b.diedAt || 0) - (a.diedAt || 0) || (b.diedGame || 0) - (a.diedGame || 0) || b.link - a.link)[0];
     log(s, now, 'item', 'Le Masque de Loup se fend : ta run ne finit pas aujourd\'hui.');
@@ -339,7 +342,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
   // --- partie de capture ? ---
   let captureGame = false;
   if (n <= r.capture.placementGames) captureGame = true;
-  else if (game.rankAfter && ladder(game.rankAfter) != null && [420, 440].includes(game.queueId)) {
+  else if (r.capture.lpStep > 0 && game.rankAfter && ladder(game.rankAfter) != null && [420, 440].includes(game.queueId)) {
     const l = ladder(game.rankAfter);
     if (s.counters.captureMilestone == null) s.counters.captureMilestone = (Math.floor(l / r.capture.lpStep) + 1) * r.capture.lpStep;
     if (l >= s.counters.captureMilestone) {
@@ -401,6 +404,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
   }
 
   // --- roue de capture ---
+  let wheel = null;
   if (captureGame) {
     if (!winCounts && r.capture.lostOnDefeat) {
       log(s, now, 'capture', 'Défaite : pas de roue cette fois.');
@@ -421,7 +425,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
         }
       }
       if (candidates.length) {
-        s.pending.wheels.push({ gameId: game.gameId, candidates, shinyChance });
+        wheel = { gameId: game.gameId, candidates, shinyChance };
+        s.pending.wheels.push(wheel);
         log(s, now, 'capture', `Roue disponible ! (${candidates.length} champion${candidates.length > 1 ? 's' : ''}).`);
         effects.push({ type: 'wheelReady', candidates });
       } else {
@@ -459,6 +464,11 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
   if (me.build) me.buildFirstGameDone = true;
 
   // --- mort ---
+  // la partie donne aussi une roue : elle tourne d'abord, la mort ne s'annonce qu'après (voir settleFallen)
+  const fall = (c, reason) => {
+    kill(s, c, now, ctx, effects, reason);
+    if (wheel) wheel.fallen = { key: c.key, log: s.log.pop(), effect: effects.pop() };
+  };
   if (!win && r.death.onDefeat && joker) log(s, now, 'void', `${champName} n'était qu'un joker : personne ne meurt.`);
   else if (!win && r.death.onDefeat) {
     if (W.worldDeath(s, me, wc)) { /* le World Event a réglé la défaite à sa façon */ }
@@ -478,8 +488,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
       // un Darkin dévore son coéquipier le plus faible à sa place, une seule fois
       const prey = me.darkin ? team(s).filter((c) => c.key !== me.key && !c.frozen).sort((a, b) => a.level - b.level || a.kills - b.kills)[0] : null;
       if (me.darkin) me.darkin = false;
-      if (prey) { effects.push({ type: 'darkin', key: me.key, prey: prey.key }); kill(s, prey, now, ctx, effects, `dévoré par ${champName}, le Darkin`); }
-      else kill(s, me, now, ctx, effects, 'défaite');
+      if (prey) { effects.push({ type: 'darkin', key: me.key, prey: prey.key }); fall(prey, `dévoré par ${champName}, le Darkin`); }
+      else fall(me, 'défaite');
     }
   }
   W.revenantAfterGame(s, me, wc);
@@ -660,6 +670,17 @@ export function spinJoker(state, { pool, position = '', selId = null, now = Date
   return { state: s, effects: [{ type: 'joker', key, candidates, position }] };
 }
 
+// un champion tombé attend que sa roue tourne pour que sa mort soit annoncée
+export const hasFallen = (s) => s.pending.wheels.some((w) => w.fallen);
+function settleFallen(s, w, now, effects, ctx) {
+  if (w.fallen && s.champions[w.fallen.key]?.status === 'dead') { // un objet a pu le ramener entre-temps
+    log(s, now, w.fallen.log.type, w.fallen.log.msg, w.fallen.log.data);
+    effects.push({ ...w.fallen.effect, afterWheel: true });
+  }
+  checkOver(s, now, effects, ctx);
+  return { state: s, effects };
+}
+
 export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } = {}) {
   const s = clone(state);
   const w = s.pending.wheels[0];
@@ -674,7 +695,7 @@ export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } =
   const cands = w.candidates.filter((c) => !owned.has(c.key) && !ex.has(c.key));
   if (!cands.length) {
     log(s, now, 'capture', 'Tous les champions de la roue ont été pris entre-temps.');
-    return { state: s, effects: [{ type: 'wheelEmpty' }] };
+    return settleFallen(s, w, now, [{ type: 'wheelEmpty' }], ctx);
   }
   let won = weighted(s, cands);
   if (choose != null) {
@@ -685,7 +706,7 @@ export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } =
   const shiny = rand(s) < (w.shinyChance ?? s.rules.shiny.chance);
   const c = addChampion(s, won.key, { source: 'wheel', shiny, build: s.rules.build.inherit ? won.build : null, now });
   log(s, now, 'capture', `La roue désigne ${nameOf(ctx, won.key)} : capturé et envoyé ${c.status === 'team' ? 'dans l\'équipe' : 'au PC'} !${shiny ? ' ✨ Shiny !' : ''}`, { key: won.key });
-  return { state: s, effects: [{ type: 'wheelSpun', candidates: cands, result: won.key, chosen: choose != null }, { type: 'capture', key: won.key, source: 'wheel', shiny, link: c.link }] };
+  return settleFallen(s, w, now, [{ type: 'wheelSpun', candidates: cands, result: won.key, chosen: choose != null }, { type: 'capture', key: won.key, source: 'wheel', shiny, link: c.link }], ctx);
 }
 
 // Lien d'âme : un champion d'un autre joueur est mort, le nôtre au même rang meurt aussi.
@@ -900,6 +921,9 @@ export function tradeSwap(state, outKey, incoming, { from = '?', now = Date.now(
 export function updateRules(state, patch) {
   const s = clone(state);
   s.rules = mergeRules(s.rules, patch);
+  const c = s.rules.capture; const whole = (v, min, max) => Math.max(min, Math.min(max, Math.round(v) || 0));
+  c.placementGames = whole(c.placementGames, 0, 50); c.winsStep = whole(c.winsStep, 1, 50); c.lpStep = whole(c.lpStep, 0, 1000);
+  if (!c.lpStep) s.counters.captureMilestone = null; // on compte de nouveau en victoires
   return { state: s, effects: [] };
 }
 
@@ -1104,6 +1128,11 @@ export function normalize(state) {
   if (s.smallSince === undefined) { s.smallSince = false; const p = s.rules?.events?.pool; if (p?.length && !p.includes('market')) p.push('market'); }
   if (s.counters?.mistLast != null) { s.counters.worldLast ??= s.counters.mistLast; delete s.counters.mistLast; }
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
+  // 2.5 : nouveau rythme de la roulette, aussi pour les runs déjà commencées (sauf réglages personnalisés)
+  if (!s.wheelPace) {
+    s.wheelPace = true; const c = s.rules.capture;
+    if (c.lostOnDefeat && c.winsStep === 3 && c.lpStep === 100) { Object.assign(c, { lostOnDefeat: false, winsStep: 2, lpStep: 0 }); s.counters.captureMilestone = null; }
+  }
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
   // v5.3 : nerf de l'XP pour les runs déjà commencées (gains par kill réduits)

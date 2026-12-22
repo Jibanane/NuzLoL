@@ -9,6 +9,22 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
+    version: '2.5.0', date: '22 décembre 2026', name: 'Un tour de plus',
+    theme: { sky: ['#0d1830', '#b4532a'], land: '#1b1a33', color: '#fdba74' },
+    stars: [
+      { ico: 'wheel', name: 'La roulette tourne plus souvent', text: 'Une roulette toutes les 2 victoires, et une à chacune de tes 5 premières parties, même perdues.' },
+      { ico: 'rules', name: 'À ton rythme', text: 'Le nombre de victoires et de premières parties se règle en haut de l\'onglet Règles.' },
+    ],
+    news: [
+      'Pendant les 5 premières parties, la roue tourne avant la mort du champion. Perdre ton dernier champion ne termine donc plus la run.',
+      'Les runs en cours passent au nouveau rythme, sauf si tu avais changé ces règles.',
+      'En classée aussi, ce sont les victoires qui comptent. Le palier de 100 LP peut se remettre dans les Règles.',
+      'Les objets sont bloqués pendant une partie, jusqu\'à ce que son résultat soit compté.',
+    ],
+    better: ['Le préréglage Splinter garde son rythme d\'origine.'],
+    fixes: ['Une roue restée en attente à la fermeture de NuzLoL tourne toute seule au lancement suivant.'],
+  },
+  {
     version: '2.4.0', date: '22 décembre 2026', name: 'Prêt au combat',
     theme: { sky: ['#160f33', '#6d3fb8'], land: '#1d1540', color: '#c4b5fd' },
     stars: [

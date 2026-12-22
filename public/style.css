@@ -2015,3 +2015,11 @@ button.gcard:not(:disabled):hover, button.gcard:focus-visible { transform: trans
 .climbsw:disabled { opacity: 1; }
 .dvs.thin { gap: 2px; } .dvs.thin .dv:not(.wide) { height: 10px; border-radius: 3px; }
 @media (prefers-reduced-motion: reduce) { .climbsw i { transition: none; } }
+
+/* rythme de la roulette (Règles) et sac bloqué pendant une partie */
+.pace-row { display: flex; align-items: center; gap: 18px; padding: 12px 0; border-top: 1px solid var(--line); }
+.pace-row .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stepper { display: flex; align-items: center; gap: 6px; flex: none; }
+.stepper button { width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1; }
+.stepper output { min-width: 40px; text-align: center; font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.baglock { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; border: 1px solid #b4532a; background: rgba(180,83,42,.18); }

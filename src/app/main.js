@@ -111,6 +111,7 @@ function snapshot() {
   return {
     run: run && { ...run, before: undefined }, // l'instantané du Sablier est lourd et inutile à l'interface
     canRewind: !!run?.before,
+    itemsLocked: itemsLocked(),
     ascendedLevels: E.ASCENDED_LEVELS,
     locks: run ? Object.fromEntries(Object.keys(run.champions).map((k) => [k, E.worldLock(run, k)]).filter(([, why]) => why)) : {}, // champions impossibles à déplacer, et pourquoi
     trainer: store.trainer,
@@ -178,7 +179,7 @@ async function apply(fn) {
   for (const e of E.trainerProgress(state, now)) effects.push(e);
   for (const e of E.casuProgress(state, now)) effects.push(e);
   // succès
-  for (const id of checkAchievements(state, now)) {
+  for (const id of E.hasFallen(state) ? [] : checkAchievements(state, now)) { // pas avant la roue : un succès trahirait la mort qu'elle retarde
     const a = ACH[id];
     const first = !store.trophies[id];
     store.trophies[id] ||= now;
@@ -361,6 +362,11 @@ function nameItems(b) {
   return b;
 }
 const IN_GAME = ['GameStart', 'InProgress', 'Reconnect'];
+// Pas d'objet pendant une partie, ni sur l'écran de fin tant que son résultat n'est pas compté :
+// sinon on pourrait sauver un champion en voyant la défaite arriver.
+let awaiting = false;
+const itemsLocked = () => IN_GAME.includes(lol.phase) || (awaiting && ['PreEndOfGame', 'WaitingForStats', 'EndOfGame'].includes(lol.phase));
+function needItems() { if (itemsLocked()) throw new E.RuleError('Pas d\'objet pendant une partie : attends qu\'elle soit finie.'); }
 let setsTimer = null; let setsSent = null;
 function scheduleItemSets() { if (!DEMO && !setsTimer) setsTimer = setTimeout(() => { setsTimer = null; syncItemSets().catch((e) => console.log('Import des builds :', e.message)); }, 1500); }
 // Un ensemble par champion de l'équipe : la boutique affiche celui du champion joué, même en Partie rapide (sans sélection).
@@ -499,6 +505,7 @@ if (!DEMO) {
   watcher.on('status', (st) => {
     const known = lol.summoner?.puuid;
     Object.assign(lol, { connected: st.connected, phase: st.phase, summoner: st.summoner });
+    if (IN_GAME.includes(st.phase)) awaiting = true;
     if (!st.connected) { lol.rankRead = false; lol.pick = lol.pickWarning = null; lol.windowMode = null; } else if (lol.windowMode == null || st.phase === 'Lobby' || st.phase === 'ChampSelect') refreshWindowMode();
     if (st.connected) scheduleItemSets();
     const lv = st.summoner?.level;
@@ -516,7 +523,7 @@ if (!DEMO) {
   watcher.on('rank', (ranks) => syncRank(ranks).then(() => { if (!lol.rankRead) { lol.rankRead = true; push(); } }).catch((e) => console.error(e)));
   watcher.on('select', (sel) => onSelect(sel).catch((e) => console.error(e)));
   watcher.on('live', ({ kills, takedowns, enemies }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveTakedowns = takedowns; lol.liveEnemies = enemies; push(); announceEnemies().catch((e) => console.error(e)); } });
-  watcher.on('game', (g) => { if (!tracking()) { untracked(g).catch((e) => console.error(e)); return; } lol.liveKills = lol.liveTakedowns = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
+  watcher.on('game', (g) => { if (!tracking()) { awaiting = false; untracked(g).catch((e) => console.error(e)); return; } lol.liveKills = lol.liveTakedowns = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).finally(() => { awaiting = false; push(); }).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
   watcher.start();
 }
 
@@ -580,6 +587,7 @@ async function route(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write(`event: state\ndata: ${JSON.stringify(snapshot())}\n\n`);
     uiClients.add(res);
+    scheduleAutoSpin(); // une roue restée en attente à la fermeture de l'app
     // l'overlay en jeu se signale : l'appli peut alors vérifier que LoL est bien en « sans bordure »
     const isOverlay = url.searchParams.get('overlay') === '1';
     if (isOverlay) { overlayClients.add(res); if (!lol.overlay) { lol.overlay = true; push(); } }
@@ -619,8 +627,9 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/run/starter': await apply((s) => E.chooseStarter(s, b.key, { ctx: c, skin: Number.isInteger(b.skin) ? b.skin : null })); break;
     case '/api/run/reroll': await apply((s) => E.rerollStarters(s, { champions: catalog.champions, excluded: c.excluded })); break;
-    case '/api/run/wheel': clearTimeout(spinTimer); spinTimer = null; await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
+    case '/api/run/wheel': if (b.choose) needItems(); clearTimeout(spinTimer); spinTimer = null; await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
     case '/api/run/item': {
+      needItems();
       if (b.item === 'banner') { // prêté à un ami du salon
         const to = (room.room?.players || []).find((x) => x.id === b.to && x.id !== store.room?.playerId);
         if (!store.room || !to) throw new E.RuleError('Choisis un ami de ton salon.');
@@ -634,6 +643,7 @@ async function routeAction(p, b, c, res) {
         if (why) throw new E.RuleError(why);
         const run = store.run.createdAt;
         const build = await discoverBuild(b.key);
+        needItems(); // la recherche a pu durer jusqu'au lancement de la partie
         if (store.run?.createdAt !== run) throw new E.RuleError('La run a changé pendant la recherche.');
         await apply((s) => E.useItem(s, 'buildDisc', { key: b.key, build, ctx: ctx() }));
         break;

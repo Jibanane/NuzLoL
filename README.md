@@ -48,7 +48,8 @@ Le bouton de version, en haut à droite, ouvre le patchnote. L'historique est da
 | Starter | 3 champions au hasard, tu en gardes un, sans relance |
 | Une vie | Défaite = le champion joué meurt (cimetière, épitaphe possible). Plus aucun champion en vie = run terminée |
 | Équipe et PC | 6 champions dans l'équipe, seuls jouables. Les captures en trop vont au PC, accessible seulement pendant l'event « Centre Pokémon » (ou toujours, au choix) |
-| Parties de capture | Pendant les 5 premières parties, chaque victoire. Ensuite, en classée, chaque nouveau palier de 100 LP ; hors classée, toutes les 3 victoires |
+| Parties de capture | Les 5 premières parties donnent chacune une roulette, gagnées ou perdues : la roue tourne avant la mort du champion, donc une défaite ne termine pas la run. Ensuite, une roulette toutes les 2 victoires, classée comprise. Le tout se règle en haut de l'onglet Règles (en classée, un palier de LP peut remplacer les victoires) |
+| Objets | Bloqués du chargement de la partie jusqu'à ce que son résultat soit compté |
 | Roue de capture | Seulement les champions tués pendant la partie, pondérés par tes kills sur eux. Partie de capture perdue = pas de capture |
 | Drops | 2 % de chance de capturer un champion dès le premier kill sur lui, +1 % par kill supplémentaire |
 | Partie à vide | Jouer un champion hors équipe (ban, mort, PC…) : la partie ne compte pas |

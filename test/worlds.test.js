@@ -8,7 +8,7 @@ const TEAM = ['Ahri', 'Garen', 'Lux', 'Jinx', 'Thresh', 'LeeSin'];
 const more = ['Darius', 'Sona', 'Riven', 'Rumble', 'Nami', 'Yasuo', 'Vi', 'Ezreal', 'Teemo', 'Annie', 'Ashe', 'Brand', 'Lulu', 'Sett', 'Yone', 'Ekko'];
 const champions = [...Object.keys(TAGS), ...more, ...LEGENDARIES].map((key) => ({ key, name: key, tags: [TAGS[key] || 'Fighter'] }));
 const ctx = { champions };
-const base = { events: { enabled: false }, seasons: { enabled: false }, rival: { enabled: false }, drops: { enabled: false }, shiny: { chance: 0 } };
+const base = { events: { enabled: false }, seasons: { enabled: false }, rival: { enabled: false }, drops: { enabled: false }, shiny: { chance: 0 }, capture: { placementGames: 0 } }; // sans roulette de début de run : une défaite finit la run tout de suite
 let gid = 9000;
 const T = (s) => E.team(s);
 const at = (s, st) => Object.values(s.champions).filter((c) => c.status === st).map((c) => c.key);
@@ -319,7 +319,7 @@ test('ancienne run : le Marché rejoint les petits events, une seule fois', () =
 test('au hasard : aucun event ne bloque une run ni ne casse l\'état (2 000 runs)', () => {
   let types = new Set();
   for (let seed = 1; seed <= 2000; seed++) {
-    let s = six(seed, 6, { ...base, events: { enabled: true, chance: 0.1 }, world: { chance: 1, smallWithin: 1, pool: [...E.LIVE_WORLDS] }, team: { pcAccess: 'event' } });
+    let s = six(seed, 6, { ...base, events: { enabled: true, chance: 0.1 }, world: { chance: 1, smallWithin: 1, pool: [...E.LIVE_WORLDS] }, team: { pcAccess: 'event' }, capture: { placementGames: seed % 2 ? 5 : 0 } });
     if (seed % 3 === 0) s = dev(s, 'arrive', { type: DRAFTS[seed % DRAFTS.length] }).state; // ceux qui attendent dans la console
     let x = seed; const rnd = (n) => (x = (x * 48271) % 2147483647) % n;
     for (let i = 0; i < 30 && s.status === 'active'; i++) {
@@ -338,6 +338,7 @@ test('au hasard : aucun event ne bloque une run ni ne casse l\'état (2 000 runs
       }
       s = play(s, keys[rnd(keys.length)], rnd(2) === 0, { kills: { Zed: rnd(4), Leona: rnd(3) } }).state;
       if (i === 5) s = E.normalize(JSON.parse(JSON.stringify(s)));
+      while (s.status === 'active' && s.pending.wheels.length) s = E.spinWheel(s, { ctx }).state;
       for (const c of Object.values(s.champions)) { assert.ok(c.level >= 1 && Number.isFinite(c.xp) && c.xp >= 0, c.key); if (!s.world || s.world.type !== 'ice') assert.ok(!c.frozen); }
       assert.ok(T(s).length <= 6);
       if (s.status === 'active') assert.ok(Object.values(s.champions).some(E.isAlive));

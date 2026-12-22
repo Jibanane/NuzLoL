@@ -142,7 +142,7 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hi
 <script type="module">
 import { sfx, burst } from '/fx.js';
 import { ico, itemIco } from '/icons.js';
-import { veil, unveil, view, wheelWins } from '/veil.js';
+import { veil, unveil, view, wheelWins, fallenOf } from '/veil.js';
 import { bossSvg, THEMES } from '/bosses.js';
 const params = new URLSearchParams(location.search);
 const SOUND = params.get('sound') === '1';
@@ -213,7 +213,7 @@ function showRecap(old, tries = 0) {
   let el = $('recap'); if (el) el.remove(); el = document.createElement('div'); el.id = 'recap';
   el.innerHTML = `<h3><span>Récap de la partie</span><span class="res ${isWin ? 'w' : 'l'}">${isWin ? 'Victoire' : 'Défaite'}</span></h3>
     <div class="chips">${lpd != null ? `<span class="${lpd >= 0 ? 'up' : 'down'}">${lpd >= 0 ? '+' : '−'}${Math.abs(lpd)} LP</span>` : ''}${r.lastRank ? `<span>${esc(S.tiers[r.lastRank.tier] || r.lastRank.tier)} ${esc(r.lastRank.division || '')} · ${r.lastRank.leaguePoints} LP</span>` : ''}${caught.map((c) => `<span class="up">✦ ${esc(names[c.key] || c.key)} capturé</span>`).join('')}${died.map((c) => `<span class="down">✝ ${esc(c.nickname || names[c.key])}</span>`).join('')}</div>
-    ${rows.map((c) => { const o = old.champs[c.key]; const up = c.level > o.level; return `<div class="row ${c.key === played ? 'played' : ''} ${c.status === 'dead' ? 'dead' : ''}"><img src="${img(c.key)}"><div class="bar"><i data-to="${c.status === 'dead' ? 0 : up ? 100 : pctOf(c.level, c.xp)}" data-then="${up ? pctOf(c.level, c.xp) : ''}" style="width:${pctOf(o.level, o.xp)}%"></i></div><span class="lv">${c.status === 'dead' ? 'Mort' : up ? `Niv. ${o.level} → <b class="up">${c.level}</b>` : `Niv. ${c.level}`}</span></div>`; }).join('')}`;
+    ${rows.map((c) => { const o = old.champs[c.key]; const up = c.level > o.level; return `<div class="row ${c.key === played ? 'played' : ''} ${c.status === 'dead' ? 'dead' : ''}"><img src="${img(c.key)}"><div class="bar"><i data-to="${c.status === 'dead' ? 0 : up ? 100 : pctOf(c.level, c.xp)}" data-then="${up ? pctOf(c.level, c.xp) : ''}" style="width:${pctOf(o.level, o.xp)}%"></i></div><span class="lv">${c.status === 'dead' ? 'Mort' : c.fallen ? 'En sursis' : up ? `Niv. ${o.level} → <b class="up">${c.level}</b>` : `Niv. ${c.level}`}</span></div>`; }).join('')}`;
   document.body.append(el);
   requestAnimationFrame(() => requestAnimationFrame(() => el.querySelectorAll('.bar i').forEach((i) => {
     i.style.width = i.dataset.to + '%';
@@ -241,7 +241,7 @@ es.addEventListener('fx', (e) => {
   let list = JSON.parse(e.data);
   // la roue du site tourne environ 9 secondes : d'ici là, ni alerte ni portrait
   const won = wheelWins(list); if (won.length) {
-    const late = list.filter((f) => f.type === 'capture' && won.includes(f.key)); list = list.filter((f) => !late.includes(f)); won.forEach(veil);
+    const late = list.filter((f) => (f.type === 'capture' && won.includes(f.key)) || f.afterWheel); list = list.filter((f) => !late.includes(f)); won.forEach((k) => veil(k, fallenOf(late)));
     setTimeout(() => { won.forEach(unveil); S = view(); render(); handleFx(late); }, 9000);
   }
   // le contrat de Pyke se lit avant la partie, jamais pendant
@@ -325,10 +325,11 @@ function handleFx(list) {
   const rest = [], world = [];
   for (const f of list) {
     if (f.type === 'mist' || f.type === 'world' || ['mist', 'world', 'market'].includes(f.source) || (f.type === 'rescued' && f.from) || f.type === 'revive') { world.push(f); continue; }
-    if (f.type === 'death') bigCine('death', 'MORT', f.key, f.reason ? `Cause : ${f.reason}` : 'Il ne reviendra pas.');
+    if (f.type === 'death' && !f.afterWheel) bigCine('death', 'MORT', f.key, f.reason ? `Cause : ${f.reason}` : 'Il ne reviendra pas.');
     else if (SHOWN.has(f.type)) rest.push(f);
   }
   rest.forEach((f) => queueAlert(f));
+  for (const f of list) if (f.afterWheel) bigCine('death', 'MORT', f.key, `Cause : ${f.reason}`); // après la roue et sa capture
   for (const f of world) if (f.type === 'mist') mistBig(f); else if (f.type !== 'world') queueAlert(f, true); else if (['chosen', 'freed'].includes(f.step)) queueAlert(f, true); else if (!['horizon', 'help'].includes(f.step)) weCine(f);
 }
 // Brume noire : les étapes de l'événement passent en grand
@@ -442,8 +443,8 @@ function render() {
   // Partie de capture ?
   const c = run.counters; const r = run.rules;
   const placement = c.counted < r.capture.placementGames;
-  const winsCap = !placement && !(c.captureMilestone != null && run.lastRank) && r.capture.winsStep - c.winsSinceCapture <= 1;
-  const capTxt = run.pending.wheels.length ? 'Roue disponible !' : placement ? 'Gagne cette partie : roue disponible à la clé' : winsCap ? 'Gagne cette partie : roue disponible à la clé' : '';
+  const winsCap = !placement && !(r.capture.lpStep > 0 && c.captureMilestone != null && run.lastRank) && r.capture.winsStep - c.winsSinceCapture <= 1;
+  const capTxt = run.pending.wheels.length ? 'Roue disponible !' : placement && !r.capture.lostOnDefeat ? 'Roulette après cette partie, même en cas de défaite' : placement ? 'Gagne cette partie : roue disponible à la clé' : winsCap ? 'Gagne cette partie : roue disponible à la clé' : '';
   // seulement pendant le chargement : les données de la partie n'arrivent qu'une fois en jeu
   const loading = inGame && !S.lol.liveKills; const showCap = !!capTxt && loading;
   $('capture').style.display = showCap ? 'flex' : 'none';

@@ -25,7 +25,7 @@ test('starter : 3 choix, un seul gardé', () => {
 });
 
 test('défaite : le champion meurt et la run se termine', () => {
-  const s = started();
+  const s = started({ ...noEvents, capture: { placementGames: 0 } });
   const { state, effects } = processGame(s, game(s, { win: false }), { ctx });
   assert.equal(state.status, 'over');
   assert.ok(effects.some((e) => e.type === 'death'));
@@ -108,7 +108,7 @@ test('négligence : mécontent à 6, part à 10', () => {
 });
 
 test('captures classées tous les 100 LP', () => {
-  let s = started({ ...noEvents, capture: { placementGames: 0, wheelPool: 'kills' } });
+  let s = started({ ...noEvents, capture: { placementGames: 0, lpStep: 100, wheelPool: 'kills' } });
   const rk = (lp) => ({ tier: 'GOLD', division: 'IV', leaguePoints: lp });
   let r = processGame(s, game(s, { queueId: 420, rankAfter: rk(20), kills: { Garen: 1 } }), { ctx });
   assert.equal(r.state.pending.wheels.length, 0); // fixe le prochain palier (Or III)
