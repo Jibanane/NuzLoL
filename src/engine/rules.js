@@ -79,9 +79,9 @@ export const DEFAULT_RULES = {
   },
   mist: {
     enabled: true,         // World Event « Brume noire » : Viego attaque la montagne sur plusieurs parties
-    chance: 0.03,          // probabilité qu'elle se lève après une partie comptée
+    chance: 0.5,           // probabilité qu'elle se lève après une partie comptée, une fois le délai passé
     minTeam: 4,            // il faut au moins autant de champions dans l'équipe
-    cooldown: 20,          // parties minimum entre deux brumes (et avant la première)
+    cooldown: 4,           // parties minimum entre deux brumes (et avant la première) : un World Event toutes les 8 à 10 parties environ
   },
   multiplayer: {
     exclusive: true,       // un champion ne peut appartenir qu'à un seul joueur du salon

@@ -2,6 +2,8 @@
 // ton drapeau grimpe avec tes LP. Rendu en basse résolution puis agrandi sans lissage.
 // v4.4 : plus grande, zoomable (molette / boutons), camps physiques (tente, feu, bannière),
 // bornes de division visibles en zoom, étiquettes lisibles et décor qui change selon l'event actif.
+import { VIEGO, VIEGO_PAL } from '/viego.js';
+
 const N = 40;                 // cellules par côté
 const LH = 330; let LW = 480; // résolution interne ; la largeur suit le cadre pour ne jamais couper la montagne
 const TILE = 11;               // largeur d'une cellule à l'écran (pixels internes, zoom 1)
@@ -82,13 +84,6 @@ const CLAWD_BODY = ['..oooooooo..', '..okooooko..', 'oooooooooooo', 'ooooooooooo
 const CLAWD = [[...CLAWD_BODY, '..o....o....'], [...CLAWD_BODY, '....o....o..']];
 const CLAWD_BLINK = (rows) => rows.map((r, i) => (i === 1 ? r.replace(/k/g, 'o') : r));
 const CLAUDE_PAL = { o: '#d97757', k: '#1f1e1d' };
-// Brume noire : Viego, et le corps d'un champion devenu spectre
-const VIEGO = [
-  '...c.c.c.........', '...ccccc.......b.', '..hhhhhhh.....bb.', '..hsssssh.....bb.', '..hsesesh....bbg.', '..hsssssh....bbg.', '..hhsssh....bbg..',
-  '..kkwwwkk...bbg..', '.kkkwgwkkk.bbg...', '.kkkwgwkkkkssg...', '.kk.kwk.kkkgg....', '.ss.kkk...kk.....', '...kkkkk..k......', '..kkkkkkk........', '..kkk.kkk........', '..kdd.ddk........', '..k.....k........'];
-const VIEGO_PAL = { c: '#34d399', h: '#eef7f1', s: '#cfe3d8', e: '#059669', k: '#12312b', w: '#a9cbbd', g: '#10b981', b: '#a7f3d0', d: '#071512' };
-const GHOST = ['...ggggg..', '..ggggggg.', '.ggkggkgg.', '.ggkggkgg.', '.gggggggg.', 'gggggggggg', 'g.gggggg.g', '..gggggg..', '..g.gg.gg.', '....g...g.'];
-const GHOST_PAL = { g: '#a7f3d0', k: '#064e3b' };
 function colorFor(h, v, isPath) {
   if (isPath) return shade([176, 138, 90], v);
   if (h <= 0) return null;
@@ -398,14 +393,32 @@ export function createVoxelMountain() {
       g.fillStyle = `rgba(167,243,208,${a})`; g.fillRect(Math.round(x), Math.round(y), 2, 1); g.fillRect(Math.round(x) + 5, Math.round(y), 2, 1);
     }
   }
-  const orbit = (w, i, t) => { const a = (reduce.matches ? 0 : t / 14000) + i * 2.4; const p = project(Math.cos(a) * (13 + (i % 3) * 2.5), Math.sin(a) * (13 + (i % 3) * 2.5), 15 + (i % 4) * 4 + (reduce.matches ? 0 : Math.sin(t / 900 + i) * 1.2)); return { w, p, i }; };
-  function drawSpectre({ w, p, i }, t) {
-    const k = Math.max(1, zoom * 0.85); const [X, Y] = p; const sp = w.sprite && tinted(w.sprite);
-    g.globalAlpha = 0.72 + (reduce.matches ? 0 : 0.18 * Math.sin(t / 500 + i));
-    // traînée
-    for (let q = 1; q <= 3; q++) { g.fillStyle = `rgba(110,231,183,${0.22 / q})`; R(X - 3 * k, Y + (q - 1) * 2 * k, (7 - q * 2) * k, 2 * k); }
-    if (sp?.complete && sp.naturalWidth) { g.imageSmoothingEnabled = false; g.drawImage(sp, X - sp.naturalWidth * k / 2, Y - sp.naturalHeight * k, sp.naturalWidth * k, sp.naturalHeight * k); }
-    else sprite(X, Y, k, GHOST, GHOST_PAL);
+  // spectres : ils dérivent lentement autour de la montagne, sans jamais toucher le sol
+  const orbit = (w, i, t) => {
+    const still = reduce.matches; const a = (still ? 0 : t / 30000) + i * 2.4; const rr = 15 + (i % 3) * 2;
+    const h = 14 + (i % 4) * 2.4 + (still ? 0 : Math.sin(t / 1500 + i * 1.9) * 1.3);
+    const p = project(Math.cos(a) * rr, Math.sin(a) * rr, h), q = project(Math.cos(a + 0.05) * rr, Math.sin(a + 0.05) * rr, h);
+    return { w, p, i, dir: Math.max(-1, Math.min(1, (q[0] - p[0]) / (7 * zoom))) }; // dir : sens et force du mouvement à l'écran
+  };
+  // le portrait du champion, translucide, sans bras ; ses jambes traînent derrière lui comme un voile
+  function drawSpectre({ w, p, i, dir }, t) {
+    const k = Math.max(1, zoom); const [X, Y] = p; const im = w.icon && tinted(w.icon);
+    const hs = 11 * k, x0 = X - hs / 2, y0 = Y - hs; const wave = (n) => (reduce.matches ? 0 : Math.sin(t / 420 + i * 2 - n * 0.75));
+    const a = 0.74 + (reduce.matches ? 0 : 0.12 * Math.sin(t / 900 + i));
+    const au = g.createRadialGradient(X, Y - hs / 2, hs * 0.3, X, Y - hs / 2, hs * 1.25); au.addColorStop(0, 'rgba(110,231,183,.34)'); au.addColorStop(1, 'rgba(110,231,183,0)');
+    g.fillStyle = au; g.fillRect(X - hs * 1.3, Y - hs * 1.8, hs * 2.6, hs * 2.6);
+    // jambes : deux filets qui partent du bas du corps, vers l'arrière, et s'effacent
+    const sp = Math.abs(dir), sens = -Math.sign(dir || 1);
+    for (const leg of [-1, 1]) for (let n = 0; n < 11; n++) {
+      const th = (n < 4 ? 2.2 : n < 8 ? 1.6 : 1) * k;
+      const lx = X + leg * 2.8 * k - th / 2 + sens * sp * n * k + (1 - sp) * wave(n) * n * 0.14 * k;
+      const ly = Y - k + n * (1 - 0.45 * sp) * k + sp * wave(n + leg) * n * 0.13 * k;
+      g.fillStyle = `rgba(167,243,208,${a * (1 - n / 12)})`; R(lx, ly, th, th);
+    }
+    g.globalAlpha = Math.min(1, a + 0.12);
+    // corps aux coins arrondis : trois bandes du portrait, sans cadre
+    const band = (dx, dy, w, h) => { if (im?.complete && im.naturalWidth) { const q = im.naturalWidth / hs; g.imageSmoothingEnabled = false; g.drawImage(im, dx * q, dy * q, w * q, h * q, x0 + dx, y0 + dy, w, h); } else R(x0 + dx, y0 + dy, w, h, '#1f6f5c'); };
+    band(2 * k, 0, hs - 4 * k, k); band(k, k, hs - 2 * k, k); band(0, 2 * k, hs, hs - 3 * k); band(k, hs - k, hs - 2 * k, k);
     g.globalAlpha = 1;
   }
   // position continue sur le sentier (les prisonniers marchent sans à-coups)

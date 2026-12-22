@@ -169,6 +169,28 @@ export const sfx = {
     pad([38, 45, 50, 53], 0, { dur: 3.4, vol: 0.05, cutoff: 700, attack: 1 });
     [74, 69, 65].forEach((n, i) => bell(n, 0.8 + i * 0.5, { dur: 2, vol: 0.035, ratio: 1.41, index: 2, pan: (i - 1) * 0.5 }));
   }, 'cine'),
+  // jauge de brume : le souffle, l'accord et le cœur deviennent plus graves, plus denses et plus pressants à chaque cran
+  gauge: (level = 1) => play(() => {
+    const L = Math.max(1, Math.min(5, level)); const dur = 1.5; const beats = 2 + L;
+    whoosh(0, { dur, from: 90, to: 500 + L * 420, vol: 0.05 + L * 0.018, q: 0.7 });
+    pad([38, 45, 46, 51, 52].slice(0, 1 + L).map((n) => n - (L > 3 ? 2 : 0)), 0, { dur: dur + 0.9, vol: 0.026 + L * 0.007, cutoff: 450 + L * 260, attack: 0.9 });
+    for (let i = 0; i < beats; i++) thump(dur * (1 - Math.pow(1 - i / beats, 1.5)), { vol: 0.1 + L * 0.03, from: 95, to: 32, dur: 0.3 });
+    thump(dur, { vol: 0.2 + L * 0.04, from: 130, to: 26, dur: 0.8 });
+    bell(57 - L * 2, dur, { dur: 2.2, vol: 0.04 + L * 0.008, ratio: 1.41, index: 2 + L * 0.5 });
+  }, 'cine')(),
+  // survol d'un champion corrompu : une voix qui remonte des profondeurs, un glas étouffé
+  whisper: play(() => {
+    whoosh(0, { dur: 0.55, from: 1800, to: 160, vol: 0.06, q: 2.4 }); whoosh(0.18, { dur: 0.7, from: 2600, to: 700, vol: 0.022, q: 7 });
+    pad([38, 44, 45], 0, { dur: 1.8, vol: 0.032, cutoff: 520, attack: 0.3 });
+    bell(50, 0.1, { dur: 2, vol: 0.05, ratio: 1.41, index: 3 }); bell(49, 0.42, { dur: 1.6, vol: 0.03, ratio: 1.41, index: 2.4 });
+    thump(0.1, { vol: 0.16, from: 80, to: 30, dur: 0.5 });
+  }),
+  // fragment d'Isolde : la même brume, mais une note claire la traverse
+  isolde: play(() => { whoosh(0, { dur: 0.5, from: 500, to: 3200, vol: 0.03, q: 2 }); [69, 76, 81].forEach((n, i) => bell(n, i * 0.09, { dur: 1.5, vol: 0.035, ratio: 2.01, index: 0.9, pan: (i - 1) * 0.4 })); }),
+  // tutoriel du World Event : page qui se dissipe, survol, fermeture
+  mistPage: play(() => { whoosh(0, { dur: 0.75, from: 260, to: 1700, vol: 0.06, q: 0.7 }); pad([50, 57, 62], 0, { dur: 1.5, vol: 0.02, cutoff: 800, attack: 0.2 }); bell(74, 0.16, { dur: 1.3, vol: 0.03, ratio: 1.41, index: 1.6 }); bell(69, 0.3, { dur: 1.3, vol: 0.022, ratio: 1.41, index: 1.4 }); }),
+  mistHover: play(() => { whoosh(0, { dur: 0.26, from: 500, to: 1500, vol: 0.024, q: 1.4 }); bell(62, 0, { dur: 0.5, vol: 0.018, ratio: 1.41, index: 1.2 }); }),
+  mistClose: play(() => { whoosh(0, { dur: 0.7, from: 1600, to: 140, vol: 0.06, q: 0.7 }); bell(57, 0.05, { dur: 1.2, vol: 0.03, ratio: 1.41, index: 1.8 }); }),
   corrupt: play(() => {
     whoosh(0, { dur: 0.9, from: 2400, to: 150, vol: 0.09, q: 0.7 });
     [57, 56, 50].forEach((n, i) => bell(n, i * 0.16, { dur: 1.3, vol: 0.06, ratio: 1.41, index: 3 }));

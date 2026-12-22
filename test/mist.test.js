@@ -244,3 +244,10 @@ test('légendaires : ni drop ni roue, seulement les World Events (sauf règle d�
   s = play(six({ ...rules, legendary: { enabled: false } }, 3, 3), 'Ahri', true, { kills }).state;
   assert.ok(s.champions.Bard);
 });
+
+test('rythme : les runs restées sur l\'ancien réglage passent au nouveau, un réglage personnel est gardé', () => {
+  const old = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, mist: { enabled: true, chance: 0.03, minTeam: 4, cooldown: 20 } } }));
+  assert.deepEqual([old.rules.mist.chance, old.rules.mist.cooldown], [0.5, 4]);
+  const own = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, mist: { enabled: true, chance: 0.1, minTeam: 4, cooldown: 20 } } }));
+  assert.deepEqual([own.rules.mist.chance, own.rules.mist.cooldown], [0.1, 20]);
+});

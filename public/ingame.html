@@ -275,7 +275,7 @@ function mistBig(f) {
   if (f.step === 'arrive') bigCine('mist', 'LA BRUME EST LÀ', f.keys[0], `Corrompus : ${list(f.keys)}`);
   else if (f.step === 'turn') {
     if (f.healed) bigCine('mist', 'GUÉRI', f.key, 'Il obtient un fragment d\'Isolde.');
-    if (f.gain || f.corrupted.length) bigCine('mist', f.gain ? `JAUGE +${f.gain}` : `JAUGE ${f.gauge}`, f.corrupted[0], f.corrupted.length ? `Nouveaux corrompus : ${list(f.corrupted)}` : '');
+    if (f.gain || f.corrupted.length) bigCine('mist', f.gain ? 'LA BRUME S\'ÉPAISSIT' : 'LA BRUME RÔDE', f.corrupted[0], f.corrupted.length ? `${list(f.corrupted)} : ${f.corrupted.length > 1 ? 'corrompus' : 'corrompu'} par Viego` : '');
   } else if (f.step === 'viego') bigCine('mist', 'WORLD BOSS : VIEGO', f.mode === 'forced' || f.mode === 'duel' ? f.keys[0] : null, { free: 'Joue qui tu veux pour la dernière partie.', corrupted: 'Tu dois jouer un champion corrompu.', duel: `Tu dois jouer ${list(f.keys).replace(' et ', ' ou ')}.`, forced: `Il t'impose ${list(f.keys)}.` }[f.mode]);
   else if (f.step === 'redraw') bigCine('mist', 'NOUVEAU TIRAGE', f.keys[0], `Viego désigne ${list(f.keys).replace(' et ', ' ou ')}.`);
   else if (f.step === 'end') bigCine('mist', f.gauge <= 1 ? 'VIEGO REPOUSSÉ' : 'VIEGO L\'EMPORTE', f.kidnapped[0] || null, [f.kidnapped.length ? `${list(f.kidnapped)} : captif${f.kidnapped.length > 1 ? 's' : ''} pour ${f.games} partie${f.games > 1 ? 's' : ''}` : '', f.blade ? 'Lame du roi déchu obtenue' : ''].filter(Boolean).join(' · '));
