@@ -12,6 +12,7 @@ import { checkAchievements, ACH, publicAchievements } from '../engine/achievemen
 import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './updater.js';
 import { loadData } from '../data/champions.js';
 import { Watcher } from '../lol/watcher.js';
+import { findBuild, hasBuild, importItemSets, importRunes, itemSets, nameRunes } from '../lol/loadout.js';
 import { startOverlay } from './overlay.js';
 import { fitsRole } from '../data/roles.js';
 import { RoomClient } from '../sync/client.js';
@@ -77,7 +78,7 @@ async function switchProfile(to) {
   store = next; store.run = E.normalize(store.run);
   await writeFile(profileFile, JSON.stringify({ profile }));
   if (store.room) await reconnect();
-  await saveStore(); push();
+  await saveStore(); push(); scheduleItemSets();
 }
 // rien de ce qui était en attente sur une sauvegarde ne doit tomber sur l'autre
 function forgetPending() {
@@ -148,7 +149,7 @@ function snapshot() {
     dexResetAt: store.dexResetAt || 0,
     presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { name: v.name, text: v.text }])),
     tracking: tracking(),
-    settings: { discord: store.settings?.discord ? store.settings.discord.replace(/\/[\w-]+$/, '/••••') : '' },
+    settings: { runes: imports('runes'), build: imports('build'), discord: store.settings?.discord ? store.settings.discord.replace(/\/[\w-]+$/, '/••••') : '' },
   };
 }
 let pushTimer = null;
@@ -195,6 +196,7 @@ async function apply(fn) {
   shareEffects(effects);
   publishView();
   scheduleAutoSpin();
+  scheduleItemSets();
   return effects;
 }
 
@@ -351,14 +353,62 @@ room.on('online', push);
 room.on('fatal', (msg) => { console.log('Salon :', msg); store.room = null; room.disconnect(); saveStore(); push(); });
 if (store.room) reconnect();
 
+// ---------- import dans LoL : runes et ensembles d'objets ----------
+function imports(what) { return store.settings?.[what === 'runes' ? 'importRunes' : 'importBuild'] !== false; } // activés par défaut
+const champOf = (key) => catalog.champions.find((c) => c.key === key);
+function nameItems(b) {
+  b.items = (b.items || []).map((i) => ({ ...i, name: catalog.items[i.id]?.name || `Objet ${i.id}`, legendary: catalog.items[i.id] ? catalog.items[i.id].legendary : i.id >= 3000 }));
+  return b;
+}
+const IN_GAME = ['GameStart', 'InProgress', 'Reconnect'];
+let setsTimer = null; let setsSent = null;
+function scheduleItemSets() { if (!DEMO && !setsTimer) setsTimer = setTimeout(() => { setsTimer = null; syncItemSets().catch((e) => console.log('Import des builds :', e.message)); }, 1500); }
+// Un ensemble par champion de l'équipe : la boutique affiche celui du champion joué, même en Partie rapide (sans sélection).
+async function syncItemSets(force = false) {
+  const lcu = watcher?.lcu;
+  if (!lcu || (!force && (!tracking() || IN_GAME.includes(lol.phase)))) return;
+  const r = store.run?.rules.build;
+  const list = imports('build') && store.run?.status === 'active' ? E.team(store.run).filter(hasBuild) : [];
+  const sets = itemSets(list.map((c) => ({ championId: champOf(c.key)?.id, name: name(c.key), build: c.build, forced: c.buildFirstGameDone ? 0 : r.forcedFirstGame, bonusXp: r.bonusXp })).filter((x) => x.championId), catalog.items);
+  const sig = JSON.stringify(sets);
+  if (!force && sig === setsSent) return;
+  await importItemSets(lcu, sets);
+  setsSent = sig;
+}
+async function sendRunes(key, position = '') {
+  const lcu = watcher?.lcu; const c = store.run?.champions[key];
+  if (!lcu) throw new Error('client LoL introuvable');
+  await importRunes(lcu, { championId: champOf(key).id, name: name(key), runes: c.build.runes, position });
+}
+// Champion verrouillé : ses runes partent dans le client, une seule fois pour ne pas écraser ce que le joueur change ensuite.
+async function onLock({ champion, queueId, position }) {
+  const run = store.run; const c = run?.champions[champion];
+  const custom = queueId != null && (queueId <= 0 || queueId === 3140); // partie personnalisée et outil d'entraînement
+  if (!tracking() || run?.status !== 'active' || c?.status !== 'team' || !hasBuild(c)) return;
+  if (queueId != null && !custom && !run.rules.queues.allowed.includes(queueId)) return;
+  if (!imports('runes') || !c.build.runes) return;
+  try {
+    await sendRunes(champion, position);
+    pushFx([{ type: 'loadout', key: champion, ok: true }]);
+  } catch (e) { pushFx([{ type: 'loadout', key: champion, ok: false, text: e.message }]); }
+}
+// Capsule Technique : le build d'un joueur croisé récemment, sinon celui que Riot conseille.
+async function discoverBuild(key) {
+  const champ = champOf(key);
+  if (DEMO) return nameItems({ items: Object.entries(catalog.items).filter(([, i]) => i.legendary).map(([id]) => ({ id: Number(id) })).sort(() => Math.random() - 0.5).slice(0, 5), runes: { keystone: 'Conquérant', keystoneId: 8010, primary: 'Précision', secondary: 'Volonté', primaryId: 8000, subId: 8400 }, from: 'Démo' });
+  const lcu = watcher?.lcu || null;
+  const b = await findBuild(lcu, champ, { champions: catalog.champions, items: catalog.items });
+  if (!b) throw new E.RuleError(lcu ? `Aucun build trouvé pour ${champ.name} pour l'instant. Garde ta Capsule et réessaie après quelques parties.` : 'Ouvre le client LoL pour chercher un build, puis réessaie.');
+  b.runes = await nameRunes(lcu, b.runes);
+  return nameItems(b);
+}
+
 // ---------- connexion à LoL ----------
 async function onGame(game) {
   if (!store.run || store.run.status !== 'active') return;
   if (game.gameId != null && store.run.processed.includes(String(game.gameId))) return; // déjà traitée ou ignorée
   // Enrichit les builds hérités avec les noms d'objets
-  for (const b of Object.values(game.builds || {})) {
-    b.items = (b.items || []).map((i) => ({ ...i, name: catalog.items[i.id]?.name || `Objet ${i.id}`, legendary: catalog.items[i.id] ? catalog.items[i.id].legendary : i.id >= 3000 }));
-  }
+  for (const b of Object.values(game.builds || {})) nameItems(b);
   if (game.kills == null) {
     // Données live absentes (app lancée en cours de partie) : on demande les kills.
     const list = store.pendingGames || [];
@@ -443,11 +493,14 @@ setInterval(() => refreshFriendRanks().catch(() => null), 10 * 60 * 1000);
 
 if (!DEMO) {
   watcher = new Watcher({ idToKey: catalog.idToKey });
+  watcher.on('connected', () => { setsSent = null; scheduleItemSets(); });
+  watcher.on('lock', (l) => onLock(l).catch((e) => console.error(e)));
   watcher.on('connected', () => setTimeout(() => refreshFriendRanks().catch(() => null), 3000));
   watcher.on('status', (st) => {
     const known = lol.summoner?.puuid;
     Object.assign(lol, { connected: st.connected, phase: st.phase, summoner: st.summoner });
     if (!st.connected) { lol.rankRead = false; lol.pick = lol.pickWarning = null; lol.windowMode = null; } else if (lol.windowMode == null || st.phase === 'Lobby' || st.phase === 'ChampSelect') refreshWindowMode();
+    if (st.connected) scheduleItemSets();
     const lv = st.summoner?.level;
     if (lv && store.run && store.run.account?.level !== lv) apply((s) => E.setAccountLevel(s, lv)).catch(() => null);
     if (st.summoner?.puuid && st.summoner.puuid !== known) publishView(); // les amis du salon peuvent maintenant me reconnaître dans leur liste
@@ -576,6 +629,15 @@ async function routeAction(p, b, c, res) {
         room.event({ type: 'lend', msg: `prête ${name(b.key)} à ${to.name} pour une partie`, data: { to: to.id, key: b.key } });
         break;
       }
+      if (b.item === 'buildDisc') { // on cherche le build avant de dépenser la capsule
+        const why = !(store.run?.bag.buildDisc > 0) ? 'Tu n\'as plus de Capsule Technique.' : E.buildLock(store.run.champions[b.key]);
+        if (why) throw new E.RuleError(why);
+        const run = store.run.createdAt;
+        const build = await discoverBuild(b.key);
+        if (store.run?.createdAt !== run) throw new E.RuleError('La run a changé pendant la recherche.');
+        await apply((s) => E.useItem(s, 'buildDisc', { key: b.key, build, ctx: ctx() }));
+        break;
+      }
       await apply((s) => E.useItem(s, b.item, { key: b.key, key2: b.key2, choice: b.choice, skins: b.skins, ctx: c }));
       break;
     }
@@ -674,6 +736,24 @@ async function routeAction(p, b, c, res) {
       if (url && !DISCORD_RE.test(url)) throw new E.RuleError('Adresse de webhook Discord invalide (https://discord.com/api/webhooks/…).');
       store.settings = { ...store.settings, discord: url };
       await saveStore(); push();
+      break;
+    }
+    case '/api/lol/imports': { // { runes, build } : ce que NuzLoL importe tout seul
+      const set = { ...store.settings };
+      if (typeof b.runes === 'boolean') set.importRunes = b.runes;
+      if (typeof b.build === 'boolean') set.importBuild = b.build;
+      store.settings = set;
+      await saveStore(); push(); scheduleItemSets();
+      break;
+    }
+    case '/api/lol/import': { // à la demande, depuis la fiche
+      const x = store.run?.champions[b.key];
+      if (!hasBuild(x)) throw new E.RuleError('Ce champion n\'a pas de build.');
+      if (!watcher?.lcu) throw new E.RuleError('Client LoL introuvable : lance-le puis réessaie.');
+      try {
+        if (x.build.runes) await sendRunes(b.key);
+        if (imports('build') && x.status === 'team') await syncItemSets(true);
+      } catch (e) { throw new E.RuleError(`Import impossible : ${e.message}.`); }
       break;
     }
     case '/api/tracking': {
