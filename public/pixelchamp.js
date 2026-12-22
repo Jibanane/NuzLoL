@@ -11,7 +11,7 @@ export function createPixelChamp({ shiny = false } = {}) {
   const a = art.getContext('2d'); a.imageSmoothingEnabled = true;
   const edge = document.createElement('canvas'); edge.width = PW; edge.height = PH;
   const e = edge.getContext('2d');
-  let ready = false; let cur = ''; let raf = 0; let glint = shiny;
+  let ready = false; let cur = ''; let timer = 0; let glint = shiny;
   const sparks = Array.from({ length: 10 }, () => ({ x: Math.random() * LW, y: Math.random() * LH, p: Math.random() * 6 }));
   function load(key, num = 0) {
     const id = `${key}_${num}`; if (id === cur) return; cur = id; ready = false;
@@ -27,8 +27,11 @@ export function createPixelChamp({ shiny = false } = {}) {
     im.onerror = () => { if (num) load(key, 0); };
     im.src = `${DD}/img/champion/loading/${encodeURIComponent(key)}_${num}.jpg`;
   }
-  function frame(t) {
-    raf = requestAnimationFrame(frame);
+  // 15 images par seconde suffisent à ce style, et rien n'est dessiné tant que la carte n'est pas à l'écran
+  function frame() {
+    const seen = canvas.isConnected && canvas.offsetParent !== null && !document.hidden;
+    timer = setTimeout(frame, seen ? 66 : 400); if (!seen) return;
+    const t = performance.now();
     g.clearRect(0, 0, LW, LH);
     const ang = Math.sin(t / 1400) * 0.55;          // pivote de gauche à droite
     const bob = Math.round(Math.sin(t / 700) * 2);  // flotte
@@ -53,6 +56,6 @@ export function createPixelChamp({ shiny = false } = {}) {
       for (const p of sparks) { const on = Math.sin(t / 300 + p.p) > 0.6; if (on) { g.fillStyle = '#fff'; g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1); g.fillStyle = 'rgba(229,228,226,.7)'; g.fillRect(Math.round(p.x) - 1, Math.round(p.y), 3, 1); g.fillRect(Math.round(p.x), Math.round(p.y) - 1, 1, 3); } }
     }
   }
-  raf = requestAnimationFrame(frame);
-  return { canvas, set(key, num = 0, sh = false) { glint = sh; load(key, num || 0); }, stop() { cancelAnimationFrame(raf); } };
+  frame();
+  return { canvas, set(key, num = 0, sh = false) { glint = sh; load(key, num || 0); }, stop() { clearTimeout(timer); } };
 }

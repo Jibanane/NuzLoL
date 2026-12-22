@@ -92,6 +92,18 @@
     <button data-do="mg:healthy:0">Défaite, autre</button>
   </div>
 
+  <h4>World Events · les autres</h4>
+  <select id="weType"></select>
+  <div class="grid">
+    <button class="g" data-do="we:start">Horizon</button>
+    <button class="g" data-do="we:arrive">Arrivée</button>
+    <button data-do="mg:main:1">Victoire</button>
+    <button data-do="mg:main:0">Défaite</button>
+    <button data-do="we:end:3">Finir : 3 victoires</button>
+    <button data-do="we:end:0">Finir : 0 victoire</button>
+    <button data-do="we:stop">Annuler</button>
+  </div>
+
   <h4>Fond</h4>
   <div class="grid">
     <button data-do="bg">🖼 Changer de fond</button>
@@ -126,7 +138,7 @@ function fillSelect() {
   if (keys.includes(keep)) $('champ').value = keep;
 }
 const es = new EventSource('/api/stream');
-es.addEventListener('state', (e) => { S = JSON.parse(e.data); fillSelect(); $('locked').hidden = !!S.cheats; });
+es.addEventListener('state', (e) => { S = JSON.parse(e.data); fillSelect(); $('locked').hidden = !!S.cheats;  if (!$('weType').options.length) $('weType').innerHTML = Object.entries(S.worlds).filter(([k]) => k !== 'mist').map(([k, w]) => `<option value="${k}">${w.name} (${w.boss})</option>`).join(''); });
 
 function bg() {
   const c = cat.champions[Math.floor(Math.random() * cat.champions.length)];
@@ -168,6 +180,7 @@ document.addEventListener('click', async (e) => {
     if (!['bg', 'newRun', 'liveOff', 'admin'].includes(a) && S?.cheats) await ensureRun();
     if (a.startsWith('ev:')) await api('/api/dev', { action: 'event', type: a.slice(3) });
     else if (a.startsWith('mist:')) await api('/api/dev', { action: 'mist', op: a.slice(5) });
+    else if (a.startsWith('we:')) { const [, op, n] = a.split(':'); await api('/api/dev', { action: 'world', op, type: $('weType').value, ...(n ? { n: Number(n) } : {}) }); }
     else if (a.startsWith('mg:')) { const [, who, win] = a.split(':'); await api('/api/dev/game', { who, win: win === '1' }); }
     else await actions[a]();
     say('✔ ' + b.textContent.trim());

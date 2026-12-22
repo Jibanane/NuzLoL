@@ -10,10 +10,11 @@ const QUEUE_TYPES = { RANKED_SOLO_5x5: 420, RANKED_FLEX_SR: 440 };
 const RANK_QUEUE = { 420: 'RANKED_SOLO_5x5', 440: 'RANKED_FLEX_SR' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const ALIAS = { FiddleSticks: 'Fiddlesticks' }; // orthographe du jeu -> celle de Data Dragon
 export function rawToKey(raw) {
   // "game_character_displayname_MonkeyKing" -> "MonkeyKing"
   const m = /displayname_(.+)$/.exec(raw || '');
-  return m ? m[1] : null;
+  return m ? ALIAS[m[1]] || m[1] : null;
 }
 
 function rankOf(ranked, queueId) {
@@ -23,7 +24,7 @@ function rankOf(ranked, queueId) {
 }
 const sameRank = (a, b) => a && b && a.tier === b.tier && a.division === b.division && a.leaguePoints === b.leaguePoints && a.wins === b.wins && a.losses === b.losses;
 
-// Kills par champion adverse, à partir des données live.
+// Kills par champion adverse, à partir des données live. takedowns : kills et assistances.
 export function killsFromLive(snap) {
   if (!snap?.allPlayers || !snap.activePlayer) return null;
   const ap = snap.activePlayer;
@@ -31,15 +32,19 @@ export function killsFromLive(snap) {
   const me = snap.allPlayers.find((p) => meIds.has(p.riotIdGameName) || meIds.has(p.summonerName) || meIds.has(p.riotId));
   const byName = new Map();
   for (const p of snap.allPlayers) for (const n of [p.riotIdGameName, p.summonerName, p.riotId]) if (n) byName.set(n, p);
-  const kills = {};
+  const kills = {}; const takedowns = {};
   for (const e of snap.events || []) {
-    if (e.EventName !== 'ChampionKill' || !meIds.has(e.KillerName)) continue;
+    if (e.EventName !== 'ChampionKill') continue;
+    const mine = meIds.has(e.KillerName);
+    if (!mine && !(e.Assisters || []).some((n) => meIds.has(n))) continue;
     const v = byName.get(e.VictimName);
     if (!v || (me && v.team === me.team)) continue;
     const key = rawToKey(v.rawChampionName);
-    if (key) kills[key] = (kills[key] || 0) + 1;
+    if (!key) continue;
+    takedowns[key] = (takedowns[key] || 0) + 1;
+    if (mine) kills[key] = (kills[key] || 0) + 1;
   }
-  return { kills, position: me?.position || null, me };
+  return { kills, takedowns, position: me?.position || null, me };
 }
 
 export function runesFromLive(snap) {
@@ -116,12 +121,13 @@ export class Watcher extends EventEmitter {
     if (!this.lcu) {
       const creds = await findClient();
       if (!creds) return;
-      this.lcu = new Lcu(creds);
+      this.lcu = new Lcu(creds); this.rankAt = 0;
       await this.refreshSummoner();
       this.emit('connected', this.lcu);
       this.emit('status', this.status());
     }
     const phase = await this.lcu.phase();
+    await this.pollRank(phase);
     if (phase !== this.phase) {
       const was = this.phase; this.phase = phase;
       if (phase === 'EndOfGame' || (was === 'EndOfGame' && phase !== 'EndOfGame')) await this.refreshSummoner(); // le niveau du compte a pu monter
@@ -134,7 +140,9 @@ export class Watcher extends EventEmitter {
       const me = cs?.myTeam?.find((p) => p.cellId === cs.localPlayerCellId);
       const id = me?.championId || me?.championPickIntent;
       const key = id ? this.idToKey(id) : null;
-      if (key !== this.lastPick) { this.lastPick = key; this.emit('pick', { champion: key, locked: !!me?.championId }); }
+      // ta ligne dans la colonne de gauche du client (0 à 4), pour poser l'overlay juste à côté
+      const slot = me ? cs.myTeam.map((p) => p.cellId).sort((a, b) => a - b).indexOf(me.cellId) : null;
+      if (key !== this.lastPick || slot !== this.lastSlot) { this.lastPick = key; this.lastSlot = slot; this.emit('pick', { champion: key, locked: !!me?.championId, slot }); }
       // bans et champions déjà verrouillés par les autres (pour la roue joker)
       if (cs && me) {
         this.game.selId ||= `${Date.now()}`;
@@ -162,10 +170,11 @@ export class Watcher extends EventEmitter {
         this.game.snap = { ...snap, events: [...this.game.events.values()] };
         const k = killsFromLive(this.game.snap);
         const enemies = k?.me ? snap.allPlayers.filter((p) => p.team !== k.me.team).map((p) => rawToKey(p.rawChampionName)).filter(Boolean) : null;
-        const prev = JSON.stringify([this.game.liveKills, this.game.enemies]);
+        const prev = JSON.stringify([this.game.liveKills, this.game.enemies, this.game.takedowns]);
         this.game.liveKills = k?.kills || null;
+        this.game.takedowns = k?.takedowns || null;
         this.game.enemies = enemies;
-        if (JSON.stringify([this.game.liveKills, enemies]) !== prev) this.emit('live', { kills: this.game.liveKills, enemies });
+        if (JSON.stringify([this.game.liveKills, enemies, this.game.takedowns]) !== prev) this.emit('live', { kills: this.game.liveKills, takedowns: this.game.takedowns, enemies });
       }
     } else if (phase === 'PreEndOfGame' || phase === 'WaitingForStats' || phase === 'EndOfGame') {
       await this.finish();
@@ -176,11 +185,22 @@ export class Watcher extends EventEmitter {
     }
   }
 
+  // Le rang en direct, toutes les 20 s. Jamais en fin de partie : le résultat arrive d'abord, avec son propre rang.
+  async pollRank(phase) {
+    if (['PreEndOfGame', 'WaitingForStats', 'EndOfGame'].includes(phase) || Date.now() - (this.rankAt || 0) < 20000) return;
+    this.rankAt = Date.now();
+    const r = await this.lcu.ranked().catch(() => null); if (!r) return;
+    const ranks = Object.fromEntries([420, 440].map((q) => [q, rankOf(r, q)]).filter(([, x]) => x && !x.provisional));
+    if (Object.keys(ranks).length) this.emit('rank', ranks);
+  }
+
   async finish() {
     const eog = await this.lcu.eog().catch(() => null);
     if (!eog || !eog.gameId || String(eog.gameId) === this.lastDone) return;
     this.lastDone = String(eog.gameId);
     const g = this.game || { events: new Map() };
+    // app ouverte sur l'écran de fin : sans la file, une ARAM ou une partie perso serait comptée
+    if (g.queueId == null) g.queueId = (await this.lcu.session().catch(() => null))?.gameData?.queue?.id ?? null;
     this.game = { stage: 'done', events: new Map() };
     this.lastPick = null;
     this.emit('game', await this.buildGame(eog, g));
@@ -222,6 +242,7 @@ export class Watcher extends EventEmitter {
       win,
       duration: eog.gameLength ?? null,
       kills: live ? live.kills : null, // null = inconnu, à saisir dans l'interface
+      takedowns: live ? live.takedowns : null,
       totalKills: lp.stats?.CHAMPIONS_KILLED ?? null,
       kda: lp.stats ? { k: lp.stats.CHAMPIONS_KILLED ?? 0, d: lp.stats.NUM_DEATHS ?? 0, a: lp.stats.ASSISTS ?? 0 } : null,
       enemies: enemies.map((p) => this.idToKey(p.championId)).filter(Boolean),

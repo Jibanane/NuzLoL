@@ -6,8 +6,9 @@
 
 import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
 import path from 'node:path';
+import { cleanView } from './view.js';
 
 const MAX_BODY = 256 * 1024;
 const MAX_PLAYERS = 10;
@@ -25,7 +26,7 @@ export function createRelay({ file = null } = {}) {
     if (!file || saveTimer) return;
     saveTimer = setTimeout(() => {
       saveTimer = null;
-      try { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify([...rooms.values()])); } catch (e) { console.error('Sauvegarde impossible :', e.message); }
+      try { mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file + '.tmp', JSON.stringify([...rooms.values()])); renameSync(file + '.tmp', file); } catch (e) { console.error('Sauvegarde impossible :', e.message); }
     }, 1000);
   };
 
@@ -96,6 +97,7 @@ export function createRelay({ file = null } = {}) {
       const p = auth(r, { playerId: url.searchParams.get('playerId'), token: url.searchParams.get('token') });
       if (!p) return send(res, 403, { error: 'Accès refusé' });
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'Access-Control-Allow-Origin': '*', 'X-Accel-Buffering': 'no' });
+      res.playerId = p.id;
       res.write(`event: room\ndata: ${JSON.stringify(publicRoom(r))}\n\n`);
       if (!streams.has(code)) streams.set(code, new Set());
       streams.get(code).add(res);
@@ -103,7 +105,9 @@ export function createRelay({ file = null } = {}) {
       const ping = setInterval(() => res.write(': ping\n\n'), 20000);
       req.on('close', () => {
         clearInterval(ping); streams.get(code)?.delete(res);
-        const still = [...(streams.get(code) || [])].length > 0;
+        const open = [...(streams.get(code) || [])];
+        if (open.some((x) => x.playerId === p.id)) return; // il s'est déjà reconnecté
+        const still = open.length > 0;
         p.online = false; broadcast(code, 'presence', { id: p.id, online: false, anyone: still });
       });
       return;
@@ -125,7 +129,7 @@ export function createRelay({ file = null } = {}) {
     if (!p) return send(res, 403, { error: 'Accès refusé' });
 
     if (action === 'state') {
-      p.view = body.view && typeof body.view === 'object' ? body.view : null;
+      p.view = cleanView(body.view);
       if (p.view?.trainer) p.name = clean(p.view.trainer);
       save();
       broadcast(code, 'player', { id: p.id, name: p.name, view: p.view });

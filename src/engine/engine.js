@@ -3,10 +3,13 @@
 
 import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt, TIER_FR } from './rules.js';
 import { RuleError, rand, pick, sample, weighted, log, isAlive, team, slotsUsed, nameOf, kill } from './core.js';
-import { mistCheckPick, mistAfterGame, mistStart, mistRolls, mistFrozen, mistCaptives, mistBlocksPc, mistDev, mistOver, mistNobodyLeft } from './mist.js';
+import { mistCheckPick, mistBlocksPc, mistDev } from './mist.js';
+import * as W from './worlds.js';
 
 export { RuleError, isAlive, team };
-export { mistHint, mistSelect, mistChampionFor } from './mist.js';
+export { mistChampionFor } from './mist.js';
+export { worldHint, worldSelect, worldLive, worldShare, worldRoom, worldView, worldLock, worldOdds, playable, WORLD_TYPES, ASCENDED_LEVELS } from './worlds.js';
+export { WORLDS, LIVE_WORLDS } from './worlds-info.js';
 
 // ---------- état ----------
 export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), champions, now = Date.now(), excluded = [] }) {
@@ -33,7 +36,9 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     log: [],
     trainerClaimed: [],
     arena: null,
-    world: null, // World Event en cours (Brume noire)
+    world: null, // World Event en cours (voir worlds.js)
+    swiftplay: true, // la file 480 est déjà dans ses règles
+    smallSince: false, // un petit event est tombé depuis le dernier World Event
     blade: false, // Lame du roi déchu activée
     rival: null,
     friendRivals: [],
@@ -63,7 +68,7 @@ export function addChampion(s, key, { source, shiny = false, build = null, now, 
   return c;
 }
 
-function stageFor(s, c) {
+export function stageFor(s, c) {
   const evo = s.rules.levels.evolutions;
   let st = 0;
   for (const lv of evo) if (c.level >= lv) st++;
@@ -72,25 +77,31 @@ function stageFor(s, c) {
   return evolved;
 }
 
+// un champion transcendé par le Disque solaire peut dépasser le niveau maximum
+export const levelCap = (s, c) => s.rules.levels.max + (c.ascended ? W.ASCENDED_LEVELS : 0);
+
 function gainXp(s, c, xp, now, ctx, effects) {
-  if (!s.rules.levels.enabled || c.level >= s.rules.levels.max) return;
+  if (!s.rules.levels.enabled || c.level >= levelCap(s, c)) return;
+  if (c.ice > 0) { log(s, now, 'level', `${nameOf(ctx, c.key)} est gelé dans la Glace pure : pas d'XP.`, { key: c.key }); return; }
+  if (c.darkin) xp *= 2;
   if (c.held === 'luckyEgg') xp *= 1.5;
   const season = s.rules.seasons.enabled ? seasonAt(now) : null;
   if (season?.xpMult) xp *= season.xpMult;
   c.xp += Math.round(xp);
-  while (c.level < s.rules.levels.max && c.xp >= xpToNext(c.level)) {
+  while (c.level < levelCap(s, c) && c.xp >= xpToNext(c.level)) {
     c.xp -= xpToNext(c.level);
     levelUp(s, c, now, ctx, effects);
   }
-  if (c.level >= s.rules.levels.max) c.xp = 0;
+  if (c.level >= levelCap(s, c)) c.xp = 0;
 }
 // v5.3 : courbe doublée (200, 300, … 1000 XP) : environ 1 niveau toutes les 2 victoires au début, niveau 10 vers 35 victoires
 export const xpToNext = (level) => 100 * level + 100;
 
-function levelUp(s, c, now, ctx, effects) {
-  if (c.level >= s.rules.levels.max) return;
+export function levelUp(s, c, now, ctx, effects) {
+  if (c.level >= levelCap(s, c) || c.ice > 0) return;
   c.level++;
-  const reward = s.rules.levels.enabled ? LEVEL_REWARDS[c.level] : null;
+  // un niveau perdu puis repris (Disque solaire) ne rapporte pas sa récompense une deuxième fois
+  const reward = s.rules.levels.enabled && c.level > (c.peak || 0) ? LEVEL_REWARDS[c.level] : null;
   const got = [];
   if (reward?.ribbon) { (c.ribbons ||= []).push(reward.ribbon); got.push(reward.ribbon); }
   if (reward?.item && ITEMS[reward.item]) { s.bag[reward.item] = (s.bag[reward.item] || 0) + 1; got.push(ITEMS[reward.item].name); }
@@ -108,14 +119,21 @@ function levelUp(s, c, now, ctx, effects) {
   }
 }
 
-function checkOver(s, now, effects) {
+function checkOver(s, now, effects, ctx = {}) {
   if (s.status !== 'active') return;
+  if (!Object.values(s.champions).some(isAlive) && s.bag.wolfMask > 0 && W.souls(s).length) {
+    s.bag.wolfMask--;
+    const c = W.souls(s).sort((a, b) => (b.diedAt || 0) - (a.diedAt || 0) || (b.diedGame || 0) - (a.diedGame || 0) || b.link - a.link)[0];
+    log(s, now, 'item', 'Le Masque de Loup se fend : ta run ne finit pas aujourd\'hui.');
+    effects.push({ type: 'wolfMask', key: c.key });
+    W.revive(s, c, now, ctx, effects, 'Masque de Loup');
+  }
   if (!Object.values(s.champions).some(isAlive)) {
     s.status = 'over';
-    mistOver(s);
+    W.worldOver(s);
     log(s, now, 'over', `Plus aucun champion en vie : la run est terminée après ${s.counters.counted} parties.`);
     effects.push({ type: 'runOver' });
-  } else mistNobodyLeft(s, now, effects);
+  } else W.worldGuard(s, { now, ctx, effects, excluded: new Set(ctx.excluded || []) });
 }
 
 const clone = (s) => structuredClone(s);
@@ -163,6 +181,8 @@ export function move(state, key, to, { now = Date.now(), ctx } = {}) {
   const pcMove = c.status === 'pc' || to === 'pc';
   if (pcMove && mistBlocksPc(s)) throw new RuleError('La Brume noire bloque l\'accès au PC jusqu\'au départ de Viego.');
   if (c.corrupted) throw new RuleError(`${nameOf(ctx, key)} est corrompu : il ne peut pas quitter l'équipe.`);
+  const lock = W.worldLock(s, key);
+  if (lock) throw new RuleError(lock);
   if (pcMove && r.team.pcAccess === 'event' && !s.pcOpen) throw new RuleError('Le PC est fermé : attends l\'event « Centre Pokémon ».');
   if (to === 'team' && slotsUsed(s) >= r.team.size) throw new RuleError(`Équipe pleine (${r.team.size}).`);
   if (to === 'pension') {
@@ -182,6 +202,7 @@ export function move(state, key, to, { now = Date.now(), ctx } = {}) {
 }
 
 export function closePc(state) {
+  if (!team(state).length) throw new RuleError('Ton équipe est vide : sors d\'abord un champion du PC.');
   const s = clone(state);
   s.pcOpen = false;
   return { state: s, effects: [] };
@@ -203,11 +224,15 @@ export function checkPick(state, key, ctx) {
   const n = nameOf(ctx, key);
   if (!c && state.joker?.key === key) return null; // champion joker tiré à la sélection
   if (!c) return `${n} n'est pas dans ton équipe : partie à vide.`;
+  const world = W.worldCheck(state, key, ctx); // un World Event peut changer qui a le droit de jouer
+  if (world !== undefined) return world;
   if (c.status === 'dead') return `${n} est mort : partie à vide.`;
-  if (c.status === 'kidnapped' && c.kidnappedBy === 'viego') return `${n} est prisonnier de Viego : partie à vide.`;
+  if (c.status === 'revenant') return null; // réanimé par Mordekaiser : jouable hors de l'équipe
+  if (c.status === 'kidnapped' && W.captorName(c)) return `${n} est prisonnier de ${W.captorName(c)} : partie à vide.`;
   if (c.status === 'kidnapped') return `${n} est kidnappé par la Team One : partie à vide.`;
   if (c.status !== 'team') return `${n} n'est pas dans ton équipe (${c.status === 'pc' ? 'PC' : 'pension'}) : partie à vide.`;
-  if (c.resting) return `${n} refuse d'obéir (trop de parties d'affilée) : partie à vide.`;
+  // fatigué, sauf s'il ne reste que lui : sinon plus aucune partie ne pourrait compter
+  if (c.resting && Object.values(state.champions).some((x) => x.key !== key && !x.resting && checkPick(state, x.key, ctx) === null)) return `${n} refuse d'obéir (trop de parties d'affilée) : partie à vide.`;
   return mistCheckPick(state, key, ctx);
 }
 
@@ -217,13 +242,16 @@ export function checkPick(state, key, ctx) {
  *          rankBefore, rankAfter, spells: [ids], items: [ids] }
  * ctx = { champions: [{key,name,tags}], names, excluded: [keys possédés par d'autres joueurs du salon] }
  */
-export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
-  const s = clone(state);
+// replay : partie mise en suspens par Zilean, appliquée après coup (sans rejouer le rang ni tirer d'event)
+export function processGame(state, game, { now = Date.now(), ctx = {}, replay = false } = {}) {
+  let s = clone(state);
   const effects = [];
   const r = s.rules;
   if (s.status !== 'active') throw new RuleError(s.status === 'starter' ? 'Choisis d\'abord ton starter.' : 'La run est terminée.');
-  if (s.processed.includes(String(game.gameId))) throw new RuleError('Partie déjà traitée.');
-  s.processed.push(String(game.gameId));
+  if (!replay) {
+    if (s.processed.includes(String(game.gameId))) throw new RuleError('Partie déjà traitée.');
+    s.processed.push(String(game.gameId));
+  }
   if (s.processed.length > 300) s.processed.shift();
   const champName = nameOf(ctx, game.champion);
 
@@ -235,12 +263,21 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
     log(s, now, 'void', `File ${game.queueId} non comptée (${champName}).`);
     return { state: s, effects: [{ type: 'ignored', reason: 'queue' }] };
   }
-  if (game.rankAfter) trackRank(s, game.rankAfter, now, effects, true);
+  const excluded = new Set([...(r.multiplayer.exclusive ? ctx.excluded || [] : [])]);
+  const wc = { now, ctx, effects, excluded };
+  if (!replay) {
+    s = W.autoAnswer(s, game.champion, wc); // décision restée sans réponse : on ne bloque jamais la partie
+    if (s.status !== 'active') return { state: s, effects };
+    // Sablier brisé : on garde l'état d'avant la partie, seulement si le joueur en possède un
+    if (s.bag.hourglass > 0) { const { before, log: l, processed, ...snap } = state; s.before = structuredClone(snap); } else delete s.before;
+    if (game.rankAfter) { trackRank(s, game.rankAfter, now, effects, true); s.rankQueue = game.queueId; } // file suivie en direct : la dernière jouée
+  }
 
   // Joker : champion prêté par la roue de la sélection (tous les tiens étaient bannis ou pris)
+  // (ou champion prêté par un ami avec l'Étendard de Noxus : celui-là attend d'être joué)
   const joker = s.joker && s.joker.key === game.champion && !s.champions[game.champion] ? s.joker : null;
-  const warn = checkPick(s, game.champion, ctx);
-  s.joker = null;
+  const warn = replay && (joker || isAlive(s.champions[game.champion] || {})) ? null : checkPick(s, game.champion, ctx);
+  if (joker || !s.joker?.lent) s.joker = null;
   if (warn) {
     s.counters.voided++;
     log(s, now, 'void', `Partie à vide : ${warn}`);
@@ -248,8 +285,15 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
     if (r.voidGames.penaltyKillRandom) {
       const alive = team(s);
       if (alive.length) kill(s, pick(s, alive), now, ctx, effects, 'pénalité hors équipe');
-      checkOver(s, now, effects);
     }
+    checkOver(s, now, effects, ctx); // une équipe vide ne doit jamais rester sans issue
+    return { state: s, effects };
+  }
+
+  if (!replay && W.worldRecords(s)) { // l'Heure brisée : la partie est notée, rien ne s'applique
+    s.event = null; s.pcOpen = false;
+    W.worldRecord(s, wc, game, joker);
+    checkOver(s, now, effects, ctx);
     return { state: s, effects };
   }
 
@@ -260,7 +304,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   const ev = s.event;
   s.event = null;
   s.pcOpen = false;
-  const frozen = mistFrozen(s); // Brume noire : ni fatigue ni négligence
+  const frozen = replay || W.worldFrozen(s); // World Event : ni fatigue ni négligence
   const boost = s.boost || {};
   s.boost = {};
 
@@ -304,7 +348,6 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   }
 
   const owned = new Set(Object.keys(s.champions));
-  const excluded = new Set([...(r.multiplayer.exclusive ? ctx.excluded || [] : [])]);
   const catchable = (k) => !owned.has(k) && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k)) && !(r.legendary.enabled && LEGENDARIES.includes(k));
   const maxLevel = r.levels.enabled && me.level >= r.levels.max;
   const season = r.seasons.enabled ? seasonAt(now) : null;
@@ -321,6 +364,17 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
       log(s, now, 'capture', `La Lame du roi déchu capture ${nameOf(ctx, k)}, envoyé ${c.status === 'team' ? 'dans l\'équipe' : 'au PC'} !${shiny ? ' ✨ Shiny !' : ''}`, { key: k });
       effects.push({ type: 'capture', key: k, source: 'blade', shiny, link: c.link });
     } else log(s, now, 'item', 'La Lame du roi déchu n\'a trouvé aucun nouveau champion : elle reste active.');
+  }
+
+  // --- Carnet du noyé : les noms écrits sont capturés dès qu'ils tombent, même en défaite ---
+  for (const k of (s.drowned || []).filter((x) => game.kills?.[x] > 0)) {
+    s.drowned = s.drowned.filter((x) => x !== k);
+    if (owned.has(k) || excluded.has(k)) continue;
+    const shiny = rand(s) < shinyChance;
+    const c = addChampion(s, k, { source: 'list', shiny, build: r.build.inherit ? game.builds?.[k] || null : null, now });
+    owned.add(k);
+    log(s, now, 'capture', `Le Carnet du noyé capture ${nameOf(ctx, k)}, envoyé ${c.status === 'team' ? 'dans l\'équipe' : 'au PC'} !${shiny ? ' ✨ Shiny !' : ''}`, { key: k });
+    effects.push({ type: 'capture', key: k, source: 'list', shiny, link: c.link });
   }
 
   // --- drops ---
@@ -384,18 +438,31 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
       }
     }
     if (r.classes.enabled && winCounts) {
-      const eff = effectiveKills(tagsOf(ctx, me.key), game.kills, ctx);
+      const eff = me.held === 'scythe' ? totalKills : effectiveKills(tagsOf(ctx, me.key), game.kills, ctx);
       if (eff) { xp += eff * r.classes.xpPerEffectiveKill; log(s, now, 'level', `${eff} kill${eff > 1 ? 's' : ''} super efficace${eff > 1 ? 's' : ''} : +${eff * r.classes.xpPerEffectiveKill} XP.`, { key: me.key }); effects.push({ type: 'effective', key: me.key, n: eff }); }
     }
     if (ev?.type === 'rival' && winCounts) xp *= 2;
-    if (winCounts) gainXp(s, me, xp, now, ctx, effects);
+    if (winCounts) {
+      gainXp(s, me, xp, now, ctx, effects);
+      if (boost.solar) {
+        const rest = team(s).filter((c) => c.key !== me.key);
+        for (const c of rest) gainXp(s, c, xp, now, ctx, effects);
+        log(s, now, 'level', `Éclat solaire : toute l'équipe gagne ${Math.round(xp)} XP.`);
+        effects.push({ type: 'solar', keys: rest.map((c) => c.key), xp: Math.round(xp) });
+      }
+    }
   }
   if (me.build) me.buildFirstGameDone = true;
 
   // --- mort ---
   if (!win && r.death.onDefeat && joker) log(s, now, 'void', `${champName} n'était qu'un joker : personne ne meurt.`);
   else if (!win && r.death.onDefeat) {
-    if (me.fragment) {
+    if (W.worldDeath(s, me, wc)) { /* le World Event a réglé la défaite à sa façon */ }
+    else if (me.ice > 0) {
+      me.ice--;
+      log(s, now, 'item', me.ice ? `La Glace pure protège ${champName} : elle se fissure.` : `La Glace pure protège ${champName}, puis vole en éclats. Il peut de nouveau gagner des niveaux.`, { key: me.key });
+      effects.push({ type: 'iceCrack', key: me.key, left: me.ice });
+    } else if (me.fragment) {
       me.fragment = false;
       log(s, now, 'item', `Le fragment d'Isolde protège ${champName} de la mort, puis disparaît.`, { key: me.key });
       effects.push({ type: 'fragmentBreak', key: me.key });
@@ -403,8 +470,15 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
       me.held = null;
       log(s, now, 'item', `${champName} tient bon grâce à sa Ceinture Force ! La ceinture se brise.`, { key: me.key });
       effects.push({ type: 'sash', key: me.key });
-    } else kill(s, me, now, ctx, effects, 'défaite');
+    } else {
+      // un Darkin dévore son coéquipier le plus faible à sa place, une seule fois
+      const prey = me.darkin ? team(s).filter((c) => c.key !== me.key && !c.frozen).sort((a, b) => a.level - b.level || a.kills - b.kills)[0] : null;
+      if (me.darkin) me.darkin = false;
+      if (prey) { effects.push({ type: 'darkin', key: me.key, prey: prey.key }); kill(s, prey, now, ctx, effects, `dévoré par ${champName}, le Darkin`); }
+      else kill(s, me, now, ctx, effects, 'défaite');
+    }
   }
+  W.revenantAfterGame(s, me, wc);
 
   // --- arène : le défi en cours est-il réussi ? ---
   if (s.arena && n > (s.arena.since ?? 0) && winCounts) {
@@ -431,19 +505,19 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
   // Team One : le champion kidnappé est indisponible jusqu'à la prochaine victoire, puis il revient
   if (winCounts) {
     for (const k of Object.values(s.champions)) {
-      if (k.status !== 'kidnapped' || k.kidnappedBy === 'viego') continue;
+      if (k.status !== 'kidnapped' || k.kidnappedBy) continue; // les prisonniers des World Events ont leurs propres règles
       k.status = team(s).length < r.team.size ? 'team' : 'pc'; k.rescued = true; s.counters.rescued = (s.counters.rescued || 0) + 1;
       log(s, now, 'event', `${nameOf(ctx, k.key)} est libéré de la Team One !`);
       effects.push({ type: 'rescued', key: k.key });
     }
   } else if (ev?.type === 'teamRocket' && s.champions[ev.key]?.status === 'kidnapped') log(s, now, 'event', `${nameOf(ctx, ev.key)} reste prisonnier de la Team One : gagne une partie pour le libérer.`);
 
-  // --- Brume noire ---
-  mistCaptives(s, now, ctx, effects);
-  mistAfterGame(s, { me, win, joker: !!joker, excluded, now, ctx, effects });
+  // --- World Event ---
+  W.worldCaptives(s, now, ctx, effects);
+  if (!replay) W.worldAfterGame(s, { me, win, joker: !!joker, game, ...wc });
 
   // --- négligence et obéissance ---
-  const calm = frozen || mistFrozen(s); // la brume vient peut-être d'arriver
+  const calm = frozen || W.worldFrozen(s); // l'event vient peut-être d'arriver
   if (r.neglect.enabled && !calm) {
     for (const c of team(s)) {
       if (c.sinceLastPlayed >= r.neglect.leaveAfter) {
@@ -482,28 +556,43 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
     } else s.counters.pensionTicks = 0;
   }
 
-  checkOver(s, now, effects);
+  checkOver(s, now, effects, ctx);
 
   // --- nouvel event ---
-  if (s.status === 'active' && r.events.enabled && !s.world && !frozen && mistRolls(s, season)) mistStart(s, now, ctx, effects);
+  const drawn = s.status === 'active' && !replay && r.events.enabled && !s.world && !frozen ? W.worldRolls(s, season, ctx) : null;
+  if (drawn) W.worldStart(s, drawn, now, ctx, effects);
   // pendant un World Event, aucun autre event ne tombe
-  else if (s.status === 'active' && !s.world && !frozen && r.events.enabled && r.events.pool.length && rand(s) < r.events.chance * (season?.eventMult || 1)) rollEvent(s, now, ctx, effects);
+  else if (s.status === 'active' && !replay && W.worldQuiet(s) && !frozen && r.events.enabled && r.events.pool.length) {
+    const due = W.smallDue(s); // un petit event est garanti quelques parties après chaque World Event
+    if (due || rand(s) < r.events.chance * (season?.eventMult || 1)) rollEvent(s, now, ctx, effects, due);
+  }
 
   return { state: s, effects };
 }
 
 // events désactivés pour l'instant, même dans les runs déjà commencées
 const DISABLED_EVENTS = ['flash'];
-function rollEvent(s, now, ctx, effects) {
+function rollEvent(s, now, ctx, effects, sure = false) {
   const season = s.rules.seasons.enabled ? seasonAt(now) : null;
   const base = s.rules.events.pool.filter((t) => !DISABLED_EVENTS.includes(t));
   const pool = season?.noNegative ? base.filter((t) => !NEGATIVE_EVENTS.includes(t)) : season?.id === 'rocket' ? [...base, 'teamRocket'] : base;
   if (!pool.length) return;
-  const type = pick(s, pool);
-  triggerEvent(s, type, now, ctx, effects);
+  for (let left = [...pool]; left.length;) { // garanti : si celui-ci n'a personne à toucher, on en tire un autre
+    const type = pick(s, left);
+    if (triggerEvent(s, type, now, ctx, effects) || !sure) return;
+    left = left.filter((t) => t !== type);
+  }
 }
-
+// déclenche un petit event ; faux s'il n'a rien pu faire
 function triggerEvent(s, type, now, ctx, effects) {
+  const n = effects.length;
+  if (type === 'market') W.marketStart(s, { now, ctx, effects, excluded: new Set(ctx.excluded || []) });
+  else runEvent(s, type, now, ctx, effects);
+  if (effects.length === n) return false;
+  s.smallSince = true; // un World Event peut de nouveau arriver
+  return true;
+}
+function runEvent(s, type, now, ctx, effects) {
   const def = EVENTS[type];
   if (!def) return;
   if (NEGATIVE_EVENTS.includes(type) && s.bag.repel > 0) {
@@ -515,7 +604,7 @@ function triggerEvent(s, type, now, ctx, effects) {
   let text;
   const ev = { type, name: def.name };
   if (type === 'teamRocket') {
-    const t = team(s).filter((c) => !c.fragment); // un fragment d'Isolde protège de tout kidnapping
+    const t = team(s).filter((c) => !c.fragment && !c.frozen); // un fragment d'Isolde protège de tout kidnapping
     if (team(s).length < 2 || !t.length) return; // ne pas finir une run sur un kidnapping
     const c = pick(s, t);
     c.status = 'kidnapped';
@@ -524,7 +613,7 @@ function triggerEvent(s, type, now, ctx, effects) {
   } else if (type === 'pc') { s.pcOpen = true; text = def.text(); }
   else if (type === 'role') { ev.role = pick(s, ROLES); text = def.text(ev.role); }
   else if (type === 'candy') {
-    const t = team(s).filter((c) => c.level < s.rules.levels.max);
+    const t = team(s).filter((c) => c.level < levelCap(s, c) && !(c.ice > 0));
     if (!t.length) return;
     const c = pick(s, t);
     levelUp(s, c, now, ctx, effects);
@@ -602,7 +691,7 @@ export function linkedDeath(state, link, from, { now = Date.now(), ctx = {} } = 
   if (c) {
     kill(s, c, now, ctx, effects, `lien d'âme avec ${from}`);
     effects[effects.length - 1].linked = true; // ne pas re-propager
-    checkOver(s, now, effects);
+    checkOver(s, now, effects, ctx);
   }
   return { state: s, effects };
 }
@@ -694,6 +783,14 @@ export function casuProgress(s, now = Date.now()) {
   }
   return effects;
 }
+// Rang lu en direct dans le client, hors fin de partie : la montagne suit même quand le suivi est en pause.
+// waiting : une partie attend encore ses kills, elle ne doit pas valider une arène ouverte entre-temps.
+export function syncRank(state, rank, { now = Date.now(), waiting = false } = {}) {
+  const s = clone(state); const effects = []; const was = s.lastRank;
+  if (s.status !== 'active' || ladder(rank) == null || (was && was.tier === rank.tier && was.division === rank.division && was.leaguePoints === rank.leaguePoints)) return null;
+  trackRank(s, rank, now, effects, waiting);
+  return { state: s, effects };
+}
 export function setAccountLevel(state, level) {
   const s = clone(state);
   s.account = { level: Number(level) || 0 };
@@ -730,6 +827,8 @@ export function updateFriendRanks(state, ranks, now = Date.now()) {
 export function canTrade(s, key) {
   const c = s.champions[key];
   if (c?.corrupted) return 'Un champion corrompu ne peut pas être échangé.';
+  const lock = W.worldLock(s, key);
+  if (lock) return lock;
   if (!c || !['team', 'pc', 'pension'].includes(c.status)) return 'Ce champion ne peut pas être échangé.';
   const alive = Object.values(s.champions).filter((x) => ['team', 'pc', 'pension'].includes(x.status));
   if (alive.length <= 1) return 'Impossible d\'échanger ton dernier champion.';
@@ -743,6 +842,7 @@ export function tradeSwap(state, outKey, incoming, { from = '?', now = Date.now(
   const out = s.champions[outKey];
   const wasTeam = out.status === 'team';
   out.status = 'traded';
+  delete s.before; // un échange ne s'annule pas avec le Sablier brisé
   if (s.favorite === outKey) s.favorite = null;
   const c = addChampion(s, incoming.key, { source: 'trade', shiny: !!incoming.shiny, now, level: Math.max(1, Math.min(s.rules.levels.max, incoming.level || 1)) });
   if (wasTeam && c.status !== 'team') c.status = 'team';
@@ -767,15 +867,16 @@ export function publicView(s) {
     lastRank: s.lastRank,
     badges: s.badges,
     event: s.event,
-    world: s.world ? { type: s.world.type, phase: s.world.phase, gauge: s.world.gauge } : null,
+    world: W.publicWorld(s),
+    conquest: s.conquest || null,
     favorite: s.favorite || null,
-    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted, fragment }) =>
-      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted: !!corrupted, fragment: !!fragment })),
+    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted, fragment, kidnappedBy, exiled }) =>
+      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted: !!corrupted, fragment: !!fragment, kidnappedBy: kidnappedBy || null, exiled: !!exiled })),
   };
 }
 
 // ---------- sac ----------
-export function useItem(state, item, { key = null, skins = null, now = Date.now(), ctx = {} } = {}) {
+export function useItem(state, item, { key = null, key2 = null, choice = null, skins = null, now = Date.now(), ctx = {} } = {}) {
   const s = clone(state);
   const effects = [];
   if (item === 'skinTicket') {
@@ -801,7 +902,14 @@ export function useItem(state, item, { key = null, skins = null, now = Date.now(
   }
   if (!ITEMS[item]) throw new RuleError('Objet inconnu.');
   if (!(s.bag[item] > 0)) throw new RuleError(`Tu n'as plus de ${ITEMS[item].name}.`);
+  if (item === 'hourglass') return rewind(s, now);
   if (s.status !== 'active') throw new RuleError('Pas de run en cours.');
+  if (W.useWorldItem(s, item, { key, key2, choice }, { now, ctx, effects })) {
+    s.bag[item]--;
+    effects.unshift({ type: 'item', item, key, key2, choice });
+    checkOver(s, now, effects, ctx);
+    return { state: s, effects };
+  }
   if (ITEMS[item].held) {
     const c = s.champions[key];
     if (!c || !isAlive(c)) throw new RuleError('Choisis un champion en vie.');
@@ -822,7 +930,8 @@ export function useItem(state, item, { key = null, skins = null, now = Date.now(
   } else if (item === 'candy') {
     const c = s.champions[key];
     if (!c || !isAlive(c)) throw new RuleError('Choisis un champion en vie.');
-    if (c.level >= s.rules.levels.max) throw new RuleError('Ce champion est déjà au niveau maximum.');
+    if (c.level >= levelCap(s, c)) throw new RuleError('Ce champion est déjà au niveau maximum.');
+    if (c.ice > 0) throw new RuleError('Ce champion est gelé dans la Glace pure : il ne peut pas gagner de niveau.');
     log(s, now, 'item', `Super Bonbon donné à ${nameOf(ctx, key)}.`);
     levelUp(s, c, now, ctx, effects);
   } else throw new RuleError(`${ITEMS[item].name} s'utilise automatiquement.`);
@@ -831,10 +940,39 @@ export function useItem(state, item, { key = null, skins = null, now = Date.now(
   return { state: s, effects };
 }
 
+// Sablier brisé : revient juste avant la dernière partie. Le rang, le journal et les succès restent.
+function rewind(s, now) {
+  if (!s.before) throw new RuleError('Aucune partie à annuler : il faut avoir joué au moins une partie avec le Sablier dans ton sac, sans échange depuis.');
+  if (s.world?.type === 'conquest' || s.before.world?.type === 'conquest') throw new RuleError('Impossible pendant la Conquête de Noxus : tes amis en dépendent.');
+  const { before } = s;
+  const back = { ...before, log: s.log, processed: s.processed, lastRank: s.lastRank, bestTier: s.bestTier, badges: s.badges, arena: s.arena, achievements: s.achievements, account: s.account, friendRivals: s.friendRivals, rules: s.rules, rng: s.rng };
+  back.bag.hourglass = Math.max(0, (back.bag.hourglass || 0) - 1);
+  log(back, now, 'item', 'Le Sablier brisé se retourne : ta dernière partie n\'a jamais eu lieu.');
+  return { state: back, effects: [{ type: 'item', item: 'hourglass' }, { type: 'rewind' }] };
+}
+
+// Le joueur répond à une décision du World Event en cours : { keys } | { op } | { skip: true }
+export function worldAnswer(state, p = {}, { now = Date.now(), ctx = {} } = {}) {
+  let s = clone(state); const effects = [];
+  if (s.status !== 'active') throw new RuleError('Pas de run en cours.');
+  s = W.answerWorld(s, p, { now, ctx, effects, excluded: new Set(s.rules.multiplayer.exclusive ? ctx.excluded || [] : []) });
+  checkOver(s, now, effects, ctx);
+  return { state: s, effects };
+}
+
+// Étendard de Noxus : un ami nous prête un champion pour une partie.
+export function receiveLoan(state, { key, from }, { now = Date.now(), ctx = {} } = {}) {
+  const s = clone(state);
+  if (s.status !== 'active' || !key || s.champions[key]) return null;
+  s.joker = { key, lent: true, from, at: now };
+  log(s, now, 'event', `${from} te prête ${nameOf(ctx, key)} pour une partie. Personne ne meurt si tu perds.`, { key });
+  return { state: s, effects: [{ type: 'loan', key, from }] };
+}
+
 // ---------- console dev ----------
 // Actions de test : contournent les règles, pour essayer l'app et l'overlay.
 export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) {
-  const s = clone(state);
+  let s = clone(state);
   const effects = [];
   const c = p.key ? s.champions[p.key] : null;
   const need = () => { if (!c) throw new RuleError('Champion introuvable dans la run.'); return c; };
@@ -842,8 +980,8 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
     case 'account': s.account = { level: Math.max(1, Math.min(500, Number(p.n) || 1)) }; break;
     case 'arenaWin': if (!s.arena) throw new RuleError('Aucune arène en cours.'); s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier, arena: true }); log(s, now, 'badge', `Arène ${s.arena.tier} validée (console).`); s.arena = null; break;
     case 'rival': if (s.rival) s.rival.ladder = Math.max(0, s.rival.ladder + (Number(p.lp) || 100)); break;
-    case 'kill': if (!isAlive(need())) throw new RuleError('Déjà mort.'); kill(s, c, now, ctx, effects, 'console dev'); checkOver(s, now, effects); break;
-    case 'revive': need().status = slotsUsed(s) < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; c.kidnappedBy = null; c.kidnapLeft = 0; c.corrupted = false; c.spectre = false; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
+    case 'kill': if (!isAlive(need())) throw new RuleError('Déjà mort.'); kill(s, c, now, ctx, effects, 'console dev'); checkOver(s, now, effects, ctx); break;
+    case 'revive': need().status = slotsUsed(s) < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; c.kidnappedBy = null; c.kidnapLeft = 0; c.corrupted = false; c.spectre = false; c.frozen = false; c.exiled = false; c.revenantLeft = 0; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
     case 'levelUp': for (let i = 0; i < (p.n || 1); i++) levelUp(s, need(), now, ctx, effects); break;
     case 'xp': gainXp(s, need(), Number(p.n) || 50, now, ctx, effects); break;
     case 'add': {
@@ -869,7 +1007,8 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
       log(s, now, 'dev', `Rang : ${next.tier} ${next.division} ${next.leaguePoints} LP (console).`);
       break;
     }
-    case 'mist': mistDev(s, p, { now, ctx, effects }); checkOver(s, now, effects); break;
+    case 'mist': mistDev(s, p, { now, ctx, effects }); checkOver(s, now, effects, ctx); break;
+    case 'world': s = W.worldDev(s, p, { now, ctx, effects, excluded: new Set(ctx.excluded || []) }); checkOver(s, now, effects, ctx); break;
     case 'event': if (!EVENTS[p.type]) throw new RuleError('Event inconnu.'); triggerEvent(s, p.type, now, ctx, effects); break;
     case 'clearEvent': if (s.event?.type === 'pc') s.pcOpen = false; if (s.event?.type === 'teamRocket' && s.champions[s.event.key]?.status === 'kidnapped') s.champions[s.event.key].status = team(s).length < s.rules.team.size ? 'team' : 'pc'; s.event = null; break;
     case 'give': if (!ITEMS[p.item]) throw new RuleError('Objet inconnu.'); s.bag[p.item] = (s.bag[p.item] || 0) + (Number(p.n) || 1); break;
@@ -896,9 +1035,15 @@ export function normalize(state) {
   const s = state;
   s.bag ||= { superBall: 0, honorBall: 0, repel: 0, candy: 0 };
   s.boost ||= {};
+  // la Brume noire avait ses propres réglages : ils valent maintenant pour tous les World Events
+  if (s.rules?.mist && !s.rules.world) {
+    const { enabled, chance, minTeam } = s.rules.mist; const d = DEFAULT_RULES.world;
+    s.rules.world = { ...d, minTeam: minTeam ?? d.minTeam, chance: [undefined, 0.03, 0.5].includes(chance) ? d.chance : chance, pool: d.pool.filter((t) => t !== 'mist' || enabled !== false) }; // 0,03 et 0,5 : anciens rythmes, jamais personnalisés
+  }
+  // le Frog Market s'ajoute une fois aux petits events des runs déjà commencées
+  if (s.smallSince === undefined) { s.smallSince = false; const p = s.rules?.events?.pool; if (p?.length && !p.includes('market')) p.push('market'); }
+  if (s.counters?.mistLast != null) { s.counters.worldLast ??= s.counters.mistLast; delete s.counters.mistLast; }
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
-  // runs commencées avec l'ancien rythme des World Events : on passe au nouveau, sauf réglage personnel
-  if (s.rules.mist.chance === 0.03 && s.rules.mist.cooldown === 20) Object.assign(s.rules.mist, { chance: DEFAULT_RULES.mist.chance, cooldown: DEFAULT_RULES.mist.cooldown });
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
   // v5.3 : nerf de l'XP pour les runs déjà commencées (gains par kill réduits)
@@ -908,7 +1053,7 @@ export function normalize(state) {
     if (s.rules.build?.bonusXp === 50) s.rules.build.bonusXp = 40;
     s.xpVersion = 2;
   }
-  if (s.joker && Date.now() - (s.joker.at || 0) > 3 * 3600e3) s.joker = null; // joker oublié (partie jamais jouée)
+  if (s.joker && !s.joker.lent && Date.now() - (s.joker.at || 0) > 3 * 3600e3) s.joker = null; // joker oublié (partie jamais jouée)
   if (s.event?.type === 'teamRocket') { s.event.name = 'Team One'; if (typeof s.event.text === 'string') s.event.text = s.event.text.replace(/Team (Rocket|Jailbreak)/g, 'Team One'); }
   { const size = s.rules?.team?.size || 6; const over = Object.values(s.champions || {}).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => (b.status === 'kidnapped') - (a.status === 'kidnapped') || a.link - b.link);
     over.slice(size).forEach((c) => { if (c.status === 'team') c.status = 'pc'; }); } // jamais plus de 6 dans l'équipe
@@ -920,6 +1065,9 @@ export function normalize(state) {
   s.blade ??= false;
   s.friendRivals ||= [];
   s.favorite ??= null;
+  // la partie rapide s'appelle maintenant Swiftplay (file 480) : ajoutée une fois aux runs qui comptaient l'ancienne
+  if (!s.swiftplay) { s.swiftplay = true; const q = s.rules.queues.allowed; if (q.includes(490) && !q.includes(480)) q.push(480); }
+  if (s.status === 'active') checkOver(s, Date.now(), []); // une run enregistrée avec une équipe vide retrouve une issue
   if (s.rival === undefined) s.rival = s.rules.rival.enabled ? { name: 'Kaï', ladder: Math.max(900, (ladder(s.lastRank) ?? 900) - 150) } : null;
   return s;
 }

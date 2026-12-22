@@ -169,6 +169,25 @@ export const sfx = {
     pad([38, 45, 50, 53], 0, { dur: 3.4, vol: 0.05, cutoff: 700, attack: 1 });
     [74, 69, 65].forEach((n, i) => bell(n, 0.8 + i * 0.5, { dur: 2, vol: 0.035, ratio: 1.41, index: 2, pan: (i - 1) * 0.5 }));
   }, 'cine'),
+  // arrivée d'un World Boss : la même entrée sombre pour tous, avec une signature propre à chacun
+  world: (type) => play(() => {
+    whoosh(0, { dur: 2.2, from: 140, to: type === 'ice' ? 5200 : 1400, vol: 0.09, q: 0.6 });
+    const root = { ice: 45, masks: 48, death: 36, market: 43, list: 38, scythe: 37, sun: 45, time: 48, conquest: 36 }[type] ?? 40;
+    pad(({ sun: [0, 7, 12, 19], masks: [0, 7, 14, 15], time: [0, 6, 12, 18] }[type] || [0, 7, 12, 15]).map((n) => root + n), 0, { dur: 3.2, vol: 0.045, cutoff: type === 'sun' || type === 'ice' ? 1800 : 800, attack: 0.8 });
+    ({
+      ice: () => [96, 91, 87, 84].forEach((n, i) => bell(n, 0.5 + i * 0.16, { dur: 1.8, vol: 0.035, ratio: 2.76, index: 1.2, pan: (i - 1.5) * 0.4 })),
+      masks: () => [72, 75, 79, 74, 77, 82].forEach((n, i) => bell(n, 0.5 + i * 0.2, { dur: 1.1, vol: 0.045, ratio: 3, index: 0.8, pan: i % 2 ? 0.5 : -0.5 })),
+      death: () => { [0.4, 1.2, 2].forEach((t) => thump(t, { vol: 0.3, from: 90, to: 26, dur: 0.8 })); bell(48, 0.4, { dur: 3, vol: 0.06, ratio: 1.41, index: 3 }); },
+      market: () => { [55, 58, 62, 58, 55].forEach((n, i) => pluck(n, 0.4 + i * 0.22, { dur: 0.3, vol: 0.09, bright: 900 })); bell(79, 1.7, { dur: 1.6, vol: 0.05 }); },
+      list: () => { [0.4, 0.95].forEach((t) => pluck(38, t, { dur: 0.5, vol: 0.12, bright: 700, type: 'sawtooth' })); whoosh(1.4, { dur: 0.5, from: 5000, to: 300, vol: 0.09, q: 1.4 }); thump(1.85, { vol: 0.3, from: 160, to: 30, dur: 0.5 }); },
+      scythe: () => { whoosh(0.6, { dur: 0.45, from: 700, to: 7000, vol: 0.1, q: 2.5 }); [61, 60, 54].forEach((n, i) => bell(n, 1 + i * 0.22, { dur: 1.8, vol: 0.055, ratio: 1.41, index: 3.2 })); },
+      sun: () => [57, 64, 69, 73, 76].forEach((n, i) => bell(n, 0.4 + i * 0.18, { dur: 2.4, vol: 0.05, ratio: 2, index: 1.1 })),
+      time: () => { for (let i = 0; i < 7; i++) pluck(i % 2 ? 84 : 79, 0.3 + i * (0.42 - i * 0.03), { dur: 0.06, vol: 0.07, bright: 3200 }); bell(72, 2.2, { dur: 2.4, vol: 0.06, ratio: 1.41, index: 1.6 }); },
+      conquest: () => { [0.3, 0.55, 0.8, 1.3, 1.55, 1.8].forEach((t) => thump(t, { vol: 0.28, from: 130, to: 40, dur: 0.35 })); [48, 55, 60].forEach((n, i) => pluck(n, 0.8 + i * 0.5, { dur: 0.6, vol: 0.09, bright: 1100, type: 'sawtooth' })); },
+    }[type] || (() => {}))();
+  }, 'cine')(),
+  // sons de l'interface d'un event : page, hover, close, pick, ask, good, bad. Chaque boss a sa matière.
+  we: (type, kind) => (WE_SFX[type]?.[kind] || (() => sfx[{ page: 'mistPage', hover: 'mistHover', close: 'mistClose', pick: 'click', ask: 'mistPage', good: 'levelUp', bad: 'corrupt' }[kind]]()))(),
   // jauge de brume : le souffle, l'accord et le cœur deviennent plus graves, plus denses et plus pressants à chaque cran
   gauge: (level = 1) => play(() => {
     const L = Math.max(1, Math.min(5, level)); const dur = 1.5; const beats = 2 + L;
@@ -222,6 +241,51 @@ export const sfx = {
   }, 'cine'),
 };
 
+const ting = (n, t = 0, vol = 0.04, pan = 0) => bell(n, t, { dur: 1.5, vol, ratio: 2.76, index: 1.1, pan }); // verre
+const box = (n, t = 0, vol = 0.045) => bell(n, t, { dur: 0.9, vol, ratio: 3, index: 0.7, pan: t % 0.2 ? 0.3 : -0.3 }); // boîte à musique
+const skin = (t = 0, vol = 0.22) => thump(t, { vol, from: 190, to: 62, dur: 0.22 }); // tambour de peau
+const iron = (t = 0, vol = 0.05, n = 71) => { bell(n, t, { dur: 0.9, vol, ratio: 1.41, index: 5 }); thump(t, { vol: vol * 3.4, from: 120, to: 34, dur: 0.35 }); }; // enclume
+const coin = (t = 0, vol = 0.05) => { bell(93, t, { dur: 0.3, vol, ratio: 2.4, index: 0.9 }); bell(98, t + 0.06, { dur: 0.6, vol, ratio: 2.4, index: 0.9 }); };
+const croak = (t = 0, vol = 0.1) => [0, 0.05, 0.1, 0.15].forEach((d, i) => pluck(35 + (i > 1 ? 2 : 0), t + d, { dur: 0.06, vol, bright: 700, type: 'sawtooth' }));
+const WE_SFX = {
+  ice: {
+    page: play(() => { whoosh(0, { dur: 0.7, from: 900, to: 6500, vol: 0.035, q: 1.2 }); [84, 91, 96].forEach((n, i) => ting(n, i * 0.09, 0.028, (i - 1) * 0.4)); }),
+    hover: play(() => ting(96, 0, 0.016)),
+    close: play(() => { [96, 91, 84].forEach((n, i) => ting(n, i * 0.06, 0.022)); whoosh(0, { dur: 0.5, from: 5000, to: 500, vol: 0.03 }); }),
+    pick: play(() => { ting(88, 0, 0.04); whoosh(0, { dur: 0.09, from: 5000, to: 9000, vol: 0.04, q: 3 }); }),
+    ask: play(() => { whoosh(0, { dur: 1.8, from: 200, to: 2600, vol: 0.07, q: 0.8 }); pad([45, 52, 57, 60], 0, { dur: 2.6, vol: 0.035, cutoff: 1500, attack: 0.6 }); ting(81, 0.5, 0.05); }, 'cine'),
+    good: play(() => { [72, 79, 84, 88, 91, 96].forEach((n, i) => ting(n, i * 0.08, 0.045, (i - 2.5) * 0.25)); pad([60, 67, 72, 76], 0.1, { dur: 2, vol: 0.03, cutoff: 4000 }); }, 'cine'),
+    bad: play(() => { [0, 0.07, 0.11, 0.24, 0.3].forEach((t, i) => whoosh(t, { dur: 0.05, from: 3000 + i * 900, to: 1200, vol: 0.13, q: 2 })); thump(0.24, { vol: 0.32, from: 150, to: 30, dur: 0.7 }); [87, 86, 80].forEach((n, i) => ting(n, 0.3 + i * 0.12, 0.045)); }, 'cine'), // la glace craque
+  },
+  masks: {
+    page: play(() => { skin(0, 0.14); skin(0.13, 0.1); [79, 82, 86].forEach((n, i) => box(n, 0.05 + i * 0.11, 0.032)); }),
+    hover: play(() => box(91, 0, 0.016)),
+    close: play(() => { [86, 82, 79].forEach((n, i) => box(n, i * 0.08, 0.026)); skin(0.24, 0.12); }),
+    pick: play(() => { skin(0, 0.2); box(86, 0.02, 0.035); }),
+    ask: play(() => { [0, 0.2, 0.4, 0.55, 0.7].forEach((t, i) => skin(t, 0.14 + i * 0.04)); [72, 75, 79, 84].forEach((n, i) => box(n, 0.7 + i * 0.14, 0.05)); }, 'cine'),
+    good: play(() => { [72, 75, 79, 84, 87, 91].forEach((n, i) => box(n, i * 0.12, 0.055)); pad([60, 67, 72, 75], 0.2, { dur: 2.2, vol: 0.03, cutoff: 2600 }); }, 'cine'), // Agneau
+    bad: play(() => { [0, 0.16, 0.32].forEach((t) => skin(t, 0.3)); [33, 34, 39].forEach((n) => pluck(n, 0.36, { dur: 0.9, vol: 0.12, bright: 900, type: 'sawtooth' })); whoosh(0.36, { dur: 0.8, from: 260, to: 1500, vol: 0.12, q: 3 }); whoosh(0.95, { dur: 0.1, from: 6000, to: 900, vol: 0.12, q: 1 }); }, 'cine'), // Loup
+  },
+  death: {
+    page: play(() => { iron(0, 0.03, 64); pad([36, 43, 48], 0, { dur: 1.3, vol: 0.03, cutoff: 700, attack: 0.1 }); }),
+    hover: play(() => bell(76, 0, { dur: 0.22, vol: 0.016, ratio: 1.41, index: 4 })),
+    close: play(() => { whoosh(0, { dur: 0.6, from: 900, to: 90, vol: 0.09 }); thump(0.38, { vol: 0.3, from: 110, to: 28, dur: 0.5 }); }),
+    pick: play(() => iron(0, 0.045, 69)),
+    ask: play(() => { [0, 0.5, 1].forEach((t) => iron(t, 0.05, 59)); pad([36, 43, 48, 51], 0, { dur: 3, vol: 0.05, cutoff: 900, attack: 0.5 }); }, 'cine'),
+    good: play(() => { iron(0, 0.05, 71); pad([48, 55, 60, 64, 67], 0.1, { dur: 2.8, vol: 0.05, cutoff: 2600, attack: 0.5 }); whoosh(0.1, { dur: 1.4, from: 200, to: 4200, vol: 0.06, q: 1.5 }); bell(79, 1.1, { dur: 2, vol: 0.05 }); }, 'cine'),
+    bad: play(() => { for (let i = 0; i < 9; i++) bell(78 + (i * 5) % 9, i * 0.055, { dur: 0.12, vol: 0.03, ratio: 1.41, index: 5, pan: i % 2 ? 0.4 : -0.4 }); iron(0.58, 0.09, 52); pad([36, 37, 42], 0.55, { dur: 2, vol: 0.05, cutoff: 600 }); }, 'cine'), // les chaînes, puis la porte
+  },
+  market: {
+    page: play(() => { [62, 66, 69].forEach((n, i) => pluck(n, i * 0.07, { dur: 0.22, vol: 0.06, bright: 2200 })); coin(0.2, 0.022); }),
+    hover: play(() => pluck(81, 0, { dur: 0.05, vol: 0.03, bright: 3500 })),
+    close: play(() => { [69, 66, 62].forEach((n, i) => pluck(n, i * 0.07, { dur: 0.2, vol: 0.05, bright: 1700 })); }),
+    pick: play(() => coin(0, 0.045)),
+    ask: play(() => { croak(0, 0.24); croak(0.36, 0.2); [57, 62, 65, 69].forEach((n, i) => pluck(n, 0.7 + i * 0.12, { dur: 0.35, vol: 0.15, bright: 1800 })); coin(1.2, 0.09); }, 'cine'),
+    good: play(() => { [0, 0.09, 0.17, 0.26, 0.38, 0.52].forEach((t) => coin(t, 0.085)); [62, 66, 69, 74].forEach((n, i) => pluck(n, i * 0.1, { dur: 0.4, vol: 0.13, bright: 3000 })); }, 'cine'),
+    bad: play(() => { croak(0, 0.24); whoosh(0.3, { dur: 0.28, from: 1400, to: 160, vol: 0.2, q: 2 }); thump(0.55, { vol: 0.6, from: 230, to: 40, dur: 0.4 }); croak(0.95, 0.17); }, 'cine'), // gloups
+  },
+};
+
 // Confettis / étincelles sur un canvas plein écran.
 let canvas = null; let parts = []; let raf = null;
 function loop() {
@@ -236,6 +300,7 @@ function loop() {
     g.restore();
   }
   raf = parts.length ? requestAnimationFrame(loop) : null;
+  if (!raf) delete document.body.dataset.burst;
 }
 export function burst({ x = innerWidth / 2, y = innerHeight / 2, n = 120, colors = ['#f5c542', '#ef4444', '#60a5fa', '#34d399', '#a78bfa', '#fff'], star = false, speed = 9, grav = 0.18 } = {}) {
   if (!canvas) {
@@ -249,6 +314,7 @@ export function burst({ x = innerWidth / 2, y = innerHeight / 2, n = 120, colors
     const a = Math.random() * Math.PI * 2; const v = Math.random() * speed + 2;
     parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 3, grav, life: 70 + Math.random() * 50, size: 6 + Math.random() * 7, color: colors[Math.floor(Math.random() * colors.length)], rot: Math.random() * 6, vr: (Math.random() - 0.5) * 0.3, star: star || Math.random() < 0.2 });
   }
+  document.body.dataset.burst = '1';
   if (!raf) raf = requestAnimationFrame(loop);
 }
 

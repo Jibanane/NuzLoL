@@ -32,7 +32,7 @@ export function log(s, t, type, msg, data) {
 }
 
 // ---------- équipe ----------
-const ALIVE = new Set(['team', 'pc', 'pension', 'kidnapped']);
+const ALIVE = new Set(['team', 'pc', 'pension', 'kidnapped', 'revenant']); // revenant : réanimé pour quelques parties par Mordekaiser
 export const isAlive = (c) => ALIVE.has(c.status);
 export const team = (s) => Object.values(s.champions).filter((c) => c.status === 'team');
 // places prises dans l'équipe : un champion kidnappé garde sa place (il revient après sa captivité)
@@ -45,6 +45,9 @@ export function kill(s, c, now, ctx, effects, reason) {
   c.diedGame = s.counters.counted;
   c.diedLadder = ladder(s.lastRank) ?? 0; // pour sa tombe sur la montagne
   c.deathReason = reason;
+  // l'event pendant lequel il est tombé donne son allure à sa tombe (Tahm Kench ne compte que s'il l'a dévoré)
+  const w = s.world && !['horizon', 'wait'].includes(s.world.phase) ? s.world.type : null;
+  c.diedWorld = w === 'market' && !/Tahm Kench/.test(reason) ? null : w;
   c.resting = false;
   log(s, now, 'death', `${nameOf(ctx, c.key)} est mort (${reason}).`, { key: c.key });
   effects.push({ type: 'death', key: c.key, link: c.link, reason });

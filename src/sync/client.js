@@ -1,5 +1,6 @@
 // Client du serveur de salon, utilisé par l'app locale.
 import { EventEmitter } from 'node:events';
+import { cleanPlayer, cleanView } from './view.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -76,7 +77,7 @@ export class RoomClient extends EventEmitter {
               if (line.startsWith('event: ')) type = line.slice(7);
               else if (line.startsWith('data: ')) data += line.slice(6);
             }
-            if (data) this.onEvent(type, JSON.parse(data));
+            if (data) { try { this.onEvent(type, JSON.parse(data)); } catch (e) { console.error('Salon, message ignoré :', e.message); } }
           }
         }
         throw new Error('flux fermé');
@@ -90,15 +91,18 @@ export class RoomClient extends EventEmitter {
   }
 
   onEvent(type, data) {
-    if (type === 'room') this.room = data;
+    // ce que publient les autres joueurs est vérifié : une donnée mal formée ne doit pas faire planter l'app
+    if (type === 'room') { if (!data || !Array.isArray(data.players)) return; data.players = data.players.map(cleanPlayer); data.feed = Array.isArray(data.feed) ? data.feed.filter((x) => x && typeof x === 'object') : []; this.room = data; }
     else if (this.room) {
       if (type === 'player') {
+        data = { ...data, name: String(data?.name ?? 'Dresseur').slice(0, 40), view: cleanView(data?.view) };
         const p = this.room.players.find((x) => x.id === data.id);
         if (p) Object.assign(p, data); else this.room.players.push({ ...data, online: false });
       } else if (type === 'presence') {
         const p = this.room.players.find((x) => x.id === data.id);
         if (p) p.online = data.online;
       } else if (type === 'feed') {
+        if (!data || typeof data !== 'object') return;
         this.room.feed.push(data);
         if (this.room.feed.length > 100) this.room.feed.shift();
       } else if (type === 'rules') this.room.rules = data;

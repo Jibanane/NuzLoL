@@ -5,7 +5,7 @@
 //   viego    il débarque : selon la jauge, il impose qui joue la 3e partie, puis repart
 //
 // La jauge de brume décide de tout : elle ne monte que sur les défaites et les esquives.
-import { LEGENDARIES, ITEMS, EVENTS } from './rules.js';
+import { ITEMS, EVENTS, LEGENDARIES } from './rules.js';
 import { RuleError, rand, pick, sample, log, team, nameOf, isAlive, kill } from './core.js';
 import { addChampion } from './engine.js';
 
@@ -25,25 +25,26 @@ export function mistNobodyLeft(s, now, effects) {
   if (!active(s) || team(s).length) return;
   mistOver(s);
   s.pcOpen = true;
-  s.counters.mistLast = s.counters.counted;
+  s.counters.worldLast = s.counters.counted;
   log(s, now, 'event', 'Il ne reste plus personne à corrompre : Viego se retire et la brume se lève. Le PC est ouvert pour refaire ton équipe.');
   effects.push({ type: 'mist', step: 'empty' });
 }
 
 // ---------- déclenchement ----------
-export function mistRolls(s, season) {
-  const m = s.rules.mist;
-  if (!m.enabled || season?.noNegative || team(s).length < m.minTeam) return false;
-  if (s.counters.counted - (s.counters.mistLast || 0) < m.cooldown) return false;
-  return rand(s) < m.chance * (season?.worldMult || 1);
+// (le tirage est commun à tous les World Events : voir worlds.js)
+// Côté de la montagne où l'event se lève : au hasard, mais toujours loin (90° au moins) du précédent.
+// On lit la graine sans la faire avancer, pour ne pas changer les tirages qui suivent.
+export function nextDir(s) {
+  const turn = Math.PI * 2, r = s.rng / 2 ** 32;
+  s.worldDir = s.worldDir == null ? r * turn : (s.worldDir + turn / 4 + r * turn / 2) % turn;
+  return s.worldDir;
 }
-
 export function mistStart(s, now, ctx, effects) {
-  s.world = { type: 'mist', phase: 'horizon', game: 0, gauge: 0, choice: null, turns: [], since: s.counters.counted };
-  s.counters.mistLast = s.counters.counted;
+  s.world = { type: 'mist', phase: 'horizon', game: 0, gauge: 0, choice: null, turns: [], since: s.counters.counted, dir: nextDir(s) };
+  s.counters.worldLast = s.counters.counted;
   s.pcOpen = true;
   // rien n'annonce la brume : le joueur voit un Centre Pokémon ordinaire, et doit remarquer ce qui se lève au loin
-  s.event = { type: 'pc', name: EVENTS.pc.name, text: EVENTS.pc.text(), mist: true };
+  s.event = { type: 'pc', name: EVENTS.pc.name, text: EVENTS.pc.text(), mist: true, world: true };
   log(s, now, 'event', `${EVENTS.pc.name} : ${EVENTS.pc.text()}`);
   effects.push({ type: 'mist', step: 'horizon' });
 }
@@ -79,12 +80,15 @@ export function mistCheckPick(s, key, ctx) {
   return `Viego t'impose ${s.world.choice.mode === 'corrupted' ? 'un champion corrompu' : names(ctx, keys, 'ou')} : partie à vide.`;
 }
 
+// trois victoires avec des champions corrompus : Viego rejoint l'équipe
+const perfectSoFar = (s) => s.world.turns.every((t) => t.win && t.kind === 'corrupted');
+
 // Rappel affiché pendant la sélection : ce que coûte le champion choisi (pas un avertissement).
 export function mistHint(s, key, ctx) {
   const c = s?.champions?.[key];
   if (!c || c.status !== 'team' || !active(s)) return null;
   const n = nameOf(ctx, key);
-  if (s.world.phase === 'viego') return 'Dernière partie contre Viego.';
+  if (s.world.phase === 'viego') return perfectSoFar(s) && c.corrupted ? 'Dernière partie contre Viego : une troisième victoire avec un corrompu le fera changer de camp.' : 'Dernière partie contre Viego.';
   if (c.corrupted) return `${n} est corrompu : gagne pour le guérir et obtenir un fragment d'Isolde.`;
   if (s.world.excused) return 'Tes corrompus sont bannis ou pris : jouer un autre champion n\'est pas une esquive.';
   return `${n} n'est pas corrompu : la jauge de brume montera.`;
@@ -101,10 +105,12 @@ function choose(s, ctx, now, blocked = new Set()) {
 function viegoArrives(s, now, ctx, effects) {
   s.world.phase = 'viego';
   s.world.excused = null;
+  // tout le monde est guéri : Viego corrompt deux champions de plus. Le choix reste libre, mais une run parfaite se joue avec un corrompu.
+  const fresh = s.world.gauge === 0 && !corrupted(s).length ? corrupt(s, CORRUPT_PER_TURN, now, ctx) : [];
   s.world.choice = choose(s, ctx, now);
   const { mode, keys, pool } = s.world.choice;
   log(s, now, 'event', `Viego débarque sur la montagne ! ${{ free: 'Jauge à 0 : joue qui tu veux.', corrupted: 'Tu dois jouer un champion corrompu.', duel: `Tu dois jouer ${names(ctx, keys, 'ou')}.`, forced: `Il t'impose ${names(ctx, keys)}.` }[mode]}`);
-  effects.push({ type: 'mist', step: 'viego', gauge: s.world.gauge, mode, keys, pool });
+  effects.push({ type: 'mist', step: 'viego', gauge: s.world.gauge, mode, keys, pool, corrupted: fresh });
 }
 
 // Sélection en cours : bans et champions pris. Renvoie true si l'état a changé.
@@ -183,6 +189,7 @@ export function mistAfterGame(s, { me, win, joker, excluded = new Set(), now, ct
 // ---------- fin de l'événement ----------
 function finish(s, { excluded = new Set(), now, ctx, effects }) {
   const { gauge } = s.world;
+  const perfect = s.world.turns.length > GAMES_BEFORE_VIEGO && perfectSoFar(s);
   // 1. enlèvements : le plus fort d'abord, puis au hasard. Les fragments protègent, et il reste toujours un champion jouable.
   const prey = team(s).filter((c) => !c.fragment);
   const max = Math.min(gauge, prey.length, team(s).length - 1);
@@ -202,14 +209,16 @@ function finish(s, { excluded = new Set(), now, ctx, effects }) {
   const reward = { blade: false, legendary: null };
   if (gauge <= 1) {
     s.bag.ruinedBlade = (s.bag.ruinedBlade || 0) + 1; reward.blade = true;
-    const free = LEGENDARIES.filter((k) => !s.champions[k] && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k)));
-    if (free.length) reward.legendary = pick(s, free);
-    else { s.bag.honorBall++; reward.item = 'honorBall'; }
+  }
+  if (perfect) {
+    if (!s.champions.Viego && !excluded.has('Viego') && (!ctx.champions || ctx.champions.some((c) => c.key === 'Viego'))) reward.legendary = 'Viego';
+    else { s.bag.honorBall = (s.bag.honorBall || 0) + 1; reward.item = 'honorBall'; }
   }
   const games = gauge;
   s.world = null;
-  s.counters.mistLast = s.counters.counted;
+  s.counters.worldLast = s.counters.counted;
   s.counters.mist = (s.counters.mist || 0) + 1;
+  const done = ((s.counters.worlds ||= {}).mist ||= { done: 0, perfect: 0 }); done.done++; if (perfect) done.perfect++;
   if (gauge === 0) s.counters.mistPerfect = (s.counters.mistPerfect || 0) + 1;
   log(s, now, 'event', `Viego se retire et la brume se lève (jauge finale : ${gauge}). Les champions restés dans l'équipe sont guéris.`);
   if (taken.length) log(s, now, 'mist', `Viego emporte ${names(ctx, taken.map((c) => c.key))} pour ${games} partie${games > 1 ? 's' : ''}.`);
@@ -257,6 +266,7 @@ export function mistDev(s, p, { now, ctx, effects }) {
       if (s.world.phase === 'horizon') arrive(s, now, ctx, []);
       if (s.event?.mist) { s.event = null; s.pcOpen = false; }
       if (p.n != null) s.world.gauge = Math.max(0, Math.min(9, Math.floor(Number(p.n) || 0)));
+      if (p.perfect) Object.assign(s.world, { gauge: 0, turns: Array.from({ length: 3 }, () => ({ key: team(s)[0].key, win: true, kind: 'corrupted', gain: 0, corrupted: [] })) });
       finish(s, { excluded: new Set(ctx.excluded || []), now, ctx, effects });
       break;
     case 'stop': // annule tout, sans récompense ni conséquence
