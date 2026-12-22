@@ -138,7 +138,9 @@ export class Watcher extends EventEmitter {
       const me = cs?.myTeam?.find((p) => p.cellId === cs.localPlayerCellId);
       const id = me?.championId || me?.championPickIntent;
       const key = id ? this.idToKey(id) : null;
-      if (key !== this.lastPick) { this.lastPick = key; this.emit('pick', { champion: key, locked: !!me?.championId }); }
+      // ta ligne dans la colonne de gauche du client (0 à 4), pour poser l'overlay juste à côté
+      const slot = me ? cs.myTeam.map((p) => p.cellId).sort((a, b) => a - b).indexOf(me.cellId) : null;
+      if (key !== this.lastPick || slot !== this.lastSlot) { this.lastPick = key; this.lastSlot = slot; this.emit('pick', { champion: key, locked: !!me?.championId, slot }); }
       // bans et champions déjà verrouillés par les autres (pour la roue joker)
       if (cs && me) {
         this.game.selId ||= `${Date.now()}`;

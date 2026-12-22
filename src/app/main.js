@@ -397,7 +397,8 @@ if (!DEMO) {
     if (lv && store.run && store.run.account?.level !== lv) apply((s) => E.setAccountLevel(s, lv)).catch(() => null);
     push();
   });
-  watcher.on('pick', ({ champion }) => {
+  watcher.on('pick', ({ champion, slot }) => {
+    lol.slot = slot;
     if (!tracking()) champion = null;
     lol.pick = champion;
     lol.pickWarning = champion && store.run ? E.checkPick(store.run, champion, ctx()) : null;
@@ -565,7 +566,7 @@ async function routeAction(p, b, c, res) {
       lol.fake = true;
       lol.phase = 'InProgress';
       if (!lol.liveEnemies) lol.liveEnemies = [...catalog.champions].sort(() => Math.random() - 0.5).slice(0, 5).map((x) => x.key);
-      lol.liveKills ||= {};
+      if (b.loading) lol.liveKills = null; else lol.liveKills ||= {};
       if (b.kill) { const k = lol.liveEnemies[Math.floor(Math.random() * lol.liveEnemies.length)]; lol.liveKills[k] = (lol.liveKills[k] || 0) + 1; lol.liveTakedowns = { ...lol.liveTakedowns, [k]: (lol.liveTakedowns?.[k] || 0) + 1 }; }
       await announceEnemies();
       if (b.assist) { const k = store.run?.world?.target || lol.liveEnemies[0]; lol.liveTakedowns = { ...lol.liveTakedowns, [k]: (lol.liveTakedowns?.[k] || 0) + 1 }; }
@@ -573,7 +574,7 @@ async function routeAction(p, b, c, res) {
       break;
     }
     case '/api/dev/pick': {
-      lol.pick = b.champion || null;
+      lol.pick = b.champion || null; lol.slot = b.slot ?? 0;
       lol.pickWarning = lol.pick && store.run ? E.checkPick(store.run, lol.pick, c) : null;
       push();
       break;

@@ -1963,3 +1963,7 @@ body[data-event="we-time"] .evb-p { animation-name: evtime; } @keyframes evtime 
 .wa-box:focus { outline: none; }
 .itemcard .iact:has(label) { flex-direction: column; align-items: stretch; } .itemcard .iact:has(label) select { flex: 1; min-width: 0; }
 .revh { margin-top: 0; } .grid.team2.revgrid { display: flex; flex-wrap: wrap; justify-content: flex-start; } .revgrid > .card { flex: 0 0 150px; height: 230px !important; aspect-ratio: auto !important; }
+
+/* objets en cours d'utilisation */
+.pill.using { position: relative; padding: 3px 9px; border-color: #5eead4; background: rgba(15,118,110,.4); box-shadow: 0 0 14px rgba(94,234,212,.35); } .pill.using .iti { width: 22px; height: 22px; vertical-align: 0; } .pill.using i { position: absolute; top: -3px; right: -1px; width: 9px; height: 9px; border-radius: 50%; background: #5eead4; border: 2px solid #0b1020; }
+.itemcard.using { border-color: #5eead4; box-shadow: 0 0 18px rgba(94,234,212,.22); } .inuse { display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: rgba(15,118,110,.55); color: #ccfbf1; font-size: 12px; font-weight: 700; } .inuse i { width: 7px; height: 7px; border-radius: 50%; background: #5eead4; }

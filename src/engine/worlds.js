@@ -225,19 +225,20 @@ const EV = {
 
   // --- Tahm Kench : des tours de roue contre des vies ---
   market: {
+    // le prix des tours reste secret jusqu'à l'addition : aucun texte ne doit l'annoncer avant
     offer(s) {
-      const w = s.world; const left = GAMES - w.spins;
+      const w = s.world;
       ask(s, {
-        id: 'market', title: w.spins ? 'Encore un tour ?' : 'Un bateau accoste', keys: [],
-        text: w.spins ? `Tu lui dois ${plural(this.due(s), 'vie')} pour l'instant. Il te reste ${plural(left, 'tour')}.` : '« Un tour de roue, l\'ami ? C\'est gratuit. Enfin, presque. » Chaque tour te coûtera la vie d\'un champion après ta prochaine partie, sauf s\'il tombe sur un shiny.',
-        ops: [{ op: 'spin', label: w.spins ? 'Encore un tour' : 'Faire tourner la roue' }, { op: 'leave', label: w.spins ? 'S\'arrêter là' : 'Refuser poliment' }],
+        id: 'market', title: w.spins ? 'Encore un tour ?' : 'Un tour de roue, l\'ami ?', keys: [],
+        text: 'Un champion à chaque tour, 1 chance sur 10 de shiny.',
+        ops: [{ op: 'spin', label: 'Tourner la roue' }, { op: 'leave', label: w.spins ? 'J\'ai fini' : 'Non merci' }],
       });
     },
     due: (s) => s.world.spins - s.world.shinies,
     arrive(s, c) {
       Object.assign(s.world, { phase: 'market', spins: 0, shinies: 0, won: [] });
       this.offer(s);
-      say(s, c, 'ask', 'Un bateau accoste', 'Tahm Kench ouvre son étal au pied de la montagne. Sa roue est gratuite, mais il finit toujours par se faire payer.', { tone: 'boss' });
+      say(s, c, 'ask', 'Un bateau accoste', 'Tahm Kench t\'offre jusqu\'à 3 tours de roue.', { tone: 'boss' });
     },
     auto: (s, a) => (a.id === 'debt' ? { keys: weakest(s, a.keys).slice(0, a.n) } : { op: 'leave' }),
     answer(s, a, p, c) {
@@ -260,27 +261,26 @@ const EV = {
       }
       if (!w.spins) return close(s, c, { title: 'Le bateau repart', text: 'Tahm Kench soulève son chapeau. « Une autre fois, peut-être. »' });
       w.phase = 'debt';
-      const due = this.due(s);
-      say(s, c, 'turn', 'Marché conclu', due ? `Après ta prochaine partie, Tahm Kench viendra réclamer ${plural(due, 'champion')}. Ton équipe est bloquée jusque-là.` : 'Tu ne lui dois rien ! Joue une partie, il viendra te saluer.', { tone: due ? 'boss' : 'good' });
+      say(s, c, 'turn', 'Marché conclu', 'Tahm Kench repassera après ta prochaine partie. Garde la même équipe d\'ici là.', { tone: 'good' });
     },
     after(s, c, { me }) {
       const w = s.world;
       const keys = team(s).map((x) => x.key);
       const n = Math.min(this.due(s), keys.length - (all(s).some((x) => isAlive(x) && x.status !== 'team') ? 0 : 1));
       if (n <= 0) return this.finish(s, c);
-      ask(s, { id: 'debt', title: 'L\'addition, s\'il te plaît', text: `Tahm Kench réclame ${plural(n, 'champion')} de ton équipe.`, keys, n, danger: true, ok: 'Payer' });
-      say(s, c, 'ask', 'L\'addition, s\'il te plaît', `Tahm Kench se lèche les babines. Il lui faut ${plural(n, 'champion')} de ton équipe.`, { tone: 'boss' });
+      ask(s, { id: 'debt', title: 'L\'addition, s\'il te plaît', text: `Tahm Kench va dévorer ${plural(n, 'champion')} de ton équipe. À toi de choisir.`, keys, n, danger: true, ok: 'Payer' });
+      say(s, c, 'ask', 'L\'addition, s\'il te plaît', `Chaque tour se paie. Il lui faut ${plural(n, 'champion')} de ton équipe.`, { tone: 'boss' });
     },
     finish(s, c) {
       const w = s.world; const perfect = w.spins >= GAMES && w.shinies > 0;
       close(s, c, {
         title: 'Le bateau repart', tone: perfect ? 'good' : '', perfect, items: perfect ? ['goldCoin'] : [], ...(perfect ? { leg: 'TahmKench' } : {}),
-        text: perfect ? 'Trois tours et un shiny : Tahm Kench est impressionné. Il te laisse une Pièce d\'or et reste avec toi.' : 'Sa dette payée, Tahm Kench disparaît dans la brume du fleuve, le ventre plein.',
+        text: perfect ? 'Trois tours et un shiny : Tahm Kench reste avec toi et te laisse une Pièce d\'or.' : this.due(s) > 0 ? 'Tahm Kench s\'éloigne, le ventre plein.' : 'Tahm Kench soulève son chapeau et s\'éloigne.',
       });
     },
-    lock: (s) => (s.world.spins ? 'Tahm Kench surveille ton équipe : impossible d\'y toucher avant d\'avoir payé.' : null),
-    facts(s) { const w = s.world; return [{ label: 'Tours pris', value: `${w.spins} sur ${GAMES}` }, { label: 'Shiny', value: String(w.shinies) }, { label: 'Ta dette', value: this.due(s) ? plural(this.due(s), 'champion') : 'Rien', bad: this.due(s) > 0 }, ...(w.won.length ? [{ label: 'Gagnés au marché', keys: w.won }] : [])]; },
-    steps: ['Le marché', 'Ta prochaine partie', 'L\'addition'],
+    lock: (s) => (s.world.spins ? 'Tahm Kench surveille ton équipe : impossible d\'y toucher avant la fin de ta prochaine partie.' : null),
+    facts(s) { const w = s.world; return [{ label: 'Tours pris', value: `${w.spins} sur ${GAMES}` }, { label: 'Shiny', value: String(w.shinies) }, ...(w.ask?.id === 'debt' ? [{ label: 'Ta dette', value: plural(this.due(s), 'champion'), bad: true }] : []), ...(w.won.length ? [{ label: 'Gagnés au marché', keys: w.won }] : [])]; },
+    steps: ['Le marché', 'Ta prochaine partie', 'Le départ'],
     step: (s) => (s.world.phase === 'market' ? 0 : s.world.ask?.id === 'debt' ? 2 : 1),
   },
 

@@ -21,15 +21,12 @@
   .c.kid img { filter: grayscale(1); opacity: .5; }
   #info { position: fixed; left: 14px; top: 86px; padding: 6px 10px; font-size: 13px; display: flex; gap: 10px; align-items: center; }
   #side { position: fixed; left: 14px; top: 124px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-  #kills { padding: 8px; display: flex; flex-direction: column; gap: 5px; min-width: 210px; }
-  #kills h4 { margin: 0 0 2px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: #c8aa6e; }
+  #kills { padding: 8px; display: flex; flex-direction: column; gap: 5px; min-width: 190px; }
   .k { display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .k img { width: 28px; height: 28px; border-radius: 6px; border: 1px solid #000; }
-  .k .n { margin-left: auto; color: #f87171; }
-  .k .p { color: #f5c542; min-width: 46px; text-align: right; }
-  .k.owned { opacity: .45; }
-  .k.bump { animation: bump .5s; }
-  @keyframes bump { 30% { transform: scale(1.12); } }
+  .k .n { color: #f87171; }
+  .k .p { color: #f5c542; margin-left: auto; min-width: 46px; text-align: right; }
+  .k { animation: alin .35s cubic-bezier(.2,.9,.3,1.3); } .k.bye { animation: alout .45s forwards; }
   #capture { position: fixed; top: 14px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 8px 18px; font-size: 16px; display: none; align-items: center; gap: 10px; border-color: #ef4444; box-shadow: 0 0 16px rgba(239,68,68,.55); }
   #event { position: fixed; top: 62px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 6px 14px; font-size: 14px; display: none; border-color: #7c3aed; }
   #warn { position: fixed; top: calc(var(--H, 100vh) * .3); left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); background: #9a3412ee; padding: 14px 22px; border-radius: 12px; font-size: 20px; display: none; border: 2px solid #fb923c; }
@@ -46,17 +43,14 @@
   .al.out { animation: alout .4s forwards; }
   @keyframes alin { from { opacity: 0; transform: translateX(-40px) scale(.9); } }
   @keyframes alout { to { opacity: 0; transform: translateX(-30px); } }
-  #pick { padding: 10px; width: 250px; display: none; }
-  #pixbox { display: flex; justify-content: center; margin: -4px 0 4px; } #pixbox canvas { width: 144px; height: 180px; image-rendering: pixelated; }
-  #pick .ph { display: flex; gap: 10px; align-items: center; }
-  #pick .ph img { width: 46px; height: 46px; border-radius: 10px; border: 2px solid #000; }
-  #pick .nm { font-size: 15px; font-weight: 800; } #pick .nm small { display: block; font-size: 11px; color: #94a3b8; font-weight: 600; }
-  #pick .lvl { margin-left: auto; text-align: center; font-size: 22px; font-weight: 900; line-height: 1; color: #f5c542; } #pick .lvl small { display: block; font-size: 9px; color: #94a3b8; letter-spacing: .1em; }
-  #pick .bar { height: 5px; background: #0008; border-radius: 3px; overflow: hidden; margin: 8px 0 6px; } #pick .bar i { display: block; height: 100%; background: linear-gradient(90deg, #60a5fa, #a78bfa); }
-  #pick .ru { font-size: 12px; color: #c8aa6e; } #pick .ru b { color: #fff; }
-  #pick .its { display: flex; gap: 3px; margin-top: 6px; } #pick .its img { width: 26px; height: 26px; border-radius: 5px; border: 1px solid #000; }
-  #pick .its img.f { outline: 2px solid #f5c542; }
-  #pick .meta { font-size: 11.5px; color: #cbd5e1; margin-top: 5px; }
+  /* sélection : une vignette à droite de ta ligne. Le client fait toujours 1280 × 720, plus ou moins agrandi (--u). */
+  #pick { --u: calc(var(--W, 100vw) / 1280); position: fixed; left: calc(238 * var(--u)); top: calc((104 + 80 * var(--slot, 0)) * var(--u)); width: calc(150 * var(--u)); height: calc(72 * var(--u)); overflow: hidden; display: none; box-sizing: border-box; font-size: calc(12 * var(--u)); background-size: cover; background-position: 50% 18%; }
+  #pick .pi { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 .6em .5em; background: linear-gradient(180deg, transparent 25%, rgba(8,12,26,.9)); text-shadow: 0 1px 3px #000; }
+  #pick .nm { display: flex; justify-content: space-between; gap: .5em; font-weight: 800; white-space: nowrap; } #pick .nm span { overflow: hidden; text-overflow: ellipsis; } #pick .nm b { color: #f5c542; }
+  #pick .ru { font-size: .82em; color: #e9d9ae; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #pick .bar { height: .3em; background: #0009; border-radius: 3px; overflow: hidden; margin-top: .3em; } #pick .bar i { display: block; height: 100%; background: linear-gradient(90deg, #60a5fa, #a78bfa); }
+  body.select #team, body.select #info { display: none; }
+  #info .iti { width: 20px; height: 20px; vertical-align: -5px; }
   .ball { display: inline-block; border-radius: 50%; background: linear-gradient(180deg, #ef4444 0 46%, #111 46% 54%, #f4f4f4 54%); border: 2px solid #111; position: relative; }
   .ball::after { content: ""; position: absolute; inset: 0; margin: auto; width: 30%; height: 30%; border-radius: 50%; background: #f4f4f4; border: 2px solid #111; }
   .r { display: inline-grid; place-items: center; width: 40px; height: 40px; background: #fff; color: #dc2626; border: 3px solid #dc2626; border-radius: 8px; font: 900 32px Georgia, serif; }
@@ -130,14 +124,14 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hi
 <div id="warn"></div>
 <div class="panel" id="hint"></div>
 <div class="panel" id="admin">Sauvegarde admin : cette partie ne comptera pas pour ta vraie run</div>
-<div id="side"><div class="panel" id="pick"><div id="pixbox"></div><div id="pickinfo"></div></div><div class="panel hidden" id="kills"></div><div id="alert"></div></div>
+<div class="panel" id="pick"></div>
+<div id="side"><div class="panel hidden" id="kills"></div><div id="alert"></div></div>
 <div id="cine"></div>
 <div id="joker"></div>
 <script type="module">
 import { sfx, burst } from '/fx.js';
-import { createPixelChamp } from '/pixelchamp.js';
+import { itemIco } from '/icons.js';
 import { bossSvg, THEMES } from '/bosses.js';
-const pix = createPixelChamp();
 const params = new URLSearchParams(location.search);
 const SOUND = params.get('sound') === '1';
 const ALWAYS = params.get('always') === '1'; // afficher même hors partie (tests)
@@ -146,7 +140,8 @@ const cat = await (await fetch('/api/catalog')).json();
 const names = Object.fromEntries(cat.champions.map((c) => [c.key, c.name]));
 const img = (k) => `https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/champion/${encodeURIComponent(k)}.png`;
 const $ = (id) => document.getElementById(id);
-let S = null; let lastKills = {};
+let S = null; let lastKills = null; // null : premier message reçu, les kills déjà faits ne s'affichent pas
+const fresh = new Map(); // champion tué -> heure où il disparaît
 const play = (n) => { if (SOUND) sfx[n]?.(); };
 // n'écrit que ce qui a changé : sinon chaque message du serveur redessine tout l'overlay
 const written = new Map();
@@ -377,8 +372,14 @@ function weText(w) {
   if (w.type === 'list' && w.target) return `Contrat : ${nm(w.target)} · ${Math.min(3, S.lol.liveTakedowns?.[w.target] || 0)} sur 3 kills`;
   if (w.type === 'scythe') return `${name} · ${nm(w.bearer)} : ${w.blue} bleue${w.blue > 1 ? 's' : ''}, ${w.red} rouge${w.red > 1 ? 's' : ''}`;
   if (w.type === 'sun') return `${name} · ${nm(w.elu)} : cran ${w.notches} sur 3`;
-  if (w.type === 'market') return `${name} : dette de ${w.spins - w.shinies} champion${w.spins - w.shinies > 1 ? 's' : ''}`;
+  if (w.type === 'market') return w.spins ? `${name} : ${w.spins} tour${w.spins > 1 ? 's' : ''} de roue` : name;
   return `${name} · ${game}`;
+}
+
+function drawKills() {
+  const now = Date.now(); for (const [k, end] of fresh) if (end <= now) fresh.delete(k);
+  $('kills').classList.toggle('hidden', !fresh.size); if (!fresh.size || !S?.run) return;
+  put('kills', [...fresh].map(([k, end]) => { const n = S.lol.liveKills?.[k] || 1; return `<div class="k ${end - now < 450 ? 'bye' : ''}"><img src="${img(k)}"><span>${esc(names[k] || k)}</span>${n > 1 ? `<span class="n">×${n}</span>` : ''}<span class="p">${pct(S.run, k, n)}</span></div>`; }).join(''));
 }
 
 function render() {
@@ -392,44 +393,36 @@ function render() {
   const must = run.world?.phase === 'play' ? run.world.bearer || run.world.elu : null; $('team').style.setProperty('--wc', must ? THEMES[run.world.type].color : '');
   put('team', '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : c.frozen ? 'frozen' : c.key === must ? 'must' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= capOf(c) ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join(''));
   const dead = Object.values(run.champions).filter((c) => c.status === 'dead').length;
-  put('info', `<span>${run.counters.wins}V ${run.counters.losses}D</span><span>☠ ${dead}</span>${run.lastRank ? `<span>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${run.boost?.superBall ? '<span>🔵 Super Ball</span>' : ''}`);
-  // Kills en direct + chances de drop
+  const using = [run.boost?.superBall && 'superBall', run.blade && 'ruinedBlade', run.boost?.solar && 'solarShard', run.drowned?.length && 'drownedList'].filter(Boolean); // objets en cours d'utilisation
+  put('info', `<span>${run.counters.wins}V ${run.counters.losses}D</span><span>☠ ${dead}</span>${run.lastRank ? `<span>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${using.length ? `<span title="Objets en cours">${using.map((k) => itemIco(k)).join(' ')}</span>` : ''}`);
+  // un champion tué apparaît 5 secondes avec sa chance de drop, puis s'efface
   const kills = S.lol.liveKills || {};
-  const enemies = S.lol.liveEnemies || Object.keys(kills);
-  const showKills = inGame && enemies.length;
-  $('kills').classList.toggle('hidden', !showKills);
-  if (showKills) {
-    put('kills', '<h4>Captures possibles</h4>' + enemies.map((k) => {
-      const n = kills[k] || 0;
-      const bump = n > (lastKills[k] || 0);
-      return `<div class="k ${run.champions[k] ? 'owned' : ''} ${bump ? 'bump' : ''}"><img src="${img(k)}"><span>${esc(names[k] || k)}</span><span class="n">${n ? '⚔ ' + n : ''}</span><span class="p">${n ? pct(run, k, n) : '–'}</span></div>`;
-    }).join(''));
-    if (Object.entries(kills).some(([k, n]) => n > (lastKills[k] || 0))) play('click3');
+  if (lastKills) for (const [k, n] of Object.entries(kills)) if (n > (lastKills[k] || 0) && !run.champions[k]) {
+    fresh.set(k, Date.now() + 5000); play('click3');
+    setTimeout(drawKills, 4600); setTimeout(drawKills, 5050);
   }
-  lastKills = { ...kills };
-  // Dans le client (salon, sélection) : rappel compact du champion choisi
+  lastKills = { ...kills }; if (!inGame) fresh.clear();
+  drawKills();
+  // Sélection : une petite vignette du champion choisi, à droite de ta ligne. Le reste ne cache pas ton équipe.
   const me = run.champions[S.lol.pick];
   const showPick = !inGame && me;
+  document.body.classList.toggle('select', S.lol.phase === 'ChampSelect' || !!showPick);
   $('pick').style.display = showPick ? 'block' : 'none';
   if (showPick) {
-    const max = capOf(me); const pctXp = me.level >= max ? 100 : Math.round(100 * me.xp / xpTo(me.level));
-    const b = me.build || {}; const forced = run.rules.build.forcedFirstGame;
-    const it = (i, n) => `<img class="${n < forced && !me.buildFirstGameDone ? 'f' : ''}" src="https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/item/${i.id}.png" title="${esc(i.name || '')}">`;
-    const held = me.held ? S.items[me.held] : null;
-    if (!pix.canvas.parentNode) $('pixbox').append(pix.canvas);
-    pix.set(me.key, me.skin ?? 0, me.shiny);
-    put('pickinfo', `<div class="ph"><img src="${img(me.key)}"><div class="nm">${me.shiny ? '★ ' : ''}${esc(me.nickname || names[me.key])}<small>${me.nickname ? esc(names[me.key]) + ' · ' : ''}${me.stage ? '★'.repeat(me.stage) + ' · ' : ''}${me.games} parties</small></div><div class="lvl"><small>NIV.</small>${me.level}</div></div>
-      <div class="bar"><i style="width:${pctXp}%"></i></div>
-      ${b.runes?.keystone ? `<div class="ru">Runes : <b>${esc(b.runes.keystone)}</b> · ${esc(b.runes.primary || '')} / ${esc(b.runes.secondary || '')}</div>` : '<div class="ru">Runes libres</div>'}
-      ${(b.items || []).length ? `<div class="its">${b.items.slice(0, 6).map(it).join('')}</div>` : ''}
-      <div class="meta">${held ? `Tient : ${esc(held.name)} · ` : ''}${me.mood === 'angry' ? 'Mécontent · ' : ''}${me.inARow ? `${me.inARow} d'affilée` : 'Reposé'}</div>`);
+    const pctXp = me.level >= capOf(me) ? 100 : Math.round(100 * me.xp / xpTo(me.level)); const rune = me.build?.runes?.keystone;
+    const art = (n) => `url("https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${encodeURIComponent(me.key)}_${n}.jpg")`;
+    $('pick').style.setProperty('--slot', S.lol.slot ?? 0);
+    $('pick').style.backgroundImage = me.skin ? `${art(me.skin)}, ${art(0)}` : art(0);
+    put('pick', `<div class="pi"><div class="nm"><span>${me.shiny ? '★ ' : ''}${esc(me.nickname || names[me.key])}</span><b>${me.level}</b></div>${rune ? `<div class="ru">${esc(rune)}</div>` : ''}<div class="bar"><i style="width:${pctXp}%"></i></div></div>`);
   }
   // Partie de capture ?
   const c = run.counters; const r = run.rules;
   const placement = c.counted < r.capture.placementGames;
   const winsCap = !placement && !(c.captureMilestone != null && run.lastRank) && r.capture.winsStep - c.winsSinceCapture <= 1;
   const capTxt = run.pending.wheels.length ? 'Roue disponible !' : placement ? 'Gagne cette partie : roue disponible à la clé' : winsCap ? 'Gagne cette partie : roue disponible à la clé' : '';
-  $('capture').style.display = capTxt && inGame ? 'flex' : 'none';
+  // seulement pendant le chargement : les données de la partie n'arrivent qu'une fois en jeu
+  const loading = inGame && !S.lol.liveKills; const showCap = !!capTxt && loading;
+  $('capture').style.display = showCap ? 'flex' : 'none'; $('event').style.top = showCap ? '' : '14px';
   $('captureTxt').textContent = capTxt;
   const w = run.world?.phase === 'horizon' ? null : run.world; // l'approche reste silencieuse
   $('event').className = `panel ${w ? (w.type === 'mist' ? 'mist' : 'we') : ''}`; $('event').style.setProperty('--wc', w ? THEMES[w.type].color : '');

@@ -44,14 +44,12 @@ export const WORLDS = {
   },
   market: {
     name: 'Le Frog Market', boss: 'Tahm Kench', champ: 'TahmKench', icon: '🐸', color: '#fbbf24', small: true, when: '',
-    brief: 'Tahm Kench offre jusqu\'à 3 tours de roue. Après ta prochaine partie, il réclame un champion par tour, sauf pour les shiny.',
+    brief: 'Tahm Kench offre jusqu\'à 3 tours de roue, avec 10 fois plus de chances de tomber sur un shiny.',
     tagline: 'Un bateau accoste au pied de la montagne.',
+    // ce que la roue coûte ne se dit pas : le joueur le découvre quand Tahm Kench revient
     tuto: [
-      ['Une offre alléchante', 'Tahm Kench t\'offre jusqu\'à 3 tours de roue gratuits, avec 10 fois plus de chances de tomber sur un shiny. Tu peux aussi refuser, sans conséquence.'],
-      ['Tout se paie', 'Après ta prochaine partie, il réclame la vie d\'autant de champions de ton équipe que tu as pris de tours. C\'est toi qui choisis lesquels.'],
-      ['Un shiny ne compte pas', 'Trois tours dont un shiny : tu ne dois que deux champions.'],
-      ['Pas de tricherie', 'Dès le premier tour, ton équipe est bloquée jusqu\'au paiement : ni PC, ni pension, ni échange.'],
-      ['Le gros lot', 'Prends les 3 tours et tombe sur au moins un shiny : Tahm Kench te rejoint et te laisse une Pièce d\'or, à échanger contre l\'objet de ton choix.'],
+      ['La roue est gratuite', 'Prends jusqu\'à 3 tours. Chaque tour te donne un champion, avec 10 fois plus de chances de shiny.'],
+      ['Le gros lot', 'Prends les 3 tours et tombe sur un shiny : Tahm Kench te rejoint et te laisse une Pièce d\'or.'],
     ],
   },
   list: {
