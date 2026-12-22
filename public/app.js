@@ -10,6 +10,7 @@ import { createMist, CORRUPT_TIP, FRAG_TIP, FOG, MIST_TOP } from '/mist.js';
 import { createWorlds, isWorld, isFirst } from '/worlds.js';
 import { createArrival } from '/arrival.js';
 import { edge, skinOf } from '/stages.js';
+import { createRivals } from '/rivals.js';
 import { createItemUse } from '/useitem.js';
 import { THEMES as WORLD_THEMES, bossSvg } from '/bosses.js';
 import { createPatchnote } from '/patchnote.js';
@@ -950,16 +951,16 @@ function captureCard(run, l) {
 }
 function rivalsCard(run, mine, others) {
   const fr = run.friendRivals || [];
-  const row = (name, lad, rank, cls = '', id = '') => {
+  const row = (name, lad, rank, cls, id) => {
     const tier = rank ? rank.tier : lad != null ? TIERS[Math.min(7, Math.floor(lad / 400))] : null;
     const diff = mine == null || lad == null ? null : lad - mine;
-    return `<div class="rvrow ${cls}" ${id && lad != null ? `data-action="voxFocus" data-id="${esc(id)}" title="Voir sur la montagne"` : ''} style="--c:${tier ? TIER_COLORS[tier] : '#64748b'}"><i></i><div class="grow"><b>${esc(name)}</b><span>${tier ? `${esc(S.tiers[tier] || tier)}${rank?.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(rank.tier) ? ' ' + esc(rank.division) : ''}${rank ? ` · ${rank.leaguePoints} LP` : ''}` : 'Pas classé'}</span></div>
+    return `<div class="rvrow ${cls}" data-action="voxFocus" data-id="${esc(id)}" title="Voir sa fiche sur la montagne" style="--c:${tier ? TIER_COLORS[tier] : '#64748b'}"><i></i><div class="grow"><b>${esc(name)}</b><span>${tier ? `${esc(S.tiers[tier] || tier)}${rank?.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(rank.tier) ? ' ' + esc(rank.division) : ''}${rank ? ` · ${rank.leaguePoints} LP` : ''}` : 'Pas classé'}</span></div>
       <em class="${diff == null ? '' : diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff == null ? '—' : diff > 0 ? `+${diff} LP` : diff < 0 ? `${diff} LP` : 'égalité'}</em></div>`;
   };
   return `<div class="adv-card rivals"><h4>${ico('swords')} Rivaux <span class="grow"></span><button class="small" data-action="rivalPick">${fr.length ? 'Changer' : 'Choisir'}</button></h4>
     ${fr.map((f) => row(f.name, f.ladder, f.rank, 'friend', `friend:${f.puuid}`)).join('')}
     ${run.rival ? row(`${run.rival.name} (rival fantôme)`, run.rival.ladder, null, 'ghost', 'ghost') : ''}
-    ${others.map((p) => row(p.name, ladder(p.rank), p.rank, 'room', `room:${p.id}`)).join('')}
+    ${others.filter((p) => !fr.some((f) => rivals.player(f)?.id === p.id)).map((p) => row(p.name, ladder(p.rank), p.rank, 'room', `room:${p.id}`)).join('')}
     ${!fr.length ? '<div class="muted small">Choisis 1 ou 2 amis de ta liste LoL : leur rang est suivi sur la montagne.</div>' : `<label class="switch mini" title="Petite notification dans l'appli quand un ami monte ou descend"><input type="checkbox" id="friendNotif" ${localStorage.getItem('nuzlol-friendnotif') !== '0' ? 'checked' : ''}><span></span><b>Notifs de mes amis en direct</b></label>`}
     ${S.season && run.rules.seasons?.enabled ? `<div class="seasonbox"><b>${S.season.icon} ${esc(S.season.name)}</b><span>${esc(S.season.text)}</span></div>` : ''}</div>`;
 }
@@ -1019,14 +1020,14 @@ async function mountVoxel() {
   voxel ||= import('/voxel.js').then((m) => m.createVoxelMountain());
   const vx = await voxel; if (!host()) return null;
   if (vx.canvas.parentNode !== host()) host().append(vx.canvas);
-  vx.onPick ||= (id) => { sfx.open(); if (id === 'boss') goEvent(); }; // le World Boss mène à la fenêtre de son event
+  vx.onPick ||= (id) => { sfx.open(); if (id === 'boss') goEvent(); if (rivals.has(id)) rivals.open(id, vx); else rivals.close(); }; // le World Boss mène à la fenêtre de son event
   const run = S.run; const colors = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'];
   const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
   const l = ladder(run.lastRank);
   const rk = (x) => (x ? `${S.tiers[x.tier] || x.tier}${x.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(x.tier) ? ' ' + x.division : ''} · ${x.leaguePoints} LP` : 'Pas classé');
   const markers = [{ t: ladderT(l ?? 0), color: colors[0], me: true, label: `${run.trainer} · ${rk(run.lastRank)}` },
-    ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p, i) => ({ id: `room:${p.id}`, avatar: true, fav: roomFav(p.view), t: ladderT(ladder(p.view.lastRank) ?? 0), color: colors[(i + 1) % 6], label: p.name })),
-    ...(run.friendRivals || []).filter((f) => f.ladder != null).map((f, i) => ({ id: `friend:${f.puuid}`, avatar: true, fav: f.icon ? { icon: `${DD}/${version}/img/profileicon/${f.icon}.png` } : null, t: ladderT(f.ladder), color: ['#f472b6', '#22d3ee'][i], label: `${f.name.split('#')[0]} · ${rk(f.rank)}` })),
+    ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view && !(run.friendRivals || []).some((f) => rivals.player(f)?.id === p.id)).map((p, i) => ({ id: `room:${p.id}`, avatar: true, fav: roomFav(p.view), t: ladderT(ladder(p.view.lastRank) ?? 0), color: colors[(i + 1) % 6], label: p.name })),
+    ...(run.friendRivals || []).map((f, i) => ({ id: `friend:${f.puuid}`, avatar: true, fav: roomFav(rivals.player(f)?.view || {}) || (f.icon ? { icon: `${DD}/${version}/img/profileicon/${f.icon}.png` } : null), t: ladderT(f.ladder ?? 0), color: ['#f472b6', '#22d3ee'][i], label: `${f.name.split('#')[0]} · ${rk(f.rank)}` })),
     ...(run.rival ? [{ id: 'ghost', t: ladderT(run.rival.ladder), color: '#cbd5e1', label: run.event?.type === 'rival' ? `${run.rival.name} te défie : XP ×2` : run.rival.name }] : [])];
   const nextT = Math.max(best, l == null ? -1 : Math.min(7, Math.floor(l / 400))) + 1;
   const divisions = [];
@@ -1040,6 +1041,7 @@ async function mountVoxel() {
     walkers: Object.values(run.champions).filter((c) => (world?.phase !== 'horizon' && ((c.spectre && world?.type === 'mist') || (c.status === 'dead' && !c.exiled && world?.type === 'death') || c.frozen)) || captive(c) || risen(c)).slice(0, 14).map((c) => ({ id: `w:${c.key}`, kind: captive(c) || c.status === 'revenant' ? 'captive' : c.frozen ? 'frozen' : 'spectre', color: c.frozen ? WORLD_THEMES.ice.color : c.status === 'revenant' ? WORLD_THEMES.death.color : c.kidnappedBy === 'viego' || !captive(c) ? '#34d399' : WORLD_THEMES[c.kidnappedBy].color, label: `${c.nickname || cname(c.key)}${captive(c) ? ` · captif${c.kidnapLeft ? ` ${c.kidnapLeft} partie${c.kidnapLeft > 1 ? 's' : ''}` : ''}` : c.frozen ? ' · gelé' : c.status === 'revenant' ? ' · réanimé' : ''}`, icon: img(c.key), sprite: spriteUrl(c.key) })),
     // tombes des champions morts, plantées à l'altitude où ils sont tombés
     graves: Object.values(run.champions).filter((c) => c.status === 'dead').map((c) => ({ t: ladderT(c.diedLadder ?? 0), label: c.nickname || cname(c.key), shiny: c.shiny })) });
+  rivals.refresh();
   // l'avatar grimpe (ou glisse) de l'ancienne position à la nouvelle, avec l'altimètre
   const L = l ?? 0, lk = `nuzlol-lastL:${S.profile === 'admin' ? 'admin:' : ''}${run.createdAt}`, prev = localStorage.getItem(lk);
   if (prev != null && Number(prev) !== L && !document.hidden && !$('#weStage')) {
@@ -1536,13 +1538,13 @@ function toast(title, key, kind = '', sub = '') {
 // Chaque évolution change le splash du champion : skin du milieu à ★, le plus récent à ★★.
 const skinCache = JSON.parse(localStorage.getItem('nuzlol-skins2') || '{}');
 const skinLoading = new Set();
-function skinFor(key, stage) {
+function skinFor(key, stage, skins = S?.run?.champions?.[key]?.skins) {
   if (!stage) return null;
   const sk = skinCache[key];
   if (!sk) { loadSkins(key); return null; }
   if (sk.length < 2) return null;
   // jamais deux fois le même skin : on saute ceux déjà gagnés au ticket, et ★★ ne reprend pas celui de ★
-  const owned = new Set(S?.run?.champions?.[key]?.skins || []);
+  const owned = new Set(skins || []);
   let i1 = Math.max(1, Math.floor((sk.length - 1) / 2)); while (i1 < sk.length && owned.has(sk[i1].num)) i1++;
   const s1 = sk[i1] || null;
   if (stage < 2) return s1;
@@ -1773,19 +1775,20 @@ document.addEventListener('pointerover', (e) => {
   clearTimeout(tipTimer); $('#itemTip')?.remove(); tipEl = t;
   tipTimer = setTimeout(() => {
     const tp = t.dataset.tip; const info = tp.startsWith('info:') ? tp.slice(5).split('|') : null;
-    const it = (tp.startsWith('ach:') ? achTip(tp.slice(4)) : null) || S?.items?.[tp] || (tp.startsWith('ribbons:') ? ribbonTip(tp.slice(8)) : null) || (tp.startsWith('ribbon:') ? { name: 'Rubans', icon: '', text: tp.slice(7) } : info ? { name: info[0], text: info.slice(1).join('|'), info: true } : null); if (!it || !t.isConnected) return;
+    const it = (tp.startsWith('ach:') ? achTip(tp.slice(4)) : null) || S?.items?.[tp] || (tp.startsWith('rival:') ? rivals.tip(tp.slice(6)) : null) || (tp.startsWith('ribbons:') ? ribbonTip(tp.slice(8)) : null) || (tp.startsWith('ribbon:') ? { name: 'Rubans', icon: '', text: tp.slice(7) } : info ? { name: info[0], text: info.slice(1).join('|'), info: true } : null); if (!it || !t.isConnected) return;
     const r = t.getBoundingClientRect();
     const d = document.createElement('div'); d.id = 'itemTip';
     const mt = t.dataset.mtip; if (mt) d.className = `mtip ${mt}`; // World Event : bulle prise dans la brume
     if (it.ribbons) d.classList.add('rtip');
     const wc = it.wc || (mt === 'term' && t.closest('.we')?.style.getPropertyValue('--wc')); if (wc) { d.style.setProperty('--wc', wc); d.classList.add('we'); }
-    if (it.ribbons || it.wc) d.innerHTML = it.html; else d.innerHTML = `<div class="tiph">${it.info ? '' : itemIco(t.dataset.tip, it.icon)}<b>${esc(it.name)}</b>${it.rarity ? `<span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(cap(it.rarity))}</span>` : ''}</div><div>${esc(it.text)}</div>`;
+    if (it.rival) d.classList.add('rvtip');
+    if (it.html) d.innerHTML = it.html; else d.innerHTML = `<div class="tiph">${it.info ? '' : itemIco(t.dataset.tip, it.icon)}<b>${esc(it.name)}</b>${it.rarity ? `<span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(cap(it.rarity))}</span>` : ''}</div><div>${esc(it.text)}</div>`;
     if (mt) d.insertAdjacentHTML('afterbegin', '<div class="mfx"><i></i><i></i></div>');
     document.body.append(d);
     const w = d.offsetWidth; d.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; d.style.top = `${r.top - d.offsetHeight - 10}px`;
-    if (r.top - d.offsetHeight - 10 < 8) d.style.top = `${r.bottom + 10}px`;
+    if (it.rival || r.top - d.offsetHeight - 10 < 8) d.style.top = `${r.bottom + 10}px`;
     (it.wc ? () => sfx.we(it.type, 'page') : mt === 'bad' ? sfx.whisper : mt === 'term' ? sfx.vwip : mt ? sfx.isolde : sfx.vwip)();
-  }, t.dataset.mtip === 'term' ? 40 : t.dataset.mtip ? 180 : 500);
+  }, t.dataset.mtip === 'term' ? 40 : t.dataset.mtip ? 180 : t.dataset.tip.startsWith('rival:') ? 120 : 500);
 });
 document.addEventListener('pointerout', (e) => {
   if (!tipEl || tipEl.contains(e.relatedTarget)) return;
@@ -1933,6 +1936,9 @@ const arrival = createArrival({ mount: () => { if (onScreen?.stage === 'out') on
 const mist = createMist({ terms: () => S.worlds.mist.terms, play: arrival.play, champId: (k) => champs[k]?.id, trophies: (t) => worlds.trophies(t), busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
 const itemUse = createItemUse({ S: () => S, esc, cname, capOf, card, byStatus, api, sfx, toast, go: (t) => { tab = t; location.hash = t; render(); } });
 const worlds = createWorlds({ play: arrival.play, visit: () => goEvent(), esc, img, cname, champId: (k) => champs[k]?.id, cine: overlayCine, sfx, burst, toast, api, S: () => S });
+// fiche d'un rival, au-dessus de son personnage sur la montagne
+const rivals = createRivals({ S: () => S, esc, ico, img, cname, tiers: TIER_COLORS, shinyMark: PLAT, loadSkins, art: (key, num) => `${DD}/img/champion/loading/${encodeURIComponent(key)}_${num}.jpg`,
+  skinNum: (c) => c.skin ?? skinFor(c.key, c.stage, c.skins)?.num ?? 0, skinName: (key, num) => (num ? skinCache[key]?.find((x) => x.num === num)?.name : 'Classique') });
 // le patchnote passe en dernier : après l'intro, le tutoriel, les animations, les surnoms et les décisions d'event
 const BUSY = '#intro, #weStage, #tuto, #weTuto, #weAsk, #useBar, .modal, .catch, .cine, .trophypop, .pop:not(.hidden), #toasts .toast';
 const patchnote = createPatchnote({ esc, sfx, S: () => S, onClose: () => checkNick(), calm: () => {
@@ -2071,6 +2077,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'handItem') itemUse.start(el.dataset.item, { to: el.closest('.itemcard')?.querySelector('[data-w="w-to"]')?.value, x: ev.clientX || undefined, y: ev.clientY || undefined });
     else if (a === 'unequip') await api('/api/run/item', { item: 'unequip', key });
     else if (a === 'tradeAnswer') await api('/api/trade/answer', { id: el.dataset.id, accept: el.dataset.ok === '1' });
+    else if (a === 'rivalCard') { sfx.close(); rivals.close(); }
     else if (a === 'rivalPick') rivalPicker();
     else if (a === 'rivalClose') $('#rivalModal')?.remove();
     else if (a === 'rivalToggle') { const p = el.dataset.p; if (rivalSel.has(p)) rivalSel.delete(p); else if (rivalSel.size < 2) rivalSel.add(p); else { sfx.warn(); toast('Deux rivaux maximum', null, 'death'); } sfx.click(); const q = $('#rivalSearch')?.value; rivalPicker.draw(); if (q) { $('#rivalSearch').value = q; $('#rivalSearch').dispatchEvent(new Event('input')); } }
@@ -2100,7 +2107,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'closeSession') { const m = $('#sessModal'); m?.classList.add('closing'); setTimeout(() => m?.remove(), 260); }
     else if (a === 'borderless') { await api('/api/lol/borderless'); sfx.item(); toast('LoL passe en Sans bordure', null, 'gold', 'Pris en compte à la prochaine partie (ou relance la partie en cours).'); }
     else if (a === 'fsDismiss') { sessionStorage.setItem('nuzlol-fsok', '1'); render(); }
-    else if (a === 'voxFocus') { const vx = await voxel; vx?.focus(el.dataset.id); sfx.open(); $('#voxSlot')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (a === 'voxFocus') { const vx = await voxel; vx?.focus(el.dataset.id); if (vx) rivals.open(el.dataset.id, vx); sfx.open(); $('#voxSlot')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
     else if (a === 'rankZoom') { zoomMeNext = true; tab = 'mountain'; location.hash = tab; render(); sfx.open(); }
     else if (a === 'favorite') { const was = S.run.favorite === key; await api('/api/run/favorite', { key }); if (was) sfx.unstar(); else sfx.shling(); toast(was ? 'Ce n\'est plus ton favori' : `${cname(key)} devient ton champion favori`, key, 'gold', 'Photo de profil et perso sur la montagne.'); }
     else if (a === 'goEvent') goEvent();
@@ -2153,7 +2160,7 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F2' || (e.key === '²' && !e.target.matches('input,textarea'))) { e.preventDefault(); devOpen = !devOpen; localStorage.setItem('nuzlol-dev', devOpen ? '1' : '0'); render(); }
   if (e.key === 'Escape' && ($('#skinModal') || $('#dexModal'))) { sfx.close(); $('#skinModal')?.remove(); $('#dexModal')?.remove(); return; }
-  if (e.key === 'Escape' && detailKey) closeDetail();
+  if (e.key === 'Escape' && detailKey) closeDetail(); else if (e.key === 'Escape' && !$('.modal') && rivals.close()) sfx.close();
 });
 
 document.addEventListener('submit', async (ev) => {

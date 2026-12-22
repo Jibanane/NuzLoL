@@ -870,8 +870,8 @@ export function publicView(s) {
     world: W.publicWorld(s),
     conquest: s.conquest || null,
     favorite: s.favorite || null,
-    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted, fragment, kidnappedBy, exiled }) =>
-      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted: !!corrupted, fragment: !!fragment, kidnappedBy: kidnappedBy || null, exiled: !!exiled })),
+    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted, fragment, kidnappedBy, exiled, skin, skins }) =>
+      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted: !!corrupted, fragment: !!fragment, kidnappedBy: kidnappedBy || null, exiled: !!exiled, skin: skin ?? null, skins: skins || [] })),
   };
 }
 

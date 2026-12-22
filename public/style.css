@@ -1939,3 +1939,27 @@ body:has(#weAsk) #detail { z-index: 130; }
 
 /* Brume noire : la brume qui coule du haut des fenêtres, à la place d'une bordure */
 .mist-top { position: absolute !important; z-index: 0; inset: 0 0 auto; height: 110px; overflow: hidden; pointer-events: none; opacity: .9; border-radius: inherit; -webkit-mask: linear-gradient(#000 15%, transparent); mask: linear-gradient(#000 15%, transparent); }
+
+/* fiche d'un rival, accrochée au-dessus de son personnage sur la montagne */
+.rivalcard { position: absolute; left: 0; top: 0; z-index: 5; width: 292px; max-width: calc(100% - 16px); }
+.rivalcard.off { visibility: hidden; }
+.rc-box { position: relative; padding: 12px; border-radius: 16px; text-align: left; background: linear-gradient(180deg, rgba(36,48,90,.96), rgba(16,22,42,.96)); border: 1px solid rgba(255,255,255,.2); box-shadow: 0 14px 34px rgba(0,0,0,.55); transform-origin: var(--ax, 50%) 100%; animation: tipin .26s cubic-bezier(.2,1.5,.4,1) both; }
+.rivalcard.out { pointer-events: none; } .rivalcard.out .rc-box { animation: fadeout .15s forwards; }
+.rc-box::after { content: ''; position: absolute; left: var(--ax, 50%); bottom: -7px; width: 12px; height: 12px; margin-left: -6px; transform: rotate(45deg); background: rgb(16,22,42); border: solid rgba(255,255,255,.2); border-width: 0 1px 1px 0; }
+.rc-head { display: flex; align-items: center; gap: 8px; } .rc-head .grow { min-width: 0; }
+.rc-head b { display: block; font-size: 17px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-head span { font-size: 12px; font-weight: 600; }
+.rc-head em { flex: none; font-style: normal; font-weight: 700; font-size: 12px; padding: 4px 9px; border-radius: 999px; background: rgba(245,197,66,.16); color: var(--gold); }
+.rc-x { flex: none; padding: 5px; line-height: 0; background: transparent; border-color: transparent; }
+.rc-score { display: flex; align-items: baseline; gap: 5px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.rc-score b { font-size: 18px; font-variant-numeric: tabular-nums; } .rc-score .w { color: #34d399; } .rc-score .l { color: #f87171; margin-left: 10px; } .rc-score span { margin-left: auto; font-weight: 700; color: var(--text); }
+.rc-team { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 10px; }
+.rc-team button { position: relative; padding: 0; border: 0; border-radius: 10px; background: none; cursor: help; transition: transform .15s; }
+.rc-team button:hover, .rc-team button:focus-visible { transform: translateY(-3px) scale(1.08); z-index: 1; }
+.rc-team img { display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; border: 2px solid rgba(255,255,255,.22); background: #0b1020; } .rc-team .shiny img { border-color: #e5e4e2; box-shadow: 0 0 10px rgba(229,228,226,.55); }
+.rc-team i { position: absolute; right: -4px; bottom: -4px; min-width: 18px; padding: 1px 4px; border-radius: 7px; font-style: normal; font-weight: 800; font-size: 11px; text-align: center; background: #1e40af; border: 1px solid #0b1020; }
+.rc-note { margin: 8px 0 2px; font-size: 13px; color: var(--muted); } .rc-box > .small { margin-top: 8px; }
+#itemTip.rvtip { display: flex; gap: 12px; align-items: center; padding: 8px 14px 8px 8px; max-width: 300px; background: linear-gradient(180deg, #24305a, #141b31); transform-origin: 50% 0; }
+#itemTip.rvtip > img { width: 62px; height: 112px; object-fit: cover; border-radius: 8px; background: #0b1020; }
+#itemTip.rvtip b { display: block; font-size: 17px; line-height: 1.2; } #itemTip.rvtip span { display: block; color: var(--muted); } #itemTip.rvtip small { display: flex; gap: 5px; align-items: center; margin-top: 8px; font-size: 12.5px; color: #c4b5fd; } #itemTip.rvtip small .ic { width: 14px; height: 14px; flex: none; }
+@media (prefers-reduced-motion: reduce) { .rc-box { animation: none; } .rc-team button { transition: none; } }

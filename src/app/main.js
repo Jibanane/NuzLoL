@@ -210,6 +210,8 @@ function publishView() {
   const v = E.publicView(store.run);
   v.achievements = Object.keys(store.run.achievements || {}).filter((id) => ACH[id]).length;
   v.hardcore = !!store.run.rules.hardcore;
+  v.puuid = lol.summoner?.puuid || null;
+  v.runNo = store.history.length + (store.history.some((h) => h.createdAt === store.run.createdAt) ? 0 : 1); // une run finie est déjà dans l'historique
   room.publish(v);
 }
 
@@ -432,10 +434,12 @@ if (!DEMO) {
   watcher = new Watcher({ idToKey: catalog.idToKey });
   watcher.on('connected', () => setTimeout(() => refreshFriendRanks().catch(() => null), 3000));
   watcher.on('status', (st) => {
+    const known = lol.summoner?.puuid;
     Object.assign(lol, { connected: st.connected, phase: st.phase, summoner: st.summoner });
     if (!st.connected) { lol.rankRead = false; lol.pick = lol.pickWarning = null; lol.windowMode = null; } else if (lol.windowMode == null || st.phase === 'Lobby' || st.phase === 'ChampSelect') refreshWindowMode();
     const lv = st.summoner?.level;
     if (lv && store.run && store.run.account?.level !== lv) apply((s) => E.setAccountLevel(s, lv)).catch(() => null);
+    if (st.summoner?.puuid && st.summoner.puuid !== known) publishView(); // les amis du salon peuvent maintenant me reconnaître dans leur liste
     push();
   });
   watcher.on('pick', ({ champion, slot }) => {

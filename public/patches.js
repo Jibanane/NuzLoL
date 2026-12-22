@@ -9,6 +9,22 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
+    version: '2.2.0', date: '22 décembre 2026', name: 'Face aux rivaux',
+    theme: { sky: ['#10122b', '#7a2f4f'], land: '#1c1730', color: '#f9a8d4' },
+    stars: [
+      { ico: 'swords', name: 'La fiche des rivaux', text: 'Clique sur un rival : son équipe, ses niveaux, son bilan et son numéro de run s\'affichent au-dessus de son personnage.' },
+      { ico: 'palette', name: 'Surnoms et skins', text: 'Survole un de ses champions pour voir son surnom et le skin qu\'il porte.' },
+    ],
+    news: [
+      'Un clic sur un rival, dans la liste ou sur la montagne, ouvre sa fiche. Il faut être dans le même salon pour voir son équipe et sa run.',
+    ],
+    better: [
+      'Un ami qui est aussi dans ton salon n\'apparaît plus en double dans les rivaux et sur la montagne.',
+      'Un rival pas encore classé attend au camp de base au lieu d\'être invisible.',
+    ],
+    fixes: [],
+  },
+  {
     version: '2.1.3', date: '22 décembre 2026', name: 'Entrée en scène',
     theme: { sky: ['#0c0a1f', '#4a2c6e'], land: '#1a1430', color: '#c4b5fd' },
     stars: [

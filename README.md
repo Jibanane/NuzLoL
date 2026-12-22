@@ -118,6 +118,8 @@ Chaque joueur lance l'app sur son PC : elle suit son propre client LoL. Il faut 
 
 Ensuite, onglet **Multijoueur** : l'un crée le salon et partage le code, les autres le rejoignent. L'hôte fixe les règles pour tout le monde. On voit en direct l'équipe, le rang, les morts et les events de chacun, et un fil commun raconte la session.
 
+Un clic sur un rival (liste de l'Aventure ou montagne) ouvre sa fiche : équipe, niveaux, victoires, défaites et numéro de run, avec surnoms et skins au survol. Un ami LoL est relié au joueur du salon par son compte, ou par son nom si le compte n'est pas connu. S'il n'est pas dans le salon, seul son rang s'affiche.
+
 Règles multijoueur (onglet Règles) :
 - **Captures exclusives** (par défaut) : un champion déjà possédé par un autre joueur du salon ne peut pas être capturé.
 - **Lien d'âme** : le n-ième champion de chaque joueur est lié aux autres. Si l'un meurt, ceux des autres au même rang meurent aussi.

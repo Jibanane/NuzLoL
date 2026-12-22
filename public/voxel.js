@@ -1055,6 +1055,13 @@ export function createVoxelMountain() {
     }
   }
 
+  // position d'un perso à l'écran (en pixels de la fenêtre), pour y accrocher une bulle : null s'il n'est pas là
+  function where(id) {
+    const m = show || curtain ? null : spot(id); const w = over.clientWidth, h = over.clientHeight; if (!m || !w) return null;
+    const [X, Y] = at(m.t); const s = Math.min(w / LW, h / LH), up = 21 * Math.max(1, zoom * 1.1);
+    return { x: (w - LW * s) / 2 + (X + 3) * s, top: (h - LH * s) / 2 + (Y - up) * s - 24, w, h }; // top : au-dessus de son étiquette
+  }
+
   function loop(t) {
     raf = requestAnimationFrame(loop);
     // 30 images par seconde au plus, et 4 pendant une partie : le jeu passe avant la montagne
@@ -1062,13 +1069,14 @@ export function createVoxelMountain() {
     fs = last ? Math.min(3, (t - last) / 40) : 1; last = t; fit();
     if (aim != null && !drag) { let d = aim - angle; d = Math.atan2(Math.sin(d), Math.cos(d)); angle += d * ease(0.12); if (Math.abs(d) < 0.01) aim = null; }
     else if (!drag && !reduce.matches) angle += vel * 2.4 * fs * (zoom > 1.3 ? 0.35 : 1);
-    draw(t);
+    draw(t); api.onFrame?.();
   }
   raf = requestAnimationFrame(loop);
   const api = {
     canvas: wrap,
     zoomMe() { focusId = null; zTarget = 2.8; },
     focus(id) { focusOn(id); },
+    where,
     // joue l'arrivée ou le départ d'un event, vu de loin ; la promesse se résout à la fin. finish() saute à la fin.
     stage(type, kind, dur) {
       const dir = state.mist?.dir ?? fog.dir ?? 0; fog.dir = dir; fog.ready = true; focusId = null; aim = null; zTarget = zoom = type === 'mist' && kind === 'arrive' ? 0.68 : WIDE; focus = [0, 0, FH];

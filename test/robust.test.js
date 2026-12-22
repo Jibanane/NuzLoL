@@ -7,6 +7,7 @@ import path from 'node:path';
 import { readSave, writeSave } from '../src/app/save.js';
 import { replaceFiles } from '../src/app/updater.js';
 import { cleanView } from '../src/sync/view.js';
+import { playerOf } from '../public/rivals.js';
 import { RoomClient } from '../src/sync/client.js';
 import { Watcher, rawToKey } from '../src/lol/watcher.js';
 import * as E from '../src/engine/engine.js';
@@ -60,6 +61,24 @@ test('salon : une donnée mal formée ou piégée ne passe pas', () => {
   assert.deepEqual(c.othersChampions(), []);
   c.onEvent('player', { id: 'x', name: 'X', view: { champions: [{ key: 'Lux', status: 'team', level: 3 }] } });
   assert.deepEqual(c.othersChampions(), ['Lux']);
+});
+test('rivaux : un ami est reconnu dans le salon par son compte, sinon par son nom', () => {
+  const p = (id, name, puuid) => ({ id, name, view: { puuid, champions: [] } });
+  const f = { puuid: 'aaa-1', name: 'Mira#EUW' };
+  const of = (...players) => playerOf(f, { me: 'me', players })?.id ?? null;
+  assert.equal(of(p('x', 'Autre', 'aaa-1'), p('y', 'Mira', null)), 'x');
+  assert.equal(of(p('y', 'mira', null)), 'y');
+  assert.equal(of(p('y', 'Mira', 'bbb-2')), null); // même nom, autre compte
+  assert.equal(of(p('y', 'Mira', null), p('z', 'Mira', null)), null); // impossible de trancher
+  assert.equal(of(p('me', 'Mira', 'aaa-1')), null);
+  assert.equal(playerOf(f, null), null);
+});
+test('rivaux : skins, compte et numéro de run passent le salon, pas les valeurs piégées', () => {
+  const s = started(); const c = Object.values(s.champions)[0]; c.skin = 7; c.skins = [7, 12];
+  const v = cleanView({ ...JSON.parse(JSON.stringify(E.publicView(s))), puuid: 'aaa-1', runNo: 3 });
+  assert.equal(v.champions[0].skin, 7); assert.deepEqual(v.champions[0].skins, [7, 12]); assert.equal(v.puuid, 'aaa-1'); assert.equal(v.runNo, 3);
+  const bad = cleanView({ puuid: '"><img>', runNo: '<b>', champions: [{ key: 'Ahri', skin: '<b>', skins: ['x', -1, 2] }] });
+  assert.equal(bad.puuid, null); assert.equal(bad.runNo, null); assert.equal(bad.champions[0].skin, null); assert.deepEqual(bad.champions[0].skins, [2]);
 });
 test('salon : la vue publiée par le moteur passe entière', () => {
   const v = JSON.parse(JSON.stringify(E.publicView(started())));
