@@ -225,9 +225,14 @@ function showRecap(old, tries = 0) {
 // Les résultats de partie sont joués en grand quand on revient au salon :
 // 3 s après la fermeture du jeu (pas du client).
 const IN_GAME = ['GameStart', 'InProgress', 'Reconnect'];
+// En partie, aucun event ne s'affiche, ni World Event ni petit event : rien ne doit gêner le jeu. Ils restent visibles dans le client.
+const playing = () => IN_GAME.includes(S?.lol?.phase);
+const EVENT_ALERTS = new Set(['event', 'fragmentBreak', 'rescued', 'revive', 'revenantEnd', 'wolfMask', 'iceCrack', 'darkin', 'loan', 'rewind']);
+const isEvent = (c) => c.world || EVENT_ALERTS.has(c.alert?.type);
 let wasInGame = false; let closedAt = 0; let held = [];
 function phaseTick() {
-  const now = IN_GAME.includes(S?.lol?.phase);
+  const now = playing();
+  if (now && !wasInGame) document.querySelectorAll('#cine.we, #cine.mist, .al.we, .al.mist, .al.rocket').forEach((x) => { if (x.id !== 'cine') x.remove(); else { x.className = ''; x.innerHTML = ''; } }); // la partie se lance : ce qui était à l'écran s'efface
   if (wasInGame && !now) { closedAt = Date.now(); }
   wasInGame = now;
   if (!now && held.length) { const list = held; held = []; setTimeout(() => handleFx(list), Math.max(0, closedAt + 3000 - Date.now())); }
@@ -239,10 +244,10 @@ es.addEventListener('fx', (e) => {
     const late = list.filter((f) => f.type === 'capture' && won.includes(f.key)); list = list.filter((f) => !late.includes(f)); won.forEach(veil);
     setTimeout(() => { won.forEach(unveil); S = view(); render(); handleFx(late); }, 9000);
   }
-  // le contrat de Pyke concerne la partie en cours : il s'affiche tout de suite
-  for (const f of list) if (f.type === 'world' && f.step === 'target') { weAlert(f, f.title, f.keys[0], f.text); play('corrupt'); }
+  // le contrat de Pyke se lit avant la partie, jamais pendant
+  for (const f of list) if (f.type === 'world' && f.step === 'target' && !playing()) { weAlert(f, f.title, f.keys[0], f.text); play('corrupt'); }
   list = list.filter((f) => !(f.type === 'world' && f.step === 'target')); if (!list.length) return;
-  if (IN_GAME.includes(S?.lol?.phase)) { held.push(...list); return; }
+  if (playing()) { held.push(...list); return; }
   setTimeout(() => handleFx(list), Math.max(0, closedAt + 3000 - Date.now()));
 });
 const cineQ = []; let cineBusy = false;
@@ -258,6 +263,7 @@ let held4wheel = 0;
 const queueAlert = (f, world = false) => enqueue({ alert: f, world });
 function nextBig() {
   const el = $('cine');
+  if (playing()) for (let i = cineQ.length - 1; i >= 0; i--) if (isEvent(cineQ[i])) cineQ.splice(i, 1);
   if (cineQ[0]?.world && held4wheel < 30 && (!held4wheel || spinning())) { held4wheel++; cineBusy = true; setTimeout(nextBig, 250); return; }
   held4wheel = 0; const c = cineQ.shift();
   if (!c) { cineBusy = false; return; }
@@ -407,8 +413,8 @@ function render() {
   if (!run) return;
   const team = Object.values(run.champions).filter((c) => c.status === 'team').sort((a, b) => a.link - b.link);
   const xpTo = (l) => S.xpTable[l - 1] || 1; const capOf = (c) => run.rules.levels.max + (c.ascended ? S.ascendedLevels : 0);
-  const must = run.world?.phase === 'play' ? run.world.bearer || run.world.elu : null; $('team').style.setProperty('--wc', must ? THEMES[run.world.type].color : '');
-  put('team', '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : c.frozen ? 'frozen' : c.key === must ? 'must' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= capOf(c) ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join(''));
+  const must = !inGame && run.world?.phase === 'play' ? run.world.bearer || run.world.elu : null; $('team').style.setProperty('--wc', must ? THEMES[run.world.type].color : '');
+  put('team', '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : !inGame && c.frozen ? 'frozen' : inGame ? '' : c.key === must ? 'must' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= capOf(c) ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join(''));
   const dead = Object.values(run.champions).filter((c) => c.status === 'dead').length;
   const using = [run.boost?.superBall && 'superBall', run.blade && 'ruinedBlade', run.boost?.solar && 'solarShard', run.drowned?.length && 'drownedList'].filter(Boolean); // objets en cours d'utilisation
   put('info', `<span class="w"><b>${run.counters.wins}</b>V</span><span class="l"><b>${run.counters.losses}</b>D</span><span class="d">${ico('grave')}<b>${dead}</b></span>${run.lastRank ? `<span class="rk">${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${using.length ? `<span title="Objets en cours">${using.map((k) => itemIco(k)).join(' ')}</span>` : ''}`);
@@ -440,11 +446,11 @@ function render() {
   const capTxt = run.pending.wheels.length ? 'Roue disponible !' : placement ? 'Gagne cette partie : roue disponible à la clé' : winsCap ? 'Gagne cette partie : roue disponible à la clé' : '';
   // seulement pendant le chargement : les données de la partie n'arrivent qu'une fois en jeu
   const loading = inGame && !S.lol.liveKills; const showCap = !!capTxt && loading;
-  $('capture').style.display = showCap ? 'flex' : 'none'; $('event').style.top = inGame && !showCap ? '14px' : '';
+  $('capture').style.display = showCap ? 'flex' : 'none';
   $('captureTxt').textContent = capTxt;
   const w = run.world?.phase === 'horizon' ? null : run.world; // l'approche reste silencieuse
   $('event').className = `panel ${w ? (w.type === 'mist' ? 'mist' : 'we') : ''}`; $('event').style.setProperty('--wc', w ? THEMES[w.type].color : '');
-  $('event').style.display = run.event || w ? 'block' : 'none';
+  $('event').style.display = !inGame && (run.event || w) ? 'block' : 'none';
   const evTxt = w && w.type !== 'mist' ? weText(w) : w ? `Brume noire : ${w.phase === 'viego' ? 'World Boss Viego, dernière partie' : `partie ${w.game + 1} sur 3`} · jauge ${w.gauge}` : run.event ? `${run.event.name} : ${run.event.text}` : '';
   const [, evName, sep, evRest] = /^(.*?)( : | · )(.*)$/s.exec(evTxt) || [null, evTxt, '', '']; // dans le client : le nom, puis l'essentiel dessous
   put('event', `<b>${esc(evName.replace(/^(Le|La) /, ''))}</b><span class="sep">${sep}</span><small>${esc(evRest)}</small>`);
