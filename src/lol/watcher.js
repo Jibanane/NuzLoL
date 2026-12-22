@@ -23,7 +23,7 @@ function rankOf(ranked, queueId) {
 }
 const sameRank = (a, b) => a && b && a.tier === b.tier && a.division === b.division && a.leaguePoints === b.leaguePoints && a.wins === b.wins && a.losses === b.losses;
 
-// Kills par champion adverse, à partir des données live.
+// Kills par champion adverse, à partir des données live. takedowns : kills et assistances.
 export function killsFromLive(snap) {
   if (!snap?.allPlayers || !snap.activePlayer) return null;
   const ap = snap.activePlayer;
@@ -31,15 +31,19 @@ export function killsFromLive(snap) {
   const me = snap.allPlayers.find((p) => meIds.has(p.riotIdGameName) || meIds.has(p.summonerName) || meIds.has(p.riotId));
   const byName = new Map();
   for (const p of snap.allPlayers) for (const n of [p.riotIdGameName, p.summonerName, p.riotId]) if (n) byName.set(n, p);
-  const kills = {};
+  const kills = {}; const takedowns = {};
   for (const e of snap.events || []) {
-    if (e.EventName !== 'ChampionKill' || !meIds.has(e.KillerName)) continue;
+    if (e.EventName !== 'ChampionKill') continue;
+    const mine = meIds.has(e.KillerName);
+    if (!mine && !(e.Assisters || []).some((n) => meIds.has(n))) continue;
     const v = byName.get(e.VictimName);
     if (!v || (me && v.team === me.team)) continue;
     const key = rawToKey(v.rawChampionName);
-    if (key) kills[key] = (kills[key] || 0) + 1;
+    if (!key) continue;
+    takedowns[key] = (takedowns[key] || 0) + 1;
+    if (mine) kills[key] = (kills[key] || 0) + 1;
   }
-  return { kills, position: me?.position || null, me };
+  return { kills, takedowns, position: me?.position || null, me };
 }
 
 export function runesFromLive(snap) {
@@ -162,10 +166,11 @@ export class Watcher extends EventEmitter {
         this.game.snap = { ...snap, events: [...this.game.events.values()] };
         const k = killsFromLive(this.game.snap);
         const enemies = k?.me ? snap.allPlayers.filter((p) => p.team !== k.me.team).map((p) => rawToKey(p.rawChampionName)).filter(Boolean) : null;
-        const prev = JSON.stringify([this.game.liveKills, this.game.enemies]);
+        const prev = JSON.stringify([this.game.liveKills, this.game.enemies, this.game.takedowns]);
         this.game.liveKills = k?.kills || null;
+        this.game.takedowns = k?.takedowns || null;
         this.game.enemies = enemies;
-        if (JSON.stringify([this.game.liveKills, enemies]) !== prev) this.emit('live', { kills: this.game.liveKills, enemies });
+        if (JSON.stringify([this.game.liveKills, enemies, this.game.takedowns]) !== prev) this.emit('live', { kills: this.game.liveKills, takedowns: this.game.takedowns, enemies });
       }
     } else if (phase === 'PreEndOfGame' || phase === 'WaitingForStats' || phase === 'EndOfGame') {
       await this.finish();
@@ -222,6 +227,7 @@ export class Watcher extends EventEmitter {
       win,
       duration: eog.gameLength ?? null,
       kills: live ? live.kills : null, // null = inconnu, à saisir dans l'interface
+      takedowns: live ? live.takedowns : null,
       totalKills: lp.stats?.CHAMPIONS_KILLED ?? null,
       kda: lp.stats ? { k: lp.stats.CHAMPIONS_KILLED ?? 0, d: lp.stats.NUM_DEATHS ?? 0, a: lp.stats.ASSISTS ?? 0 } : null,
       enemies: enemies.map((p) => this.idToKey(p.championId)).filter(Boolean),

@@ -49,7 +49,7 @@ function saveStore() {
 store = await readStore(stateFile);
 store.run = E.normalize(store.run);
 const catalog = await loadData(dataDir);
-const ctx = () => ({ champions: catalog.champions, names: catalog.names, excluded: room.othersChampions() });
+const ctx = () => ({ champions: catalog.champions, names: catalog.names, excluded: room.othersChampions(), roomPlayers: store.room && room.online ? room.room?.players?.filter((p) => p.view?.status === 'active').length || 0 : 0 });
 const name = (k) => catalog.names[k] || k;
 
 // ---------- sauvegarde admin ----------
@@ -77,7 +77,7 @@ async function switchProfile(to) {
 function forgetPending() {
   pendingGame = null; lastUndo = null; trades = { incoming: [], outgoing: [] };
   clearTimeout(spinTimer); spinTimer = null;
-  if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveEnemies: null, phase: null, pick: null });
+  if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, phase: null, pick: null });
   lol.pickWarning = null;
 }
 // Les triches ne sont acceptées que sur la sauvegarde admin (ou en mode démo).
@@ -86,7 +86,7 @@ function cheat() {
 }
 
 // ---------- état en direct ----------
-const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, liveEnemies: null, demo: DEMO, fake: false, windowMode: DEMO ? 0 : null, overlay: false, overlayStatus: null };
+const lol = { connected: false, phase: null, summoner: null, pick: null, pickWarning: null, liveKills: null, liveTakedowns: null, liveEnemies: null, demo: DEMO, fake: false, windowMode: DEMO ? 0 : null, overlay: false, overlayStatus: null };
 const tracking = () => store.settings?.tracking !== false;
 const overlayClients = new Set();
 async function refreshWindowMode() { if (DEMO || !watcher) return; const m = await watcher.windowMode().catch(() => null); if (m !== lol.windowMode) { lol.windowMode = m; push(); } }
@@ -101,7 +101,9 @@ function snapshot() {
     run: store.run,
     trainer: store.trainer,
     history: store.history.slice(-20),
-    lol: { ...lol, pickHint: lol.pick && store.run ? E.mistHint(store.run, lol.pick, ctx()) : null },
+    lol: { ...lol, pickHint: lol.pick && store.run ? E.worldHint(store.run, lol.pick, ctx()) : null },
+    worlds: E.WORLDS,
+    world: store.run ? E.worldView(store.run, ctx()) : null, // ce que le panneau du World Event affiche
     pendingGame,
     room: store.room ? { ...room.room, me: store.room.playerId, server: store.room.server, code: store.room.code, online: room.online } : null,
     catalog: { version: catalog.version },
@@ -111,7 +113,7 @@ function snapshot() {
     rewards: LEVEL_REWARDS,
     update,
     tiers: TIER_FR,
-    xpTable: Array.from({ length: 10 }, (_, i) => E.xpToNext(i + 1)),
+    xpTable: Array.from({ length: 15 }, (_, i) => E.xpToNext(i + 1)),
     achievements: publicAchievements(),
     trades,
     season: seasonAt(Date.now()),
@@ -230,6 +232,8 @@ function notifyDiscord(effects, s) {
   for (const e of effects) {
     if (e.type === 'capture') lines.push(`🔴 **${who}** capture **${name(e.key)}**${e.shiny ? ' ✨ (shiny !)' : ''}`);
     else if (e.type === 'death') lines.push(`🪦 **${who}** perd **${name(e.key)}** (${e.reason})`);
+    else if (e.type === 'revive') lines.push(`💫 **${who}** ramène **${name(e.key)}** à la vie (${e.how})`);
+    else if (e.type === 'world' && e.step === 'end') lines.push(`${E.WORLDS[e.world].icon} **${who}** : ${e.title}. ${e.text}`);
     else if (e.type === 'evolution') lines.push(`🌟 **${name(e.key)}** évolue chez **${who}** !`);
     else if (e.type === 'badge') lines.push(`🏅 **${who}** obtient le badge **${TIER_FR[e.tier] || e.tier}**`);
     else if (e.type === 'achievement') lines.push(`${e.icon} **${who}** débloque le succès **${e.name}**`);
@@ -242,16 +246,20 @@ const MIST_FEED = {
   viego: (e) => `affronte le World Boss Viego (jauge de brume : ${e.gauge})`,
   end: (e) => (e.gauge ? `voit Viego repartir avec ${e.kidnapped.length} champion${e.kidnapped.length > 1 ? 's' : ''}` : 'repousse Viego sans perdre personne'),
 };
+const WORLD_FEED = { arrive: (w) => `voit arriver ${w.boss} : ${w.name}`, end: (w, e) => `en a fini avec ${w.boss}${e.perfect ? ', sans une faute' : ''}` };
 function shareEffects(effects) {
   if (!store.room) return;
   for (const e of effects) {
     let msg = null;
-    if (e.type === 'capture') msg = `capture ${name(e.key)}${e.shiny ? ' ✨ shiny' : ''} (${{ starter: 'starter', drop: 'drop', wheel: 'roue', egg: 'œuf', blade: 'Lame du roi déchu', mist: 'Brume noire' }[e.source] || e.source})`;
+    if (e.share) room.event({ type: 'world', msg: e.share.op === 'start' ? 'appelle tout le salon : Noxus attaque !' : `gagne avec ${name(e.share.key)} et peut libérer un prisonnier`, data: e.share });
+    if (e.type === 'capture') msg = `capture ${name(e.key)}${e.shiny ? ' ✨ shiny' : ''} (${{ starter: 'starter', drop: 'drop', wheel: 'roue', egg: 'œuf', blade: 'Lame du roi déchu', mist: 'Brume noire', world: 'World Event', market: 'Frog Market', list: 'Carnet du noyé' }[e.source] || e.source})`;
     else if (e.type === 'death') msg = `perd ${name(e.key)} (${e.reason})`;
     else if (e.type === 'evolution') msg = `fait évoluer ${name(e.key)} (stade ${e.stage})`;
     else if (e.type === 'badge') msg = `obtient le badge ${TIER_FR[e.tier] || e.tier}`;
     else if (e.type === 'event') msg = `subit l'event ${e.event.name} : ${e.event.text}`;
     else if (e.type === 'mist' && MIST_FEED[e.step]) msg = MIST_FEED[e.step](e);
+    else if (e.type === 'world' && WORLD_FEED[e.step] && !e.share) msg = WORLD_FEED[e.step](E.WORLDS[e.world], e);
+    else if (e.type === 'revive') msg = `ramène ${name(e.key)} à la vie (${e.how})`;
     else if (e.type === 'gone') msg = `voit partir ${name(e.key)}`;
     else if (e.type === 'runOver') msg = 'n\'a plus de champion : run terminée';
     if (msg) room.event({ type: e.type, msg, data: { key: e.key, link: e.link, linked: !!e.linked } });
@@ -268,6 +276,17 @@ room.on('feed', async (item) => {
     if (o) { try { await apply((s) => E.tradeSwap(s, o.give.key, d.give, { from: item.name, ctx: ctx() })); } catch (e) { console.log('Échange impossible :', e.message); } }
     return;
   }
+  // Conquête de Noxus : un ami lance l'attaque, ou sa victoire libère un prisonnier
+  if (item.type === 'world') {
+    const r = E.worldShare(store.run, d, { from: item.name, ctx: ctx() });
+    if (r) await apply(() => r);
+    return;
+  }
+  if (item.type === 'lend' && d.to === me) {
+    const r = E.receiveLoan(store.run, { key: d.key, from: item.name }, { ctx: ctx() });
+    if (r) await apply(() => r);
+    return;
+  }
   if (item.type === 'death' && item.data && Number.isInteger(item.data.link) && !item.data.linked && store.run.rules.multiplayer.soulLink) {
     await apply((s) => E.linkedDeath(s, item.data.link, item.name, { ctx: ctx() }));
   }
@@ -276,6 +295,19 @@ room.on('rules', async (rules) => {
   if (rules && store.run && store.room && room.room?.host !== store.room.playerId) await apply((s) => E.updateRules(s, rules));
 });
 room.on('room', () => publishView());
+// la Conquête se termine quand tous les joueurs ont fini, ou après 48 h
+let settling = false;
+async function checkConquest() {
+  if (settling || !store.run || store.run.world?.type !== 'conquest') return;
+  const views = (store.room && room.room?.players || []).filter((p) => p.id !== store.room.playerId).map((p) => p.view);
+  if (store.room && !room.room) return; // pas encore connecté : on ne connaît pas l'état des autres
+  const r = E.worldRoom(store.run, views, { ctx: ctx() });
+  if (!r) return;
+  settling = true;
+  try { await apply(() => r); } finally { settling = false; }
+}
+room.on('player', () => checkConquest().catch((e) => console.error(e)));
+setInterval(() => checkConquest().catch((e) => console.error(e)), 60 * 1000).unref();
 room.on('change', push);
 room.on('online', push);
 room.on('fatal', (msg) => { console.log('Salon :', msg); store.room = null; room.disconnect(); saveStore(); push(); });
@@ -307,6 +339,16 @@ async function processGame(game) {
   }
 }
 
+// Les adversaires sont connus : un World Event peut désigner une cible (la Liste de Pyke).
+let announcing = false;
+async function announceEnemies() {
+  if (announcing || !store.run || !lol.liveEnemies?.length) return;
+  const r = E.worldLive(store.run, { enemies: lol.liveEnemies }, { ctx: ctx() });
+  if (!r) return;
+  announcing = true;
+  try { await apply(() => r); } finally { announcing = false; }
+}
+
 // ---------- rivaux amis ----------
 let watcher = null;
 // Roue joker : en sélection, si tous les champions jouables de l'équipe sont bannis ou déjà pris,
@@ -314,11 +356,11 @@ let watcher = null;
 async function onSelect(sel) {
   const run = store.run;
   if (!tracking() || !run || run.status !== 'active' || sel.locked) return;
-  const mist = E.mistSelect(run, sel, { ctx: ctx() });
-  if (mist) { await apply(() => mist); if (lol.pick) lol.pickWarning = E.checkPick(store.run, lol.pick, ctx()); }
-  if (store.run.joker && store.run.joker.selId === sel.selId) return;
+  const world = E.worldSelect(run, sel, { ctx: ctx(), selId: sel.selId });
+  if (world) { await apply(() => world); if (lol.pick) lol.pickWarning = E.checkPick(store.run, lol.pick, ctx()); }
+  if (store.run.joker && (store.run.joker.lent || store.run.joker.selId === sel.selId)) return;
   const must = E.mistChampionFor(store.run); // Viego impose un champion : les autres ne comptent pas
-  const usable = Object.values(store.run.champions).filter((c) => c.status === 'team' && !c.resting && (!must || must.includes(c.key))).map((c) => c.key);
+  const usable = E.playable(store.run, ctx()).filter((k) => !must || must.includes(k));
   if (!usable.length) return;
   const blocked = new Set([...sel.bans, ...sel.taken]);
   if (!usable.every((k) => blocked.has(k))) return;
@@ -357,8 +399,8 @@ if (!DEMO) {
     push();
   });
   watcher.on('select', (sel) => onSelect(sel).catch((e) => console.error(e)));
-  watcher.on('live', ({ kills, enemies }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveEnemies = enemies; push(); } });
-  watcher.on('game', (g) => { if (!tracking()) { console.log('Partie terminée ignorée : suivi en pause.'); return; } lol.liveKills = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
+  watcher.on('live', ({ kills, takedowns, enemies }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveTakedowns = takedowns; lol.liveEnemies = enemies; push(); announceEnemies().catch((e) => console.error(e)); } });
+  watcher.on('game', (g) => { if (!tracking()) { console.log('Partie terminée ignorée : suivi en pause.'); return; } lol.liveKills = lol.liveTakedowns = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
   watcher.start();
 }
 
@@ -377,28 +419,41 @@ const json = (res, status, data) => { res.writeHead(status, { 'Content-Type': 'a
 
 function randomGame(body) {
   const s = store.run;
-  if (lol.fake && lol.liveEnemies && body.kills == null) body = { ...body, liveKills: lol.liveKills, enemies: lol.liveEnemies };
-  const team = E.team(s).filter((c) => !c.resting);
-  const champion = body.champion || (team.length ? team[Math.floor(Math.random() * team.length)].key : catalog.champions[0].key);
+  if (lol.fake && lol.liveEnemies && body.kills == null) body = { ...body, liveKills: lol.liveKills, takedowns: body.takedowns || lol.liveTakedowns, enemies: lol.liveEnemies };
+  const must = E.mistChampionFor(s);
+  const team = E.playable(s, ctx()).filter((k) => !must || must.includes(k));
+  const champion = body.champion || (team.length ? team[Math.floor(Math.random() * team.length)] : catalog.champions[0].key);
   const enemies = body.enemies || [...catalog.champions].sort(() => Math.random() - 0.5).slice(0, 5).map((c) => c.key).filter((k) => k !== champion);
   let kills = body.liveKills ? { ...body.liveKills } : {};
   if (!body.liveKills) {
     const n = body.kills ?? Math.floor(Math.random() * 9);
     for (let i = 0; i < n; i++) { const k = enemies[Math.floor(Math.random() * enemies.length)]; kills[k] = (kills[k] || 0) + 1; }
   }
-  if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveEnemies: null, phase: null });
+  if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, phase: null });
+  const takedowns = { ...kills }; // kills et assistances
+  for (const [k, n] of Object.entries(body.takedowns || {})) takedowns[k] = Math.max(takedowns[k] || 0, n);
   const itemIds = Object.entries(catalog.items).filter(([, i]) => i.legendary).map(([id]) => Number(id));
   const builds = Object.fromEntries(enemies.map((k) => [k, { items: [...itemIds].sort(() => Math.random() - 0.5).slice(0, 4).map((id) => ({ id })), runes: null, from: 'Adversaire' }]));
-  return { kda: { k: Math.floor(Math.random() * 12), d: Math.floor(Math.random() * 9), a: Math.floor(Math.random() * 15) }, gameId: 'test-' + Date.now(), queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, enemies, builds, items: [], spells: [4, 14] };
+  return { kda: { k: Math.floor(Math.random() * 12), d: Math.floor(Math.random() * 9), a: Math.floor(Math.random() * 15) }, gameId: 'test-' + Date.now(), queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, takedowns, enemies, builds, items: [], spells: [4, 14] };
 }
 
-// Brume noire : quel champion joue la partie simulée
+// World Event : quel champion joue la partie simulée
 function pickFor(who) {
+  if (store.run.world?.type !== 'mist') return pickForWorld(who);
   const s = store.run; const must = E.mistChampionFor(s);
   const ok = E.team(s).filter((c) => !must || must.includes(c.key));
   const list = who === 'corrupted' ? ok.filter((c) => c.corrupted) : who === 'fragment' ? ok.filter((c) => c.fragment) : who === 'healthy' ? ok.filter((c) => !c.corrupted && !c.fragment) : ok;
   if (!list.length) throw new E.RuleError(must ? 'Viego impose un autre champion pour cette partie.' : { corrupted: 'Aucun champion corrompu dans l\'équipe.', fragment: 'Personne ne porte de fragment d\'Isolde.', healthy: 'Aucun champion sain dans l\'équipe.' }[who] || 'Équipe vide.');
   return list[Math.floor(Math.random() * list.length)].key;
+}
+
+function pickForWorld(who) {
+  const s = store.run; const w = s.world || {}; const key = w.bearer || w.elu;
+  let keys = E.playable(s, ctx());
+  if (who === 'main' && key) keys = keys.filter((k) => k === key);
+  if (who === 'other' && key) keys = keys.filter((k) => k !== key);
+  if (!keys.length) throw new E.RuleError('Aucun champion ne peut jouer cette partie. Une décision t\'attend peut-être.');
+  return keys[Math.floor(Math.random() * keys.length)];
 }
 
 async function route(req, res, url) {
@@ -432,7 +487,7 @@ async function route(req, res, url) {
   if (snap && store.run && store.run.counters.counted === counted) lastUndo = snap;
   return out;
 }
-const UNDOABLE = new Set(['/api/run/item', '/api/run/favorite', '/api/run/skin', '/api/run/move', '/api/run/text', '/api/run/close-pc']);
+const UNDOABLE = new Set(['/api/run/item', '/api/run/favorite', '/api/run/skin', '/api/run/move', '/api/run/text', '/api/run/close-pc']); // une décision de World Event ne s'annule pas
 let lastUndo = null;
 async function routeAction(p, b, c, res) {
   switch (p) {
@@ -449,7 +504,19 @@ async function routeAction(p, b, c, res) {
     case '/api/run/starter': await apply((s) => E.chooseStarter(s, b.key, { ctx: c, skin: Number.isInteger(b.skin) ? b.skin : null })); break;
     case '/api/run/reroll': await apply((s) => E.rerollStarters(s, { champions: catalog.champions, excluded: c.excluded })); break;
     case '/api/run/wheel': clearTimeout(spinTimer); spinTimer = null; await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
-    case '/api/run/item': await apply((s) => E.useItem(s, b.item, { key: b.key, skins: b.skins, ctx: c })); break;
+    case '/api/run/item': {
+      if (b.item === 'banner') { // prêté à un ami du salon
+        const to = (room.room?.players || []).find((x) => x.id === b.to && x.id !== store.room?.playerId);
+        if (!store.room || !to) throw new E.RuleError('Choisis un ami de ton salon.');
+        if (to.view?.champions?.some((x) => x.key === b.key)) throw new E.RuleError(`${to.name} a déjà ce champion.`);
+        await apply((s) => E.useItem(s, 'banner', { key: b.key, ctx: c }));
+        room.event({ type: 'lend', msg: `prête ${name(b.key)} à ${to.name} pour une partie`, data: { to: to.id, key: b.key } });
+        break;
+      }
+      await apply((s) => E.useItem(s, b.item, { key: b.key, key2: b.key2, choice: b.choice, skins: b.skins, ctx: c }));
+      break;
+    }
+    case '/api/run/world': await apply((s) => E.worldAnswer(s, { keys: b.keys, op: b.op, skip: !!b.skip }, { ctx: c })); break;
     case '/api/lol/borderless': {
       if (DEMO) { lol.windowMode = 2; push(); break; }
       lol.windowMode = await watcher.setBorderless(); push(); break;
@@ -480,17 +547,23 @@ async function routeAction(p, b, c, res) {
       cheat();
       if (!store.run || store.run.status !== 'active') throw new E.RuleError('Pas de run active.');
       if (b.who) b.champion = pickFor(b.who);
+      if (b.contract != null && store.run.world?.type === 'list') { // la Liste de Pyke : contrat rempli ou raté
+        if (!store.run.world.target) { b.enemies = [...catalog.champions].sort(() => Math.random() - 0.5).slice(0, 5).map((x) => x.key); lol.liveEnemies = b.enemies; await announceEnemies(); lol.liveEnemies = null; }
+        b.takedowns = { [store.run.world.target]: b.contract ? 3 : 1 }; b.kills ??= 0;
+      }
       await onGame(randomGame(b));
       break;
     }
     case '/api/dev/live': {
       // Simule une partie en cours pour tester l'overlay sans lancer LoL.
-      if (b.on === false) { Object.assign(lol, { fake: false, liveKills: null, liveEnemies: null, pick: null, pickWarning: null }); if (DEMO || !lol.connected) lol.phase = null; push(); break; }
+      if (b.on === false) { Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, pick: null, pickWarning: null }); if (DEMO || !lol.connected) lol.phase = null; push(); break; }
       lol.fake = true;
       lol.phase = 'InProgress';
       if (!lol.liveEnemies) lol.liveEnemies = [...catalog.champions].sort(() => Math.random() - 0.5).slice(0, 5).map((x) => x.key);
       lol.liveKills ||= {};
-      if (b.kill) { const k = lol.liveEnemies[Math.floor(Math.random() * lol.liveEnemies.length)]; lol.liveKills[k] = (lol.liveKills[k] || 0) + 1; }
+      if (b.kill) { const k = lol.liveEnemies[Math.floor(Math.random() * lol.liveEnemies.length)]; lol.liveKills[k] = (lol.liveKills[k] || 0) + 1; lol.liveTakedowns = { ...lol.liveTakedowns, [k]: (lol.liveTakedowns?.[k] || 0) + 1 }; }
+      await announceEnemies();
+      if (b.assist) { const k = store.run?.world?.target || lol.liveEnemies[0]; lol.liveTakedowns = { ...lol.liveTakedowns, [k]: (lol.liveTakedowns?.[k] || 0) + 1 }; }
       push();
       break;
     }
