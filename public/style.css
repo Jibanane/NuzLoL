@@ -1960,3 +1960,5 @@ body[data-event="we-time"] .evb-p { animation-name: evtime; } @keyframes evtime 
 @media (max-width: 640px) { .wa-box { padding: 22px 14px 18px; } .wa-picks button { width: 92px; } .wa-picks img { width: 54px; height: 54px; } }
 @media (prefers-reduced-motion: reduce) { .evb-p, .we .mt-lamp, .mtrail .bossart, .cine.we .bossart, .wa-box { animation: none !important; } }
 .wa-box:focus { outline: none; }
+.itemcard .iact:has(label) { flex-direction: column; align-items: stretch; } .itemcard .iact:has(label) select { flex: 1; min-width: 0; }
+.revh { margin-top: 0; } .grid.team2.revgrid { display: flex; flex-wrap: wrap; justify-content: flex-start; } .revgrid > .card { flex: 0 0 150px; height: 230px !important; aspect-ratio: auto !important; }

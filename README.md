@@ -26,7 +26,7 @@ Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://lo
 - **Événements aléatoires** : Team Rocket, Centre Pokémon, Rôle imposé, Éblouissement, Super Ball, Super Bonbon, Cadeau du Prof, Hautes herbes, Rival (XP ×2).
 - **Tout est automatique** : morts, XP, level up et roue de capture (qui tourne seule après 4 s).
 - **Fiches champion** : clique sur un champion pour voir son niveau, ses stats, ses rubans, son build hérité et ses récompenses à venir.
-- **Console dev** : touche **F2** (ou ²) pour tuer, ressusciter, level up, rank up, simuler une victoire ou une défaite, déclencher un event, piloter la Brume noire, donner des objets… Les triches ne marchent que sur la **sauvegarde admin**.
+- **Console dev** : touche **F2** (ou ²) pour tuer, ressusciter, level up, rank up, simuler une victoire ou une défaite, déclencher un event, piloter chaque World Event, donner des objets… Les triches ne marchent que sur la **sauvegarde admin**.
 - **Sauvegarde admin** : un clic sur « Ma run » en haut (visible dès que la console a été ouverte une fois) bascule sur une copie à part de ta run, de ton Pokédex et de tes succès. Un autre clic te ramène à ta vraie run, intacte. Une vraie partie LoL jouée pendant que tu es en admin compte sur la copie, pas sur ta vraie run.
 - **Overlay en jeu** : il démarre tout seul avec NuzLoL (`Lancer_Overlay.bat` reste là en secours) et affiche ton équipe, les kills qui peuvent donner une capture et les alertes par-dessus LoL (mets le jeu en *Fenêtre sans bordure*). Ctrl+Maj+O pour le masquer. La première fois, il installe Electron (une minute).
 - **Tester l'overlay sans lancer LoL** : ouvre http://localhost:3456/overlay-test et clique sur les boutons (partie simulée, kills, level up, Team Rocket, victoire…).
@@ -53,11 +53,28 @@ Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://lo
 | Badges | Un badge par nouvelle division de classement atteinte |
 | Files comptées | Draft normale, Classée Solo/Duo, Classée Flex, Partie rapide. Remakes (moins de 4 min) ignorés |
 
-### World Event : la Brume noire
+### World Events
 
-Les champions **légendaires** ne tombent plus sur la roue, en drop ou dans un œuf : on les obtient en réussissant un World Event (réglable dans l'onglet Règles). Le bouton « ? » du panneau rouvre le tutoriel.
+Les champions **légendaires** ne tombent plus sur la roue, en drop ou dans un œuf : on les obtient en réussissant un World Event (réglable dans l'onglet Règles). Un World Event arrive toutes les 8 à 10 parties environ : 4 parties de répit, puis 1 chance sur 2 après chaque partie (il faut 4 champions dans l'équipe). Aucun autre event ne tombe tant qu'il est là, et la fatigue et la négligence sont en pause.
 
-Elle revient toutes les 8 à 10 parties environ : 4 parties de répit, puis 1 chance sur 2 après chaque partie (il faut 4 champions dans l'équipe). Aucun autre event ne tombe tant qu'elle est là, et la fatigue et la négligence sont en pause.
+L'approche est silencieuse : un Centre Pokémon ouvre pour une partie, et quelque chose se devine au loin quand la montagne est tournée du bon côté. Puis le World Boss arrive, avec un tutoriel que le bouton « ? » du panneau rouvre à tout moment. Une décision laissée sans réponse se règle toute seule à la partie suivante, de la façon la plus douce.
+
+| Event | World Boss | En bref | Au mieux |
+|---|---|---|---|
+| La Brume noire | Viego | 3 parties avec des champions corrompus (détail plus bas) | Lame du roi déchu, Viego |
+| Le Pacte de glace | Lissandra | un champion gelé par partie, un sacrifice à la fin | Glace pure, 1 chance sur 5 d'avoir Lissandra |
+| Le Festival des Masques | Kindred | une victoire peut ramener un mort, une défaite en prend deux | Masques d'Agneau et de Loup, Kindred avec les deux |
+| Return of the Death Realm | Mordekaiser | 3 parties avec tes morts : ils reviennent ou sont exilés | Masse du Royaume spirituel, Mordekaiser |
+| Le Frog Market | Tahm Kench | jusqu'à 3 roues gratuites, à payer en vies | Pièce d'or, Tahm Kench |
+| La Liste de Pyke | Pyke | un contrat par partie pour rayer un nom | Carnet du noyé, un légendaire |
+| La Faux de Rhaast | Rhaast | âmes rouges ou bleues selon la classe tuée | Faux de Rhaast, un légendaire |
+| Le Disque solaire | Xerath | un élu emprunte les niveaux de l'équipe | Transcendance (niveau 15), Éclat solaire, un légendaire |
+| L'Heure brisée | Zilean | 3 parties suspendues, une à effacer | Sablier brisé, un légendaire |
+| La Conquête de Noxus | Swain | tout le salon, seuls les amis libèrent les prisonniers | Étendard de Noxus, un légendaire |
+
+Où les trouver dans le code : textes et tutoriels dans `src/engine/worlds-info.js`, règles dans `src/engine/worlds.js`, sprites et couleurs dans `public/bosses.js`, panneau et console dans `public/worlds.js`. Tout se teste dans la console (F2) sur la sauvegarde admin.
+
+#### La Brume noire en détail
 
 1. **Approche** : rien n'est annoncé. Un Centre Pokémon ouvre pour une partie, et un banc de brume se devine au loin quand la montagne est tournée dans la bonne direction.
 2. **Arrivée** : un tutoriel explique l'événement, la brume recouvre la montagne, la musique passe en version sombre, le PC ferme, Viego corrompt 2 champions au hasard. La jauge est à 0.
@@ -69,8 +86,8 @@ Elle revient toutes les 8 à 10 parties environ : 4 parties de répit, puis 1 ch
 | un champion sain | jauge +1, 2 nouveaux corrompus | il meurt, jauge +2, 2 nouveaux corrompus |
 | un porteur de fragment | jauge +1, 2 nouveaux corrompus | pareil, mais le fragment se brise à sa place |
 
-4. **Viego, le World Boss, débarque**. Jauge 0 : tu joues qui tu veux. Jauge 1 : un corrompu au choix. Jauge 2 : la roue en désigne deux, tu choisis. Au-delà : elle t'en impose un. Gagner avec un corrompu le guérit ; perdre coûte +1.
-5. **Fin**, selon la jauge : à 0, Lame du roi déchu, un champion légendaire, et les fragments restent ; à 1, mêmes récompenses mais les fragments partent et 1 champion est enlevé pour 1 partie ; à 2 ou plus, aucune récompense et autant de champions enlevés pour autant de parties, le plus fort d'abord.
+4. **Viego, le World Boss, débarque**. Jauge 0 : tu joues qui tu veux. Jauge 1 : un corrompu au choix. Jauge 2 : la roue en désigne deux, tu choisis. Au-delà : elle t'en impose un. Si plus personne n'est corrompu et que la jauge est à 0, il s'empare de 2 champions en arrivant. Gagner avec un corrompu le guérit ; perdre coûte +1. **Trois victoires avec un corrompu : Viego rejoint l'équipe.**
+5. **Fin**, selon la jauge : à 0, Lame du roi déchu, et les fragments restent ; à 1, mêmes récompenses mais les fragments partent et 1 champion est enlevé pour 1 partie ; à 2 ou plus, aucune récompense et autant de champions enlevés pour autant de parties, le plus fort d'abord.
 
 **Fragment d'Isolde** : immunise contre la corruption et les enlèvements, et sauve d'une défaite. **Lame du roi déchu** : une fois activée, le premier adversaire tué que tu n'as jamais eu est capturé d'office, même en défaite.
 

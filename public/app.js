@@ -499,8 +499,8 @@ function teamView() {
   const team = byStatus(['team', 'kidnapped']); const back = byStatus('revenant');
   const size = S.run.rules.team.size;
   return `<div class="panel teampanel"><h2>Équipe <span class="count">${team.length}/${size}</span> <span class="grow"></span><button class="small" data-action="recap" title="Télécharger une image de ta run">📸 Récap</button></h2>
-    <div class="teamwrap">${pickHero()}<div class="grid team2 n${team.length}">${team.map((c) => card(c)).join('')}</div></div>
-    ${back.length ? `<h3 class="revh">${ico('death')} Réanimés par Mordekaiser <span class="muted small">hors équipe, à jouer quand tu veux</span></h3><div class="grid team2 n${Math.min(6, back.length)}">${back.map((c) => card(c)).join('')}</div>` : ''}</div>
+    <div class="teamwrap">${pickHero()}<div class="grid team2 n${team.length}">${team.map((c) => card(c)).join('')}</div></div></div>
+    ${back.length ? `<div class="panel"><h3 class="revh">${ico('death')} Réanimés par Mordekaiser <span class="muted small">hors équipe, à jouer quand tu veux</span></h3><div class="grid team2 revgrid">${back.map((c) => card(c)).join('')}</div></div>` : ''}
     ${teamInsights(team)}`;
 }
 // titres gagnés par un champion selon ce qu'il a accompli dans la run

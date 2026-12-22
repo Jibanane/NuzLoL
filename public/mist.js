@@ -111,7 +111,7 @@ export function createMist({ busy, esc, img, cname, cine, sfx, burst, showWheel,
         corrupted: 'Il veut voir l\'un des siens se battre : envoie un champion corrompu.',
         duel: `Il a pointé sa lame vers ${b(keys)}. Un seul ira se battre, à toi de dire lequel.`,
         forced: `Il a déjà choisi pour toi. Ce sera ${b(keys)}, et personne d'autre.`,
-      }[mode], w.gauge <= 1 ? 'Repousse-le, et sa lame sera à toi.' : 'La brume est trop épaisse : quoi qu\'il arrive, il ne repartira pas les mains vides.'];
+      }[mode], w.turns.length === 2 && w.turns.every((t) => t.win && t.kind === 'corrupted') && bad.length ? `Tu lui as déjà repris deux champions. Gagne encore avec ${bad.length > 1 ? 'un corrompu' : b(bad.map((c) => c.key))}, et le roi pliera le genou.` : w.gauge <= 1 ? 'Repousse-le, et sa lame sera à toi.' : 'La brume est trop épaisse : quoi qu\'il arrive, il ne repartira pas les mains vides.'];
     }
     const t = w.turns.at(-1); const k = t && `<b>${esc(cname(t.key))}</b>`;
     const past = !t ? 'La brume a tout avalé, et une voix s\'est glissée dans ton équipe.'
