@@ -441,14 +441,15 @@ export function createVoxelMountain() {
     R(X - 3 * k, Y - 2 * k, k, k, '#ef4444'); R(X + 2 * k, Y - 2 * k, k, k, '#ef4444'); R(X - 0.5 * k, Y - 0.5 * k, k, k, '#fff');
     return { x: X, y: Y - 7 * k, text: 'Super Ball : drops doublés', color: '#93c5fd' };
   }
+  // chaque touffe est dessinée avec sa case : le relief devant elle la cache
   function tallGrass(t) {
     const k = Math.max(1, zoom);
-    for (const [i, j] of grass) {
+    for (const [i, j] of grass) anchor(i, j, () => {
       const [X, Y] = project(i - cx, j - cx, H[i][j]);
-      if (X < -10 || X > LW + 10 || Y < -10 || Y > LH + 10) continue;
+      if (X < -10 || X > LW + 10 || Y < -10 || Y > LH + 10) return;
       const sw = reduce.matches ? 0 : Math.round(Math.sin(t / 300 + i + j) * k * 0.6);
       R(X - 2 * k, Y - 3 * k, k, 3 * k, '#4ade80'); R(X + sw, Y - 4 * k, k, 4 * k, '#22c55e'); R(X + 2 * k, Y - 3 * k, k, 3 * k, '#86efac');
-    }
+    });
   }
   function gift(t, i, j) {
     const [X, Y] = project(i - cx, j - cx, H[i][j]); const k = Math.max(1, zoom); const x = Math.round(X - 3 * k);
@@ -524,6 +525,11 @@ export function createVoxelMountain() {
     if (ev === 'role' && me) { const [i, j] = groundNear(...atCell(me.t)); anchor(i, j, () => labels.push(signpost(i, j, state.event.role))); }
     if (ev === 'pc') { const [i, j] = groundNear(...atCell(0.012)); anchor(i, j, () => labels.push(pcBuilding(i, j))); }
     if ((ev === 'gift' || ev === 'candy') && me) { const [i, j] = groundNear(...atCell(me.t)); anchor(i, j, () => gift(t, i, j)); }
+    if (ev === 'tallGrass') tallGrass(t);
+    // le ballon passe derrière la montagne quand il est du côté caché
+    const rocket = ev === 'teamRocket' ? () => labels.push(balloon(t, `Team One${state.event.name ? ` : ${state.event.name} enlevé` : ''}`)) : null;
+    const behind = rocket && project(Math.cos(t / 2600), Math.sin(t / 2600), 0)[2] < 0;
+    if (behind) rocket();
     drawTerrain();
     if (fog.over > 0.01) { // teinte verte de tout ce qui est déjà dessiné, puis la brume qui passe devant
       g.globalCompositeOperation = 'source-atop';
@@ -536,9 +542,8 @@ export function createVoxelMountain() {
     if (mist?.phase === 'horizon' && zoom < 1.5) labels.push({ x: LW * 0.2, y: LH * 0.62, text: 'La brume approche…', color: '#34d399' });
     for (const w of walkers) if (w.kind === 'captive' && w.pos) labels.push({ x: w.pos[0], y: w.pos[1] - 19 * Math.max(1, zoom), text: w.label, color: '#34d399', id: w.id, soft: true });
     if (zoom >= 1.3) for (const x of ghosts) if (x.p[2] >= 0) labels.push({ x: x.p[0], y: x.p[1] - 11 * Math.max(1, zoom), text: x.w.label, color: '#6ee7b7', soft: true });
-    if (ev === 'tallGrass') tallGrass(t);
     if (ev === 'superBall') labels.push(floatingBall(t));
-    if (ev === 'teamRocket') labels.push(balloon(t, `Team One${state.event.name ? ` : ${state.event.name} enlevé` : ''}`));
+    if (rocket && !behind) rocket();
     for (const x of cl) if (x.p[2] >= 0) cloud(x, 0.12);
     g.fillStyle = 'rgba(255,255,255,.8)';
     for (const f of snow) { f.y += f.s * fs; f.x += Math.sin((t / 900) + f.y * 0.05) * 0.15 * fs; if (f.y > LH) { f.y = -2; f.x = Math.random() * LW; } if (f.x > LW) f.x -= LW; g.fillRect(Math.round(f.x), Math.round(f.y), 1, 1); }
