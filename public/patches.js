@@ -9,6 +9,26 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
+    version: '2.4.0', date: '22 décembre 2026', name: 'Prêt au combat',
+    theme: { sky: ['#160f33', '#6d3fb8'], land: '#1d1540', color: '#c4b5fd' },
+    stars: [
+      { ico: 'shield', name: 'Ton build dans LoL', text: 'Verrouille ton champion : ses runes sont déjà prêtes, et son build t\'attend dans la boutique.' },
+      { ico: 'bag', name: 'La Capsule Technique', text: 'Un nouvel objet qui débloque un build pour un champion qui n\'en a pas, comme ton starter.' },
+    ],
+    news: [
+      'Les runes du champion s\'importent toutes seules quand tu le verrouilles, dans une page NuzLoL.',
+      'Le build de chaque champion de l\'équipe apparaît dans la boutique en partie.',
+      'La Capsule Technique trouve son build chez un joueur croisé dans tes dernières parties, sinon elle prend des objets conseillés.',
+      'Tu la reçois au palier 10 du dresseur, ou en Cadeau du Prof.',
+      'Un bouton « Importer dans LoL » sur la fiche de chaque champion.',
+    ],
+    better: [
+      'Les nouvelles captures gardent toutes les runes de l\'adversaire, pas seulement la rune clé.',
+      'Tes pages de runes et tes ensembles d\'objets à toi ne sont jamais modifiés. L\'import se coupe dans l\'onglet Règles.',
+    ],
+    fixes: ['La fiche entoure les bons objets à construire à la première partie : les bottes ne prennent plus une place.'],
+  },
+  {
     version: '2.1.3', date: '22 décembre 2026', name: 'Entrée en scène',
     theme: { sky: ['#0c0a1f', '#4a2c6e'], land: '#1a1430', color: '#c4b5fd' },
     stars: [

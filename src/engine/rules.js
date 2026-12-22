@@ -112,6 +112,7 @@ export const ITEMS = {
   honorBall: { name: 'Honor Ball', icon: '⚪', text: 'Prochaine roue : tu choisis toi-même le champion capturé.' },
   repel: { name: 'Repousse', icon: '🟣', text: 'Bloque le prochain event négatif (Team One, Rôle imposé).' },
   candy: { name: 'Super Bonbon', icon: '🍬', text: '+1 niveau au champion de ton choix.' },
+  buildDisc: { name: 'Capsule Technique', icon: '💿', rarity: 'peu commun', text: 'Débloque un build pour un champion qui n\'en a pas, comme ton starter. Il part dans LoL avec ses runes.' },
   // objets tenus : un par champion
   focusSash: { name: 'Ceinture Force', icon: '🥋', held: true, rarity: 'peu commun', text: 'Tenue : le champion survit à une défaite (une seule fois), puis la ceinture se brise.' },
   luckyEgg: { name: 'Œuf Chance', icon: '🥚', held: true, rarity: 'commun', text: 'Tenu : +50 % d\'XP pour ce champion.' },
@@ -142,7 +143,7 @@ export const CASU_STEPS = [
 ];
 
 export const TRAINER_REWARDS = [
-  { at: 10, title: 'Dresseur en herbe', item: 'superBall' },
+  { at: 10, title: 'Dresseur en herbe', item: 'buildDisc' },
   { at: 20, title: 'Randonneur', item: 'luckyEgg' },
   { at: 30, title: 'Campeur', item: 'honorBall' },
   { at: 45, title: 'Montagnard', item: 'scopeLens' },

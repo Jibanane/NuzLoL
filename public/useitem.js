@@ -2,7 +2,7 @@
 // Les règles restent dans le moteur : ici, on montre seulement qui peut recevoir l'objet, et pourquoi.
 import { itemIco } from '/icons.js';
 
-const COLORS = { candy: '#60a5fa', focusSash: '#f87171', luckyEgg: '#fcd34d', scopeLens: '#a78bfa', trueIce: '#7dd3fc', lambMask: '#dbeafe', deathMace: '#a3e635', scythe: '#fb7185', banner: '#ef4444' };
+const COLORS = { candy: '#60a5fa', buildDisc: '#a78bfa', focusSash: '#f87171', luckyEgg: '#fcd34d', scopeLens: '#a78bfa', trueIce: '#7dd3fc', lambMask: '#dbeafe', deathMace: '#a3e635', scythe: '#fb7185', banner: '#ef4444' };
 const LIVING = ['team', 'pc', 'pension'];
 
 export function createItemUse({ S, esc, cname, capOf, card, byStatus, api, sfx, toast, go }) {
@@ -18,6 +18,7 @@ export function createItemUse({ S, esc, cname, capOf, card, byStatus, api, sfx, 
     const lock = S().locks?.[c.key];
     switch (use.item) {
       case 'candy': return c.ice > 0 ? { text: 'Gelé : pas de niveau' } : c.level >= capOf(c) ? { text: 'Niveau maximum' } : { ok: true, text: `Niveau ${c.level} → ${c.level + 1}` };
+      case 'buildDisc': return c.build?.items?.length || c.build?.runes ? { text: 'Il a déjà un build' } : { ok: true, text: 'Débloquer son build' };
       case 'trueIce': return c.ice > 0 ? { text: 'Déjà protégé' } : { ok: true, text: 'Survit à 2 défaites' };
       case 'deathMace': return lock ? { text: lock } : { ok: true, text: 'Exiler son âme' };
       case 'banner': return { ok: true, text: 'Le prêter' };
@@ -81,11 +82,12 @@ export function createItemUse({ S, esc, cname, capOf, card, byStatus, api, sfx, 
     use.busy = true; const { item, to, first } = use; const name = it().name;
     // l'objet plonge dans la carte
     const r = c.getBoundingClientRect(); pos.tx = r.left + r.width / 2; pos.ty = r.top + r.height / 2; el('useCur').className = 'drop';
+    if (item === 'buildDisc') el('useBar').querySelector('span').textContent = `Recherche d'un build pour ${cname(champ.key)}…`;
     try {
       await Promise.all([api('/api/run/item', { item, key: first || champ.key, key2: first ? champ.key : undefined, to: to || undefined }), new Promise((ok) => setTimeout(ok, still ? 0 : 260))]);
       end(); go('team');
-      if (!['lambMask', 'deathMace'].includes(item)) { toast(`${name} pour ${cname(champ.key)}`, champ.key, 'gold', `${v.text}. Ctrl+Z pour annuler (10 s).`); }
-    } catch { if (use) { use.busy = false; el('useCur').className = ''; } } // l'erreur s'affiche déjà
+      if (!['lambMask', 'deathMace'].includes(item)) { toast(`${name} pour ${cname(champ.key)}`, champ.key, 'gold', `${item === 'buildDisc' ? 'Son build est sur sa fiche' : v.text}. Ctrl+Z pour annuler (10 s).`); }
+    } catch { if (use) { use.busy = false; el('useCur').className = ''; bar(); } } // l'erreur s'affiche déjà
   }
 
   // après chaque rendu : on marque les cartes, ou on range l'objet s'il n'est plus utilisable
