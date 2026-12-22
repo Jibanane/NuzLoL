@@ -237,6 +237,7 @@ const EV = {
     due: (s) => s.world.spins - s.world.shinies,
     arrive(s, c) {
       Object.assign(s.world, { phase: 'market', spins: 0, shinies: 0, won: [] });
+      s.pcOpen = true; // l'équipe se change librement tant que le marché est ouvert
       this.offer(s);
       say(s, c, 'ask', 'Un bateau accoste', 'Tahm Kench t\'offre jusqu\'à 3 tours de roue.', { tone: 'boss' });
     },
@@ -259,6 +260,7 @@ const EV = {
         c.effects.push({ type: 'wheelSpun', candidates, result: key, chosen: false }, { type: 'capture', key, source: 'market', shiny, link: x.link });
         if (w.spins < GAMES) return this.offer(s);
       }
+      s.pcOpen = false;
       if (!w.spins) return close(s, c, { title: 'Le bateau repart', text: 'Tahm Kench soulève son chapeau. « Une autre fois, peut-être. »' });
       w.phase = 'debt';
       say(s, c, 'turn', 'Marché conclu', 'Tahm Kench repassera après ta prochaine partie. Garde la même équipe d\'ici là.', { tone: 'good' });
@@ -278,7 +280,7 @@ const EV = {
         text: perfect ? 'Trois tours et un shiny : Tahm Kench reste avec toi et te laisse une Pièce d\'or.' : this.due(s) > 0 ? 'Tahm Kench s\'éloigne, le ventre plein.' : 'Tahm Kench soulève son chapeau et s\'éloigne.',
       });
     },
-    lock: (s) => (s.world.spins ? 'Tahm Kench surveille ton équipe : impossible d\'y toucher avant la fin de ta prochaine partie.' : null),
+    lock: (s) => (s.world.phase === 'debt' || s.world.ask?.id === 'debt' ? 'Tahm Kench surveille ton équipe : impossible d\'y toucher avant la fin de ta prochaine partie.' : null),
     facts(s) { const w = s.world; return [{ label: 'Tours pris', value: `${w.spins} sur ${GAMES}` }, { label: 'Shiny', value: String(w.shinies) }, ...(w.ask?.id === 'debt' ? [{ label: 'Ta dette', value: plural(this.due(s), 'champion'), bad: true }] : []), ...(w.won.length ? [{ label: 'Gagnés au marché', keys: w.won }] : [])]; },
     steps: ['Le marché', 'Ta prochaine partie', 'Le départ'],
     step: (s) => (s.world.phase === 'market' ? 0 : s.world.ask?.id === 'debt' ? 2 : 1),

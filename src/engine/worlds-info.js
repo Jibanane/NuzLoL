@@ -43,12 +43,12 @@ export const WORLDS = {
     ],
   },
   market: {
-    name: 'Le Frog Market', boss: 'Tahm Kench', champ: 'TahmKench', icon: '🐸', color: '#fbbf24', small: true, when: '',
+    name: 'Frog Market', boss: 'Tahm Kench', champ: 'TahmKench', icon: '🐸', color: '#fbbf24', small: true, when: '',
     brief: 'Tahm Kench offre jusqu\'à 3 tours de roue, avec 10 fois plus de chances de tomber sur un shiny.',
     tagline: 'Un bateau accoste au pied de la montagne.',
     // ce que la roue coûte ne se dit pas : le joueur le découvre quand Tahm Kench revient
     tuto: [
-      ['La roue est gratuite', 'Prends jusqu\'à 3 tours. Chaque tour te donne un champion, avec 10 fois plus de chances de shiny.'],
+      ['La roue est gratuite', 'Prends jusqu\'à 3 tours. Chaque tour te donne un champion, avec 10 fois plus de chances de shiny. Tant que le bateau est là, tu peux aussi changer ton équipe.'],
       ['Le gros lot', 'Prends les 3 tours et tombe sur un shiny : Tahm Kench te rejoint et te laisse une Pièce d\'or.'],
     ],
   },

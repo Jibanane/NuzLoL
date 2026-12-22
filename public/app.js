@@ -434,7 +434,9 @@ function banners() {
       <div class="evleft">${rocket ? 'Gagne la<br>prochaine partie' : 'Prochaine<br>partie'}</div></div>`);
   }
   if (run.arena && run.status === 'active' && tab === 'mountain') out.push(`<div class="banner arena" style="--c:${TIER_COLORS[run.arena.tier]}"><span class="aico">🏟</span><b>Arène ${esc(S.tiers[run.arena.tier] || run.arena.tier)}</b><span>${esc(run.arena.challenge.text)}</span></div>`);
-  if (run.pcOpen && tab === 'pc') out.push('<div class="banner event">🏥 <b>Centre Pokémon</b><span>Le PC est ouvert jusqu\'à la prochaine partie.</span><span class="grow"></span><button class="small" data-action="closePc">Fermer le PC</button></div>');
+  if (run.pcOpen && tab === 'pc') out.push(run.world?.type === 'market'
+    ? '<div class="banner event">🐸 <b>Frog Market</b><span>Le PC est ouvert tant que le bateau est là.</span></div>'
+    : '<div class="banner event">🏥 <b>Centre Pokémon</b><span>Le PC est ouvert jusqu\'à la prochaine partie.</span><span class="grow"></span><button class="small" data-action="closePc">Fermer le PC</button></div>');
   if (run.status === 'over') out.push('<div class="banner over">☠ <b>Run terminée.</b><span class="grow"></span><button class="primary" data-action="newRunPrompt">Nouvelle run</button></div>');
   return out.join('');
 }
@@ -571,7 +573,7 @@ async function mountPix() {
 }
 function pcView() {
   const pc = byStatus('pc'); const pen = byStatus('pension'); const r = S.run.rules;
-  return `<div class="panel pcbox"><h2><span class="hico2">${ico('pcbox')}</span>PC <span class="count">${pc.length}</span> <span class="muted sub">${S.run.world && S.run.world.phase !== 'horizon' ? 'Fermé par la Brume noire jusqu\'au départ de Viego' : r.team.pcAccess === 'always' ? 'Échanges libres' : S.run.pcOpen ? 'Ouvert' : 'Fermé : accessible avec l\'event Centre Pokémon'}</span></h2>
+  return `<div class="panel pcbox"><h2><span class="hico2">${ico('pcbox')}</span>PC <span class="count">${pc.length}</span> <span class="muted sub">${S.run.world?.type === 'mist' && S.run.world.phase !== 'horizon' ? 'Fermé par la Brume noire jusqu\'au départ de Viego' : r.team.pcAccess === 'always' ? 'Échanges libres' : S.run.pcOpen ? 'Ouvert' : 'Fermé : accessible avec l\'event Centre Pokémon'}</span></h2>
     ${pc.length ? `<div class="grid">${pc.map((c) => card(c)).join('')}</div>` : '<div class="empty">Le PC est vide. Au-delà de 6 champions, les captures arrivent ici.</div>'}</div>
     ${r.pension.enabled ? `<div class="panel pcbox pension"><h2 data-tip="${esc(tipInfo('Pension', `Jusqu'à ${r.pension.slots} champions. Ils ne jouent pas et ne peuvent pas mourir, mais gagnent +1 niveau toutes les ${r.pension.levelEvery} parties. Avec 2 champions dedans, un œuf apparaît toutes les ${r.pension.eggEvery} parties. Reprends un champion pour le remettre dans l'équipe.`))}"><span class="hico2">${ico('pension')}</span>Pension <span class="count">${pen.length}/${r.pension.slots}</span></h2>
     ${pen.length ? `<div class="grid">${pen.map((c) => card(c)).join('')}</div>` : '<div class="empty">Personne à la pension.</div>'}</div>` : ''}`;
@@ -871,7 +873,7 @@ function teamCard(run) {
     if (!x) return `<div class="tslot empty">${ballSvg(0)}</div>`;
     const pct = x.level >= capOf(x) ? 100 : Math.round(100 * x.xp / S.xpTable[x.level - 1]);
     const hue = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'][i % 6];
-    return `<div class="tslot ${x.frozen ? 'frozen' : ''} ${x.corrupted ? 'corrupted' : x.fragment ? 'fragmented' : ''} ${x.shiny ? 'shiny' : ''}" style="--splash:url('${cardSplash(x)}');--h:${hue}" data-action="detail" data-key="${esc(x.key)}">
+    return `<div class="tslot ${x.frozen ? 'frozen' : ''} ${x.corrupted ? 'corrupted' : x.fragment ? 'fragmented' : ''} ${x.shiny ? 'shiny' : ''} ${x.legendary ? 'legendary' : ''}" style="--splash:url('${cardSplash(x)}');--h:${hue}" data-action="detail" data-key="${esc(x.key)}">
       ${badges(x)}<span class="tlv">${x.level}</span>${x.held ? `<span class="theld">${itemIco(x.held, S.items[x.held]?.icon || '')}</span>` : ''}
       <div class="tname">${x.shiny ? PLAT : ''}${esc(x.nickname || cname(x.key))}</div><div class="txp"><div style="width:${pct}%"></div></div></div>`;
   }).join('')}</div></div>`;
@@ -1878,7 +1880,7 @@ document.addEventListener('keydown', (e) => {
 // ---------- interactions ----------
 const devVal = (id) => $(`#${id}`)?.value;
 // ---------- Liquid Glass : une bulle de verre glisse d'un élément à l'autre ----------
-const GLIDE = 'main .panel button:not(.close), main .adv-card button'; // verre liquide : seulement sur les boutons (les onglets ont le leur)
+const GLIDE = 'main .panel button:not(.close, .noglide), main .adv-card button'; // verre liquide : seulement sur les boutons (les onglets ont le leur)
 const glider = document.createElement('div');
 glider.className = 'glider'; glider.setAttribute('aria-hidden', 'true');
 document.body.append(glider);

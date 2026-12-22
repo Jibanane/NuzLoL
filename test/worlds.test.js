@@ -44,7 +44,7 @@ test('horizon silencieux, puis arrivée après la partie suivante, pour chaque e
     assert.equal(r.state.world.phase, 'horizon'); assert.equal(r.state.pcOpen, true); assert.equal(r.state.event.name, 'Centre Pokémon');
     assert.ok(!r.effects.some((e) => e.text || e.title), type);
     r = play(r.state, T(r.state)[0].key, true);
-    assert.notEqual(r.state.world.phase, 'horizon', type); assert.equal(r.state.pcOpen, false);
+    assert.notEqual(r.state.world.phase, 'horizon', type); assert.equal(r.state.pcOpen, type === 'market'); // le Frog Market laisse changer d'équipe
     assert.ok(r.effects.some((e) => e.type === 'world' && e.title && e.text), type);
   }
 });
@@ -145,9 +145,11 @@ test('Frog Market : refuser ne coûte rien', () => {
 });
 test('Frog Market : 3 tours dont un shiny, équipe bloquée, 2 vies à payer, Tahm Kench et Pièce d\'or', () => {
   let s = arrive(six(), 'market');
-  s = answer(s, { op: 'spin' }).state; s.pcOpen = true;
-  assert.throws(() => E.move(s, 'Ahri', 'pc', { ctx }), /Tahm Kench/); assert.throws(() => E.move(s, 'Ahri', 'pension', { ctx }), /Tahm Kench/); assert.match(E.canTrade(s, 'Ahri'), /Tahm Kench/);
+  s = answer(s, { op: 'spin' }).state; assert.equal(s.pcOpen, true);
+  s = E.move(s, 'Ahri', 'pc', { ctx }).state; s = E.move(s, 'Ahri', 'team', { ctx }).state; // équipe libre tant que le marché est ouvert
   s = dev(s, 'lucky').state; s = answer(s, { op: 'spin' }).state; s = answer(s, { op: 'spin' }).state;
+  assert.equal(s.pcOpen, false); s.pcOpen = true; // deuxième partie : équipe bloquée, même PC ouvert
+  assert.throws(() => E.move(s, 'Ahri', 'pc', { ctx }), /Tahm Kench/); assert.throws(() => E.move(s, 'Ahri', 'pension', { ctx }), /Tahm Kench/); assert.match(E.canTrade(s, 'Ahri'), /Tahm Kench/);
   assert.equal(s.world.phase, 'debt'); assert.equal(Object.keys(s.champions).length, 9);
   s = play(s, 'Ahri', true).state; assert.equal(s.world.ask.n, 2);
   assert.throws(() => answer(s, { keys: ['Garen'] }), /Choisis 2/);

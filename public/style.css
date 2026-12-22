@@ -562,12 +562,12 @@ body.streamer #updStatus, body.streamer footer { display: none; }
 .pill.season { border-color: #2f6b4f; }
 
 /* tags */
-.tag.legend { color: #fde68a; border-color: #b8860b; background: linear-gradient(90deg, #3a2a06, #1b1404); }
+.tag.legend { color: #e0f2fe; border-color: #7cc4ee; background: linear-gradient(90deg, #16405c, #0c1c2e); }
 .tag.held { color: #a7f3d0; border-color: #2f6b4f; }
 .tag.rar-uc { color: #60a5fa; border-color: #1e40af; }
 .tag.rar-c { color: #94a3b8; }
-.card.legendary { border-color: #f5c542; box-shadow: 0 0 0 1px #7a5d14, 0 0 28px rgba(245,197,66,.35), inset 0 0 40px rgba(245,197,66,.08); }
-.card.legendary::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; background: conic-gradient(from var(--ang, 0deg), transparent 0 70%, rgba(253,230,138,.55) 80%, transparent 90%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; padding: 2px; animation: legspin 4s linear infinite; }
+.card.legendary, .tslot.legendary { border-color: #bfe6fb !important; box-shadow: 0 0 0 1px #4d8fb5, 0 0 26px rgba(147,214,255,.5), inset 0 0 36px rgba(191,230,251,.1) !important; } /* platine bleuté ; le doré reste aux shiny */
+.card.legendary::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; background: conic-gradient(from var(--ang, 0deg), transparent 0 70%, rgba(224,244,255,.85) 80%, transparent 90%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; padding: 2px; animation: legspin 4s linear infinite; }
 @property --ang { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 @keyframes legspin { to { --ang: 360deg; } }
 .dexcell .lg { position: absolute; top: 2px; left: 4px; font-style: normal; font-size: 13px; }
@@ -637,7 +637,7 @@ kbd { background: #0d1328; border: 1px solid var(--line); border-bottom-width: 3
 .tc img { width: 46px; height: 46px; border-radius: 10px; border: 2px solid var(--line); display: block; }
 .tc b { position: absolute; right: -4px; bottom: -4px; background: var(--gold); color: #1a1205; font-size: 11px; border-radius: 999px; padding: 0 5px; font-weight: 900; }
 .tc.dead img { filter: grayscale(1) brightness(.6); }
-.tc.lg { cursor: default; } .tc.lg img { border-color: #b8860b; }
+.tc.lg { cursor: default; } .tc.lg img { border-color: #8fcdf0; }
 .tc.lg.locked img { filter: grayscale(1) brightness(.35); }
 .tc.lg.locked b { background: #1b2442; color: var(--text); }
 .tc.lg.owned b { background: var(--green); }

@@ -59,7 +59,7 @@ export function wheelTurns(w, { view, cname, img, esc }) {
   const won = w.won || [], shiny = view?.shiny || {}; const open = w.ask?.id === 'market';
   return `<ol class="turns">${[0, 1, 2].map((i) => {
     const k = won[i]; const on = open && i === won.length;
-    const disc = k ? `<span><img src="${img(k)}" alt=""></span>` : on ? '<button data-action="marketOp" data-op="spin" data-wo="spin" aria-label="Tourner la roue"></button>' : '<span></span>';
+    const disc = k ? `<span><img src="${img(k)}" alt=""></span>` : on ? '<button class="noglide" data-action="marketOp" data-op="spin" data-wo="spin" aria-label="Tourner la roue"></button>' : '<span></span>';
     return `<li class="${k ? 'spun' : on ? 'on' : open ? '' : 'off'} ${k && shiny[k] ? 'shiny' : ''}" style="--i:${i}">${disc}<small>${k ? esc(cname(k)) : on ? 'Tourner' : ''}</small></li>`;
   }).join('')}</ol>`;
 }
