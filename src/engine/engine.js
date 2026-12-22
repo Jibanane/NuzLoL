@@ -8,7 +8,7 @@ import * as W from './worlds.js';
 
 export { RuleError, isAlive, team };
 export { mistChampionFor } from './mist.js';
-export { worldHint, worldSelect, worldLive, worldShare, worldRoom, worldView, worldLock, playable, WORLD_TYPES } from './worlds.js';
+export { worldHint, worldSelect, worldLive, worldShare, worldRoom, worldView, worldLock, playable, WORLD_TYPES, ASCENDED_LEVELS } from './worlds.js';
 export { WORLDS } from './worlds-info.js';
 
 // ---------- état ----------

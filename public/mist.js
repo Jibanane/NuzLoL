@@ -10,8 +10,8 @@ const TUTO_TEXT = [
   { title: 'La jauge de brume', text: 'Elle monte quand tu perds, et quand tu joues un champion qui n\'est pas corrompu. Garde-la le plus bas possible.' },
   { title: 'Le World Boss', text: 'Viego débarque pour la 3e partie. Plus la jauge est haute, moins tu choisis ton champion.',
     cards: [['w', 'Jauge 0', 'Tu joues qui tu veux'], ['m', 'Jauge 1', 'Un corrompu, au choix'], ['m', 'Jauge 2', 'Un corrompu parmi deux'], ['l', 'Jauge 3 et plus', 'Un corrompu imposé']] },
-  { title: 'La récompense', text: 'Les World Events sont le moyen d\'obtenir des champions légendaires.',
-    cards: [['w', 'Jauge 0', 'La Lame du roi déchu et un légendaire'], ['m', 'Jauge 1', 'Pareil, mais Viego enlève 1 champion pour 1 partie'], ['l', 'Jauge 2 et plus', 'Rien, et Viego enlève autant de champions que la jauge, pour autant de parties']] },
+  { title: 'La récompense', text: 'Gagne les 3 parties avec un champion corrompu à chaque fois, et Viego lui-même rejoint ton équipe.',
+    cards: [['w', 'Jauge 0', 'La Lame du roi déchu, et les fragments restent'], ['m', 'Jauge 1', 'La Lame aussi, mais Viego enlève 1 champion pour 1 partie'], ['l', 'Jauge 2 et plus', 'Rien, et Viego enlève autant de champions que la jauge, pour autant de parties']] },
 ];
 
 // ---------- texture de brume ----------
@@ -27,11 +27,45 @@ function fogTexture(size = 256) {
   }
   x.putImageData(d, 0, 0); document.documentElement.style.setProperty('--fogtex', `url(${c.toDataURL()})`);
 }
-const FOG = '<div class="mfx" aria-hidden="true"><i></i><i></i></div>';
+export const FOG = '<div class="mfx" aria-hidden="true"><i></i><i></i></div>';
 // jauge : un tube de brume, qui se remplit de « from » à « to »
 export function gaugeTube(from, to) {
   const max = Math.max(5, to); const pc = (n) => `${(100 * n) / max}%`;
   return `<div class="gtube g${Math.min(3, to)} ${to > from ? 'rise' : ''}" style="--from:${pc(from)};--to:${pc(to)}" role="img" aria-label="Jauge de brume : ${to}"><i></i>${Array.from({ length: max - 1 }, (_, i) => `<s style="left:${pc(i + 1)}"></s>`).join('')}</div>`;
+}
+
+// ---------- fenêtre de tutoriel ----------
+// Partagée par tous les World Events : steps = [{title, text, cards?}], vis = une illustration par page, color = teinte de l'event.
+export function tutoWindow({ steps, vis, sfx, esc, color = null, onPage = null }) {
+  document.getElementById('weTuto')?._close();
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return new Promise((done) => {
+    const m = document.createElement('div'); m.id = 'weTuto'; if (color) { m.className = 'we'; m.style.setProperty('--wc', color); } m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Tutoriel du World Event');
+    m.innerHTML = `<div class="wt-veil">${FOG}</div><div class="wt-box"><div class="wt-fog">${FOG}<div class="wt-glow"></div></div>${Array.from({ length: 10 }, (_, n) => `<span class="wt-ash" style="left:${5 + n * 10}%;animation-delay:${-n * 0.83}s;animation-duration:${6 + (n * 7) % 5}s"></span>`).join('')}<div class="wt-page"></div>
+      <div class="wt-nav"><button class="wt-b" data-wt="end">Passer</button><div class="wt-dots">${steps.map((s, n) => `<button data-wt="${n}" aria-label="${esc(s.title)}"></button>`).join('')}</div><button class="wt-b" data-wt="prev">Retour</button><button class="wt-b main" data-wt="next">Suivant</button></div></div>`;
+    const box = m.querySelector('.wt-box'), page = m.querySelector('.wt-page'), $w = (k) => m.querySelector(`[data-wt="${k}"]`);
+    let i = 0, busyPage = false, over = null;
+    const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(i + 1); else if (e.key === 'ArrowLeft') go(i - 1); };
+    const close = () => { if (m.classList.contains('out')) return; removeEventListener('keydown', key); sfx.mistClose(); m.classList.add('out'); setTimeout(() => { m.remove(); done(); }, still ? 0 : 480); };
+    const draw = () => {
+      const s = steps[i];
+      page.innerHTML = `<div class="wt-vis v${i}">${vis[i]}</div><h3>${s.title}</h3><p>${s.text}</p>${s.cards ? `<div class="wt-cards">${s.cards.map(([cls, t, x], n) => `<div class="${cls}" style="--n:${n}"><b>${t}</b><span>${x}</span></div>`).join('')}</div>` : ''}`;
+      m.querySelectorAll('.wt-dots button').forEach((b, n) => b.classList.toggle('on', n <= i));
+      $w('prev').style.visibility = i ? '' : 'hidden'; $w('next').textContent = i === steps.length - 1 ? 'Compris' : 'Suivant';
+      const at = i; setTimeout(() => { if (i === at && m.isConnected && !m.classList.contains('out')) onPage?.(at); }, 250);
+    };
+    // la page se dissout dans la brume, la suivante en sort
+    const go = (n) => {
+      if (n >= steps.length) return close(); if (n < 0 || n === i || busyPage) return;
+      busyPage = true; sfx.mistPage(); box.classList.add('turn');
+      setTimeout(() => { i = n; draw(); box.classList.remove('turn'); busyPage = false; }, still ? 0 : 260);
+    };
+    m.addEventListener('click', (e) => { const a = e.target.closest('[data-wt]')?.dataset.wt; if (a) { if (a === 'end') close(); else go(a === 'next' ? i + 1 : a === 'prev' ? i - 1 : Number(a)); } });
+    m.addEventListener('pointerover', (e) => { const h = e.target.closest('.wt-b, .wt-dots button, .wt-cards > div, .wt-vis > *'); if (h && h !== over) sfx.mistHover(); over = h; });
+    // une lueur suit la souris dans la brume
+    box.addEventListener('pointermove', (e) => { const r = box.getBoundingClientRect(); box.style.setProperty('--mx', `${e.clientX - r.left}px`); box.style.setProperty('--my', `${e.clientY - r.top}px`); });
+    addEventListener('keydown', key); m._close = close; draw(); document.body.append(m); sfx.mistPage(); $w('next').focus({ preventScroll: true });
+  });
 }
 
 const MODE_TXT = {
@@ -45,8 +79,8 @@ export const FRAG_TIP = 'info:Fragment d\'Isolde|La brume ne peut ni le corrompr
 const pl = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
 // ce qui arrive si l'événement se termine avec cette jauge
 export function mistEnding(g) {
-  if (g === 0) return { cls: 'win', title: 'Viego est repoussé', text: 'Lame du roi déchu, un champion légendaire, et les fragments d\'Isolde restent.' };
-  if (g === 1) return { cls: 'mid', title: 'Viego est repoussé de justesse', text: 'Lame du roi déchu et un champion légendaire, mais les fragments disparaissent et 1 champion est enlevé pour 1 partie.' };
+  if (g === 0) return { cls: 'win', title: 'Viego est repoussé', text: 'Lame du roi déchu, et les fragments d\'Isolde restent. Trois victoires avec des corrompus ? Viego te rejoint.' };
+  if (g === 1) return { cls: 'mid', title: 'Viego est repoussé de justesse', text: 'Lame du roi déchu, mais les fragments disparaissent et 1 champion est enlevé pour 1 partie.' };
   return { cls: 'lose', title: 'Viego l\'emporte', text: `Aucune récompense, les fragments disparaissent et ${g} champions sont enlevés pour ${g} parties. Les porteurs de fragment sont protégés, et il t'en reste toujours au moins un.` };
 }
 
@@ -121,38 +155,10 @@ export function createMist({ busy, esc, img, cname, cine, sfx, burst, showWheel,
   // ---------- tutoriel ----------
   // S'ouvre à l'arrivée de la brume, et depuis le bouton « ? » du panneau. La promesse se résout à la fermeture.
   function tuto(run) {
-    document.getElementById('weTuto')?._close();
     const bad = Object.values(run?.champions || {}).filter((c) => c.status === 'team' && c.corrupted).map((c) => c.key);
     const vis = [`<div class="wt-ico">${ico('mist')}</div>`, bad.length ? faces(bad, 'bad') : `<div class="wt-ico">${ico('fragment')}</div>`, gaugeTube(0, 3), `<div class="wt-ico">${viegoSvg(true)}</div>`, `<div class="wt-ico">${itemIco('ruinedBlade')}</div>`];
     const who = bad.length ? `${list(bad)} ${bad.length > 1 ? 'sont corrompus' : 'est corrompu'}. ` : '';
-    const steps = TUTO_TEXT; const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    return new Promise((done) => {
-      const m = document.createElement('div'); m.id = 'weTuto'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Tutoriel du World Event');
-      m.innerHTML = `<div class="wt-veil">${FOG}</div><div class="wt-box"><div class="wt-fog">${FOG}<div class="wt-glow"></div></div>${Array.from({ length: 10 }, (_, n) => `<span class="wt-ash" style="left:${5 + n * 10}%;animation-delay:${-n * 0.83}s;animation-duration:${6 + (n * 7) % 5}s"></span>`).join('')}<div class="wt-page"></div>
-        <div class="wt-nav"><button class="wt-b" data-wt="end">Passer</button><div class="wt-dots">${steps.map((s, n) => `<button data-wt="${n}" aria-label="${esc(s.title)}"></button>`).join('')}</div><button class="wt-b" data-wt="prev">Retour</button><button class="wt-b main" data-wt="next">Suivant</button></div></div>`;
-      const box = m.querySelector('.wt-box'), page = m.querySelector('.wt-page'), $w = (k) => m.querySelector(`[data-wt="${k}"]`);
-      let i = 0, busyPage = false, over = null;
-      const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(i + 1); else if (e.key === 'ArrowLeft') go(i - 1); };
-      const close = () => { if (m.classList.contains('out')) return; removeEventListener('keydown', key); sfx.mistClose(); m.classList.add('out'); setTimeout(() => { m.remove(); done(); }, still ? 0 : 480); };
-      const draw = () => {
-        const s = steps[i];
-        page.innerHTML = `<div class="wt-vis v${i}">${vis[i]}</div><h3>${s.title}</h3><p>${s.text.replace('{corrompus}', esc(who))}</p>${s.cards ? `<div class="wt-cards">${s.cards.map(([cls, t, x], n) => `<div class="${cls}" style="--n:${n}"><b>${t}</b><span>${x}</span></div>`).join('')}</div>` : ''}`;
-        m.querySelectorAll('.wt-dots button').forEach((b, n) => b.classList.toggle('on', n <= i));
-        $w('prev').style.visibility = i ? '' : 'hidden'; $w('next').textContent = i === steps.length - 1 ? 'Compris' : 'Suivant';
-        if (i === 2) setTimeout(() => { if (i === 2 && m.isConnected && !m.classList.contains('out')) sfx.gauge(3); }, 250);
-      };
-      // la page se dissout dans la brume, la suivante en sort
-      const go = (n) => {
-        if (n >= steps.length) return close(); if (n < 0 || n === i || busyPage) return;
-        busyPage = true; sfx.mistPage(); box.classList.add('turn');
-        setTimeout(() => { i = n; draw(); box.classList.remove('turn'); busyPage = false; }, still ? 0 : 260);
-      };
-      m.addEventListener('click', (e) => { const a = e.target.closest('[data-wt]')?.dataset.wt; if (a) { if (a === 'end') close(); else go(a === 'next' ? i + 1 : a === 'prev' ? i - 1 : Number(a)); } });
-      m.addEventListener('pointerover', (e) => { const h = e.target.closest('.wt-b, .wt-dots button, .wt-cards > div, .wt-vis > *'); if (h && h !== over) sfx.mistHover(); over = h; });
-      // une lueur suit la souris dans la brume
-      box.addEventListener('pointermove', (e) => { const r = box.getBoundingClientRect(); box.style.setProperty('--mx', `${e.clientX - r.left}px`); box.style.setProperty('--my', `${e.clientY - r.top}px`); });
-      addEventListener('keydown', key); m._close = close; draw(); document.body.append(m); sfx.mistPage(); $w('next').focus({ preventScroll: true });
-    });
+    return tutoWindow({ sfx, esc, vis, steps: TUTO_TEXT.map((s) => ({ ...s, text: s.text.replace('{corrompus}', esc(who)) })), onPage: (n) => (n === 2 ? sfx.gauge(3) : null) });
   }
 
   // ---------- étiquettes des cartes ----------
@@ -173,7 +179,7 @@ export function createMist({ busy, esc, img, cname, cine, sfx, burst, showWheel,
         if (shown) shown.g = e.gauge; // le panneau ne rejoue pas ce que la cinématique vient de montrer
       }
     } else if (e.step === 'viego') {
-      sfx.viego(); if (e.gauge) setTimeout(() => sfx.gauge(e.gauge), 700); await scene('viego', `<div class="mking">${ico('crown')}</div><div class="mboss">World Boss</div><div class="txt">Viego débarque</div>${gaugeTube(0, e.gauge)}<div class="muted">${MODE_TXT[e.mode]}</div>`, 3800);
+      sfx.viego(); if (e.gauge) setTimeout(() => sfx.gauge(e.gauge), 700); await scene('viego', `<div class="mking">${ico('crown')}</div><div class="mboss">World Boss</div><div class="txt">Viego débarque</div>${gaugeTube(0, e.gauge)}${e.corrupted?.length ? `${faces(e.corrupted, 'bad')}<div class="muted">Plus personne ne l'écoutait : il s'empare de ${esc(list(e.corrupted))}.</div>` : ''}<div class="muted">${MODE_TXT[e.mode]}</div>`, e.corrupted?.length ? 5000 : 3800);
       await draw(e);
     } else if (e.step === 'redraw') { toast('Champion imposé banni ou pris', e.keys[0], 'death', `Viego désigne ${list(e.keys)}.`); sfx.warn(); }
     else if (e.step === 'end') await ending(e);
@@ -192,7 +198,7 @@ export function createMist({ busy, esc, img, cname, cine, sfx, burst, showWheel,
     const end = mistEnding(e.gauge);
     if (e.gauge <= 1) { sfx.shinyCapture(); burst({ n: 180, star: true, colors: ['#a7f3d0', '#f5c542', '#fff'] }); } else sfx.viego();
     await scene(`end ${end.cls}`, `<div class="txt">${end.title}</div><div class="muted">Jauge finale : ${e.gauge}. La brume se lève, ton équipe est guérie.</div>
-      ${e.blade ? `<div class="rcards"><div class="rcard" style="animation-delay:.6s">${itemIco('ruinedBlade')}<b>Lame du roi déchu</b><span>dans ton sac</span></div>${e.item ? `<div class="rcard" style="animation-delay:.9s">${itemIco(e.item)}<b>Honor Ball</b><span>tous les légendaires sont déjà passés chez toi</span></div>` : ''}${e.fragments.length ? `<div class="rcard" style="animation-delay:1.1s">${ico('fragment')}<b>${pl(e.fragments.length, 'fragment')}</b><span>${esc(list(e.fragments))}</span></div>` : ''}</div>` : ''}
+      ${e.blade ? `<div class="rcards"><div class="rcard" style="animation-delay:.6s">${itemIco('ruinedBlade')}<b>Lame du roi déchu</b><span>dans ton sac</span></div>${e.item ? `<div class="rcard" style="animation-delay:.9s">${itemIco(e.item)}<b>Honor Ball</b><span>Viego est déjà chez toi</span></div>` : ''}${e.fragments.length ? `<div class="rcard" style="animation-delay:1.1s">${ico('fragment')}<b>${pl(e.fragments.length, 'fragment')}</b><span>${esc(list(e.fragments))}</span></div>` : ''}</div>` : ''}
       ${e.kidnapped.length ? `${faces(e.kidnapped, 'bad')}<div class="muted">${esc(list(e.kidnapped))} ${e.kidnapped.length > 1 ? 'sont enlevés' : 'est enlevé'} pour ${pl(e.games, 'partie')}.</div>` : ''}`, 4800);
   }
 
@@ -210,7 +216,7 @@ export function createMist({ busy, esc, img, cname, cine, sfx, burst, showWheel,
       <div class="mdl">Aller à</div><div class="row">${b('start', 'Horizon', w ? 'disabled' : '')}${b('arrive', 'Arrivée de la brume', w && w.phase !== 'horizon' ? 'disabled' : '')}${b('viego', w?.phase === 'viego' ? 'Refaire le tirage' : 'Arrivée de Viego')}${b('stop', 'Annuler tout', w ? '' : 'disabled')}</div>
       <div class="mdl">Jouer une partie avec</div>
       ${!w || w.phase === 'horizon' ? `<div class="mdr"><span>N'importe qui</span>${g('any', 1, 'Victoire', !cs.length)}${g('any', 0, 'Défaite', !cs.length)}</div>` : row('corrupted', 'Un corrompu') + row('healthy', 'Un autre') + row('fragment', 'Un porteur de fragment')}
-      <div class="mdl">Terminer tout de suite avec une jauge de</div><div class="row">${[0, 1, 2, 3, 4].map((x) => b('end', String(x), `data-n="${x}" title="${esc(mistEnding(x).text)}"`)).join('')}</div>
+      <div class="mdl">Terminer tout de suite avec une jauge de</div><div class="row">${[0, 1, 2, 3, 4].map((x) => b('end', String(x), `data-n="${x}" title="${esc(mistEnding(x).text)}"`)).join('')}${b('end', 'Run parfaite', 'data-n="0" data-perfect="1" title="Trois victoires avec des corrompus : Viego rejoint l\'équipe"')}</div>
       <div class="mdl">Champion</div><select id="mistChamp">${cs.map((c) => `<option value="${esc(c.key)}" ${c.key === sel ? 'selected' : ''}>${esc(cname(c.key))}${c.corrupted ? ' · corrompu' : c.fragment ? ' · fragment' : ''}</option>`).join('')}</select>
       <div class="row">${b('corrupt', 'Corrompre / guérir', `data-champ="1" ${w && w.phase !== 'horizon' ? '' : 'disabled'}`)}${b('fragment', 'Donner / retirer un fragment', 'data-champ="1"')}${b('spectre', 'En faire un spectre', `data-champ="1" ${w ? '' : 'disabled'}`)}</div>
       <div class="mdl">Préparer</div><div class="row">${b('fill', 'Remplir l\'équipe')}${b('blade', run?.blade ? 'Désactiver la Lame' : 'Activer la Lame')}${b('free', 'Libérer les prisonniers', captives ? '' : 'disabled')}</div></section>`;

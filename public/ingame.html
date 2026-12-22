@@ -85,6 +85,15 @@
   #cine.mist img { filter: saturate(.55) hue-rotate(80deg) drop-shadow(0 0 26px rgba(52,211,153,.7)); box-shadow: none; }
   .c.corrupted { border-radius: 10px; box-shadow: 0 0 0 2px #34d399, 0 0 12px #34d399; } .c.corrupted img { filter: saturate(.5) hue-rotate(80deg); }
   .c.fragment::after { content: ""; position: absolute; top: -4px; right: -4px; width: 11px; height: 11px; transform: rotate(45deg); background: #67e8f9; border: 2px solid #083344; }
+  /* World Events : --wc est la couleur de l'event */
+  #cine.we { background: radial-gradient(circle, color-mix(in srgb, var(--wc) 30%, rgba(4,6,14,.75)), rgba(2,3,9,.92) 70%); }
+  #cine.we .cbig { font-size: 60px; letter-spacing: 1px; color: color-mix(in srgb, var(--wc) 55%, #fff); max-width: 1000px; }
+  #cine.we img { width: 130px; height: 130px; box-shadow: 0 0 50px var(--wc); } #cine.we .bossart { height: 210px; margin: 0 auto 14px; display: block; filter: drop-shadow(0 0 22px var(--wc)); }
+  #cine.we .csub { max-width: 760px; margin-left: auto; margin-right: auto; font-size: 20px; line-height: 1.4; }
+  .al.we { border-color: var(--wc); box-shadow: 0 0 30px color-mix(in srgb, var(--wc) 45%, transparent); }
+  #event.we { border-color: var(--wc); color: color-mix(in srgb, var(--wc) 35%, #fff); }
+  .c.frozen { border-radius: 10px; box-shadow: 0 0 0 2px #7dd3fc, 0 0 12px #7dd3fc; } .c.frozen img { filter: saturate(.3) brightness(1.2) hue-rotate(160deg); }
+  .c.must { border-radius: 10px; box-shadow: 0 0 0 2px var(--wc), 0 0 14px var(--wc); }
   #event.mist { border-color: #34d399; color: #d1fae5; }
   .al.mist { border-color: #34d399; box-shadow: 0 0 30px rgba(52,211,153,.45); }
   #hint { position: fixed; top: 100px; left: 50%; transform: translateX(-50%); padding: 7px 16px; font-size: 14px; display: none; border-color: #34d399; color: #d1fae5; }
@@ -127,6 +136,7 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hi
 <script type="module">
 import { sfx, burst } from '/fx.js';
 import { createPixelChamp } from '/pixelchamp.js';
+import { bossSvg, THEMES } from '/bosses.js';
 const pix = createPixelChamp();
 const params = new URLSearchParams(location.search);
 const SOUND = params.get('sound') === '1';
@@ -189,7 +199,10 @@ function phaseTick() {
   if (!now && held.length) { const list = held; held = []; setTimeout(() => handleFx(list), Math.max(0, closedAt + 3000 - Date.now())); }
 }
 es.addEventListener('fx', (e) => {
-  const list = JSON.parse(e.data);
+  let list = JSON.parse(e.data);
+  // le contrat de Pyke concerne la partie en cours : il s'affiche tout de suite
+  for (const f of list) if (f.type === 'world' && f.step === 'target') { weAlert(f, f.title, f.keys[0], f.text); play('corrupt'); }
+  list = list.filter((f) => !(f.type === 'world' && f.step === 'target')); if (!list.length) return;
   if (IN_GAME.includes(S?.lol?.phase)) { held.push(...list); return; }
   setTimeout(() => handleFx(list), Math.max(0, closedAt + 3000 - Date.now()));
 });
@@ -197,6 +210,9 @@ const cineQ = []; let cineBusy = false;
 // le World Event passe toujours après le reste, et attend la roue lancée toute seule
 function enqueue(it) { const i = it.world ? -1 : cineQ.findIndex((x) => x.world); if (i < 0) cineQ.push(it); else cineQ.splice(i, 0, it); if (!cineBusy) nextBig(); }
 const bigCine = (cls, big, key, sub) => enqueue({ cls, big, key, sub, world: cls === 'mist' });
+// scène d'un World Event : le boss, le titre et le récit envoyés par le moteur
+const weCine = (f) => enqueue({ cls: 'we', big: f.title, key: f.step === 'turn' || f.step === 'end' ? f.keys?.[0] : null, sub: f.text, world: true, type: f.world, tone: f.tone });
+const weAlert = (f, text, key, sub) => alert('we', text, key, sub, false, THEMES[f.world || 'mist'].color);
 const spinning = () => { const r = S?.run; return r?.status === 'active' && r.rules.auto.spinWheel && r.pending.wheels.length && !(r.bag.honorBall > 0); };
 let held4wheel = 0;
 // petite alerte dans la même file : la suite attend qu'elle soit lue
@@ -208,8 +224,9 @@ function nextBig() {
   if (!c) { cineBusy = false; return; }
   cineBusy = true;
   if (c.alert) { handleOne(c.alert); setTimeout(nextBig, cineQ[0]?.alert ? 1200 : 4400); return; }
-  el.className = `on ${c.cls}`;
-  el.innerHTML = `<div class="cbox"><div class="cbig">${esc(c.big)}</div>${c.key ? `<img src="${img(c.key)}">` : ''}<div class="cname">${esc(names[c.key] || '')}</div>${c.sub ? `<div class="csub">${esc(c.sub)}</div>` : ''}</div>`;
+  el.className = `on ${c.cls}`; el.style.setProperty('--wc', c.type ? THEMES[c.type].color : '');
+  if (c.type && SOUND) (c.tone === 'boss' ? sfx.world(c.type) : play(c.tone === 'good' ? 'levelUp' : 'corrupt'));
+  el.innerHTML = `<div class="cbox">${c.type && !c.key ? bossSvg(c.type) : ''}<div class="cbig">${esc(c.big)}</div>${c.key ? `<img src="${img(c.key)}">` : ''}<div class="cname">${esc(c.type ? '' : names[c.key] || '')}</div>${c.sub ? `<div class="csub">${esc(c.sub)}</div>` : ''}</div>`;
   if (c.cls === 'win') { play('win'); if (SOUND) burst({ n: 140, star: true }); } else if (c.cls === 'death') play('death');
   setTimeout(() => el.classList.add('out'), 3200);
   setTimeout(() => { el.className = ''; el.innerHTML = ''; nextBig(); }, 3600);
@@ -254,7 +271,7 @@ function jokerWheel(f) {
   };
   requestAnimationFrame(step);
 }
-const SHOWN = new Set(['capture', 'levelUp', 'fragmentBreak', 'evolution', 'badge', 'void', 'runOver', 'event']); // types qui ont une alerte
+const SHOWN = new Set(['capture', 'levelUp', 'fragmentBreak', 'evolution', 'badge', 'void', 'runOver', 'event', 'revive', 'revenantEnd', 'wolfMask', 'iceCrack', 'darkin', 'loan', 'rewind']); // types qui ont une alerte
 function handleFx(list) {
   for (const f of list) if (f.type === 'joker') jokerWheel(f);
   const res = list.find((f) => f.type === 'result');
@@ -262,12 +279,12 @@ function handleFx(list) {
   // d'abord la partie, puis les petites alertes, et le World Event en dernier
   const rest = [], world = [];
   for (const f of list) {
-    if (f.type === 'mist' || f.source === 'mist' || (f.type === 'rescued' && f.from === 'viego')) { world.push(f); continue; }
+    if (f.type === 'mist' || f.type === 'world' || ['mist', 'world', 'market'].includes(f.source) || (f.type === 'rescued' && f.from) || f.type === 'revive') { world.push(f); continue; }
     if (f.type === 'death') bigCine('death', 'MORT', f.key, f.reason ? `Cause : ${f.reason}` : 'Il ne reviendra pas.');
     else if (SHOWN.has(f.type)) rest.push(f);
   }
   rest.forEach((f) => queueAlert(f));
-  for (const f of world) if (f.type === 'mist') mistBig(f); else queueAlert(f, true);
+  for (const f of world) if (f.type === 'mist') mistBig(f); else if (f.type !== 'world') queueAlert(f, true); else if (['chosen', 'freed'].includes(f.step)) queueAlert(f, true); else if (!['horizon', 'help'].includes(f.step)) weCine(f);
 }
 // Brume noire : les étapes de l'événement passent en grand
 const list = (ks) => { const n = (ks || []).map((k) => names[k] || k); return n.length > 1 ? `${n.slice(0, -1).join(', ')} et ${n.at(-1)}` : n[0] || ''; };
@@ -283,10 +300,19 @@ function mistBig(f) {
 function handleOne(f) {
   {
     const n = names[f.key] || f.key;
-    if (f.type === 'capture') { alert('capture', `${f.shiny ? '✨ ' : ''}${n} capturé !`, f.key, { starter: 'Starter', drop: 'Drop sur kill', wheel: 'Roue de capture', egg: 'Œuf de la pension', blade: 'Lame du roi déchu', mist: 'Récompense de la Brume noire' }[f.source]); play('capture'); if (SOUND) burst({ y: innerHeight * 0.3, n: 70 }); }
+    if (f.type === 'capture') { alert('capture', `${f.shiny ? '✨ ' : ''}${n} capturé !`, f.key, { starter: 'Starter', drop: 'Drop sur kill', wheel: 'Roue de capture', egg: 'Œuf de la pension', blade: 'Lame du roi déchu', mist: 'Récompense de la Brume noire', world: 'Champion légendaire', market: 'Gagné au Frog Market', list: 'Carnet du noyé' }[f.source]); play('capture'); if (SOUND) burst({ y: innerHeight * 0.3, n: 70 }); }
     if (f.type === 'levelUp') { alert('level', `${n} niveau ${f.level} !`, f.key, f.reward ? [f.reward.ribbon, f.reward.itemName].filter(Boolean).join(' · ') : ''); play('levelUp'); }
     if (f.type === 'fragmentBreak') { alert('mist', `${n} est sauvé !`, f.key, 'Son fragment d\'Isolde disparaît'); play('shake'); }
     if (f.type === 'rescued' && f.from === 'viego') { alert('mist', `${n} est de retour`, f.key, 'Viego l\'a relâché'); play('event'); }
+    else if (f.type === 'rescued') { alert('capture', `${n} est de retour`, f.key, f.from === 'escape' ? 'Il s\'est échappé' : `${S?.worlds?.[f.from]?.boss || 'Le World Boss'} l'a relâché`); play('event'); }
+    if (f.type === 'world') { weAlert(f, f.title, f.keys?.[0], f.text); play(f.step === 'freed' ? 'capture' : 'corrupt'); }
+    if (f.type === 'revive') { alert('level', `${n} revient à la vie`, f.key, f.how); play('evolution'); }
+    if (f.type === 'revenantEnd') { alert('death', `Le sursis de ${n} est terminé`, f.key, 'Il retourne parmi les morts'); play('death'); }
+    if (f.type === 'wolfMask') { alert('level', 'Le Masque de Loup se brise', f.key, `${n} revient et ta run continue`); play('evolution'); }
+    if (f.type === 'iceCrack') { weAlert({ world: 'ice' }, `${n} tient bon`, f.key, f.left ? `Encore ${f.left} défaite${f.left > 1 ? 's' : ''} avant que la glace cède` : 'La Glace pure a volé en éclats'); play('shake'); }
+    if (f.type === 'darkin') { weAlert({ world: 'scythe' }, f.prey ? `${n} a dévoré ${names[f.prey] || f.prey}` : `${n} devient un Darkin`, f.key, f.prey ? 'Rassasié, il redevient lui-même' : 'Double XP, jusqu\'à sa prochaine défaite'); play('corrupt'); }
+    if (f.type === 'loan') { alert('level', `${f.from} te prête ${n}`, f.key, 'Pour ta prochaine partie'); play('event'); }
+    if (f.type === 'rewind') { weAlert({ world: 'time' }, 'Ta dernière partie n\'a jamais eu lieu', null, 'Le Sablier brisé tombe en poussière'); play('event'); }
     if (f.type === 'evolution') { alert('evolution', `${n} évolue !`, f.key, f.stage >= 2 ? 'Évolution finale' : 'Nouveau skin débloqué'); play('evolution'); }
     if (f.type === 'badge') { alert('badge', `Badge ${S?.tiers?.[f.tier] || f.tier} !`, null, 'Un camp de plus sur la montagne'); play('badge'); }
     if (f.type === 'void') { alert('death', 'Partie à vide', null, f.reason || 'Elle ne compte pas pour la run.'); play('warn'); }
@@ -295,8 +321,8 @@ function handleOne(f) {
   }
 }
 
-function alert(cls, text, key, sub, rocket) {
-  const d = document.createElement('div');
+function alert(cls, text, key, sub, rocket, color = null) {
+  const d = document.createElement('div'); if (color) d.style.setProperty('--wc', color);
   d.className = `panel al ${cls}`;
   d.innerHTML = `${rocket ? '<span class="r">R</span>' : key ? `<img src="${img(key)}">` : '<span class="ball" style="width:40px;height:40px"></span>'}<div>${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
   $('alert').append(d);
@@ -306,6 +332,7 @@ function alert(cls, text, key, sub, rocket) {
 
 function pct(run, key, n) {
   if (run.champions[key]) return 'possédé';
+  if (run.drowned?.includes(key)) return 'Carnet !';
   if (run.blade && Object.keys(S.lol.liveKills || {}).find((k) => S.lol.liveKills[k] > 0 && !run.champions[k]) === key) return 'Lame !';
   const r = run.rules.drops;
   let p = r.base + (n - 1) * r.perExtraKill;
@@ -315,15 +342,28 @@ function pct(run, key, n) {
   return `${Math.round(Math.min(r.max, p) * 100)} %`;
 }
 
+// une ligne sur le World Event en cours : ce qu'il faut savoir pendant la partie
+function weText(w) {
+  const nm = (k) => names[k] || k; const name = S.worlds[w.type].name; const game = `partie ${Math.min(3, w.turns.length + 1)} sur 3`;
+  if (w.ask) return `${name} : une décision t'attend dans NuzLoL`;
+  if (w.phase === 'wait') return `${name} : en attente des autres joueurs`;
+  if (w.type === 'list' && w.target) return `Contrat : ${nm(w.target)} · ${Math.min(3, S.lol.liveTakedowns?.[w.target] || 0)} sur 3 kills`;
+  if (w.type === 'scythe') return `${name} · ${nm(w.bearer)} : ${w.blue} bleue${w.blue > 1 ? 's' : ''}, ${w.red} rouge${w.red > 1 ? 's' : ''}`;
+  if (w.type === 'sun') return `${name} · ${nm(w.elu)} : cran ${w.notches} sur 3`;
+  if (w.type === 'market') return `${name} : dette de ${w.spins - w.shinies} champion${w.spins - w.shinies > 1 ? 's' : ''}`;
+  return `${name} · ${game}`;
+}
+
 function render() {
   const run = S?.run;
   const inGame = ALWAYS || ['InProgress', 'GameStart', 'Reconnect'].includes(S?.lol?.phase);
   // run finie ou absente : on cache les panneaux mais on laisse passer les cinématiques et alertes en cours
   document.body.classList.toggle('off', !(run && run.status === 'active') || S.tracking === false);
   if (!run) return;
-  const team = Object.values(run.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped').sort((a, b) => a.link - b.link);
-  const xpTo = (l) => S.xpTable[l - 1] || 1;
-  $('team').innerHTML = '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= run.rules.levels.max ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join('');
+  const team = Object.values(run.champions).filter((c) => c.status === 'team' || c.status === 'kidnapped' || c.status === 'revenant').sort((a, b) => a.link - b.link);
+  const xpTo = (l) => S.xpTable[l - 1] || 1; const capOf = (c) => run.rules.levels.max + (c.ascended ? S.ascendedLevels : 0);
+  const must = run.world?.phase === 'play' ? run.world.bearer || run.world.elu : null; $('team').style.setProperty('--wc', must ? THEMES[run.world.type].color : '');
+  $('team').innerHTML = '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : c.frozen ? 'frozen' : c.key === must ? 'must' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= capOf(c) ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join('');
   const dead = Object.values(run.champions).filter((c) => c.status === 'dead').length;
   $('info').innerHTML = `<span>${run.counters.wins}V ${run.counters.losses}D</span><span>☠ ${dead}</span>${run.lastRank ? `<span>${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${run.boost?.superBall ? '<span>🔵 Super Ball</span>' : ''}`;
   // Kills en direct + chances de drop
@@ -345,7 +385,7 @@ function render() {
   const showPick = !inGame && me;
   $('pick').style.display = showPick ? 'block' : 'none';
   if (showPick) {
-    const max = run.rules.levels.max; const pctXp = me.level >= max ? 100 : Math.round(100 * me.xp / xpTo(me.level));
+    const max = capOf(me); const pctXp = me.level >= max ? 100 : Math.round(100 * me.xp / xpTo(me.level));
     const b = me.build || {}; const forced = run.rules.build.forcedFirstGame;
     const it = (i, n) => `<img class="${n < forced && !me.buildFirstGameDone ? 'f' : ''}" src="https://ddragon.leagueoflegends.com/cdn/${cat.version}/img/item/${i.id}.png" title="${esc(i.name || '')}">`;
     const held = me.held ? S.items[me.held] : null;
@@ -365,9 +405,9 @@ function render() {
   $('capture').style.display = capTxt && inGame ? 'flex' : 'none';
   $('captureTxt').textContent = capTxt;
   const w = run.world?.phase === 'horizon' ? null : run.world; // l'approche reste silencieuse
-  $('event').classList.toggle('mist', !!w);
+  $('event').className = `panel ${w ? (w.type === 'mist' ? 'mist' : 'we') : ''}`; $('event').style.setProperty('--wc', w ? THEMES[w.type].color : '');
   $('event').style.display = run.event || w ? 'block' : 'none';
-  $('event').textContent = w ? `Brume noire : ${w.phase === 'viego' ? 'World Boss Viego, dernière partie' : `partie ${w.game + 1} sur 3`} · jauge ${w.gauge}` : run.event ? `${run.event.name} : ${run.event.text}` : '';
+  $('event').textContent = w && w.type !== 'mist' ? weText(w) : w ? `Brume noire : ${w.phase === 'viego' ? 'World Boss Viego, dernière partie' : `partie ${w.game + 1} sur 3`} · jauge ${w.gauge}` : run.event ? `${run.event.name} : ${run.event.text}` : '';
   $('hint').style.display = !inGame && S.lol.pickHint && !S.lol.pickWarning ? 'block' : 'none';
   $('hint').textContent = S.lol.pickHint || '';
   $('admin').style.display = S.profile === 'admin' && !S.lol.fake && ['ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase) ? 'block' : 'none';

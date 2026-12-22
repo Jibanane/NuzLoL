@@ -97,8 +97,12 @@ const room = new RoomClient();
 const uiClients = new Set();
 
 function snapshot() {
+  const run = store.run;
   return {
-    run: store.run,
+    run: run && { ...run, before: undefined }, // l'instantané du Sablier est lourd et inutile à l'interface
+    canRewind: !!run?.before,
+    ascendedLevels: E.ASCENDED_LEVELS,
+    locks: run ? Object.fromEntries(Object.keys(run.champions).map((k) => [k, E.worldLock(run, k)]).filter(([, why]) => why)) : {}, // champions impossibles à déplacer, et pourquoi
     trainer: store.trainer,
     history: store.history.slice(-20),
     lol: { ...lol, pickHint: lol.pick && store.run ? E.worldHint(store.run, lol.pick, ctx()) : null },

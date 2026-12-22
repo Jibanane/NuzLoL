@@ -5,7 +5,17 @@ import { ac, bus, noiseBuffer, midi } from '/audio.js';
 import { isMuted } from '/fx.js';
 
 // ambiances : la musique de base, et son remix sombre pour les World Events (plus lent, en mineur), qui se tend face au World Boss
-const MOODS = { calm: { bpm: 76, lp: 3200, wind: 0 }, mist: { bpm: 58, lp: 1900, wind: 0.05 }, boss: { bpm: 66, lp: 2600, wind: 0.07 } };
+// drums : pas de la mesure où tombe la grosse caisse ; snare, hat : idem ; toll : cloche toutes les n mesures (0 : aucune), high : cloche plus aiguë ; lead : octave du motif
+const MOODS = {
+  calm: { bpm: 76, lp: 3200, wind: 0 },
+  mist: { bpm: 58, lp: 1900, wind: 0.05, drums: [0, 3], snare: [12], hat: [], toll: 2, high: 0, lead: -12 },
+  boss: { bpm: 66, lp: 2600, wind: 0.07, drums: [0, 3, 8, 11, 14], snare: [12], hat: [], toll: 2, high: 0, lead: -12, pulse: true },
+  ice: { bpm: 50, lp: 2700, wind: 0.11, drums: [0], snare: [], hat: [], toll: 1, high: 36, lead: 0 }, // blizzard et cristaux
+  masks: { bpm: 72, lp: 2800, wind: 0.02, drums: [0, 6], snare: [], hat: [3, 6, 9, 12], toll: 4, high: 24, lead: 12 }, // boîte à musique
+  market: { bpm: 68, lp: 2200, wind: 0.02, drums: [0, 7, 10], snare: [4, 12], hat: [2, 6, 10, 14], toll: 0, high: 0, lead: -12, pulse: true }, // cabaret au bord de l'eau
+  sun: { bpm: 54, lp: 2900, wind: 0.08, drums: [0, 6, 8], snare: [], hat: [4, 12], toll: 2, high: 12, lead: 0 }, // procession dans le désert
+  time: { bpm: 60, lp: 2600, wind: 0.03, drums: [], snare: [], hat: [0, 4, 8, 12], toll: 2, high: 24, lead: 0 }, // tic, tac
+};
 let mood = 'calm', wanted = 'calm', wind = null, tone = null;
 let STEP = 60 / MOODS.calm.bpm / 4; // double-croche
 const SWING = 0.18;            // décalage des contretemps
@@ -118,26 +128,27 @@ export function setMood(m) { wanted = MOODS[m] ? m : 'calm'; if (!playing) apply
 // cloche lointaine, légèrement fausse
 function toll(t, n, vol) { [[0, 1], [12.3, 0.5], [18.9, 0.35], [27.6, 0.18]].forEach(([d, k]) => voice(t, n + d, STEP * 14 * (0.5 + k / 2), { kind: 'sine', vol: vol * k, cutoff: 3000, attack: 0.004 })); }
 function scheduleDark(i, t) {
-  const inBar = i % 16; const boss = mood === 'boss';
+  const inBar = i % 16; const boss = mood === 'boss'; const M = MOODS[mood];
   const chord = prog[bar % 4].map(dark); const root = chord[0] - 24 < 26 ? chord[0] - 12 : chord[0] - 24;
   if (inBar === 0) {
     // chœur grave : deux voix désaccordées par note, attaque lente
     for (const n of chord) for (const d of [-0.07, 0.07]) voice(t, n - 12 + d, STEP * 16, { kind: 'sawtooth', vol: 0.014, cutoff: boss ? 900 : 620, attack: STEP * 4 });
     voice(t, root, STEP * 15, { kind: 'sawtooth', vol: 0.075, cutoff: 210, attack: 0.2 });
     voice(t, root + 12, STEP * 15, { kind: 'triangle', vol: 0.07, cutoff: 500, attack: 0.08 });
-    if (bar % 2 === 0) toll(t, 48 + (chord[0] % 12), 0.05);
+    if (M.toll && bar % M.toll === 0) toll(t, 48 + M.high + (chord[0] % 12), M.high ? 0.028 : 0.05);
   }
   // demi-ton qui frotte en fin de phrase
   if (bar % 4 === 3 && inBar === 8) { voice(t, 61, STEP * 5, { kind: 'pulse', vol: 0.016, cutoff: 1100, attack: 0.3 }); voice(t + STEP * 5, 60, STEP * 4, { kind: 'pulse', vol: 0.014, cutoff: 1000, attack: 0.1 }); }
-  // battement de cœur, puis tambours quand le World Boss est là
-  if (inBar === 0 || inBar === 3) drum(t, 'kick');
-  if (boss && (inBar === 8 || inBar === 11 || inBar === 14)) drum(t, 'kick');
-  if (inBar === 12) drum(t, 'snare');
-  if (boss && inBar % 4 === 2) voice(t, root + 12, STEP * 1.4, { kind: 'sawtooth', vol: 0.05, cutoff: 420, attack: 0.005 });
+  // battement de cœur dans la brume, tambours face au World Boss, et un rythme propre à certains events
+  if (M.drums.includes(inBar)) drum(t, 'kick');
+  if (M.snare.includes(inBar)) drum(t, 'snare');
+  if (M.hat.includes(inBar)) drum(t, 'hat');
+  if (mood === 'time' && inBar % 4 === 0) voice(t, inBar % 8 ? 79 : 84, STEP * 0.4, { kind: 'triangle', vol: 0.022, cutoff: 3000, attack: 0.002 }); // tic, tac
+  if (M.pulse && inBar % 4 === 2) voice(t, root + 12, STEP * 1.4, { kind: 'sawtooth', vol: 0.05, cutoff: 420, attack: 0.005 });
   // le motif de base, une octave plus bas, en gamme sombre, avec un écho
   const mi = (bar % 2) * 16 + inBar;
   for (const n of motif) if (n.i === mi && (n.i % 4 === 0 || n.len > 1)) {
-    const note = dark(degToNote(n.deg)) - 12;
+    const note = dark(degToNote(n.deg)) + M.lead;
     voice(t, note, STEP * n.len * 2, { kind: 'pulse', vol: 0.034, cutoff: 1300, attack: 0.03, vib: 18 });
     voice(t + STEP * 3, note, STEP * n.len * 1.6, { kind: 'triangle', vol: 0.014, cutoff: 900, attack: 0.05 });
   }

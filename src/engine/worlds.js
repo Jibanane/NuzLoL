@@ -343,7 +343,7 @@ const EV = {
       w.red += red; w.blue += blue;
       Object.assign(w.turns.at(-1), { red, blue });
       const why = !mine ? `${nameOf(c.ctx, w.bearer)} n'a pas combattu : Rhaast en profite.` : !win ? 'La défaite nourrit Rhaast.' : '';
-      say(s, c, 'turn', red > blue ? 'Rhaast gagne du terrain' : 'Le porteur résiste', `${blue} âme${blue > 1 ? 's' : ''} bleue${blue > 1 ? 's' : ''}, ${red} rouge${red > 1 ? 's' : ''}. ${why}`.trim(), { keys: [w.bearer], tone: red > blue ? 'bad' : 'good' });
+      say(s, c, 'turn', red > blue ? 'Rhaast gagne du terrain' : 'Le porteur résiste', `Cette partie : ${blue} âme${blue > 1 ? 's' : ''} bleue${blue > 1 ? 's' : ''}, ${red} rouge${red > 1 ? 's' : ''}. ${why}`.trim(), { keys: [w.bearer], tone: red > blue ? 'bad' : 'good' });
       if (w.game >= GAMES || !isAlive(s.champions[w.bearer] || {})) this.finish(s, c);
     },
     finish(s, c) {

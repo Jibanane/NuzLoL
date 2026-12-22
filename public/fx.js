@@ -169,6 +169,23 @@ export const sfx = {
     pad([38, 45, 50, 53], 0, { dur: 3.4, vol: 0.05, cutoff: 700, attack: 1 });
     [74, 69, 65].forEach((n, i) => bell(n, 0.8 + i * 0.5, { dur: 2, vol: 0.035, ratio: 1.41, index: 2, pan: (i - 1) * 0.5 }));
   }, 'cine'),
+  // arrivée d'un World Boss : la même entrée sombre pour tous, avec une signature propre à chacun
+  world: (type) => play(() => {
+    whoosh(0, { dur: 2.2, from: 140, to: type === 'ice' ? 5200 : 1400, vol: 0.09, q: 0.6 });
+    const root = { ice: 45, masks: 48, death: 36, market: 43, list: 38, scythe: 37, sun: 45, time: 48, conquest: 36 }[type] ?? 40;
+    pad(({ sun: [0, 7, 12, 19], masks: [0, 7, 14, 15], time: [0, 6, 12, 18] }[type] || [0, 7, 12, 15]).map((n) => root + n), 0, { dur: 3.2, vol: 0.045, cutoff: type === 'sun' || type === 'ice' ? 1800 : 800, attack: 0.8 });
+    ({
+      ice: () => [96, 91, 87, 84].forEach((n, i) => bell(n, 0.5 + i * 0.16, { dur: 1.8, vol: 0.035, ratio: 2.76, index: 1.2, pan: (i - 1.5) * 0.4 })),
+      masks: () => [72, 75, 79, 74, 77, 82].forEach((n, i) => bell(n, 0.5 + i * 0.2, { dur: 1.1, vol: 0.045, ratio: 3, index: 0.8, pan: i % 2 ? 0.5 : -0.5 })),
+      death: () => { [0.4, 1.2, 2].forEach((t) => thump(t, { vol: 0.3, from: 90, to: 26, dur: 0.8 })); bell(48, 0.4, { dur: 3, vol: 0.06, ratio: 1.41, index: 3 }); },
+      market: () => { [55, 58, 62, 58, 55].forEach((n, i) => pluck(n, 0.4 + i * 0.22, { dur: 0.3, vol: 0.09, bright: 900 })); bell(79, 1.7, { dur: 1.6, vol: 0.05 }); },
+      list: () => { [0.4, 0.95].forEach((t) => pluck(38, t, { dur: 0.5, vol: 0.12, bright: 700, type: 'sawtooth' })); whoosh(1.4, { dur: 0.5, from: 5000, to: 300, vol: 0.09, q: 1.4 }); thump(1.85, { vol: 0.3, from: 160, to: 30, dur: 0.5 }); },
+      scythe: () => { whoosh(0.6, { dur: 0.45, from: 700, to: 7000, vol: 0.1, q: 2.5 }); [61, 60, 54].forEach((n, i) => bell(n, 1 + i * 0.22, { dur: 1.8, vol: 0.055, ratio: 1.41, index: 3.2 })); },
+      sun: () => [57, 64, 69, 73, 76].forEach((n, i) => bell(n, 0.4 + i * 0.18, { dur: 2.4, vol: 0.05, ratio: 2, index: 1.1 })),
+      time: () => { for (let i = 0; i < 7; i++) pluck(i % 2 ? 84 : 79, 0.3 + i * (0.42 - i * 0.03), { dur: 0.06, vol: 0.07, bright: 3200 }); bell(72, 2.2, { dur: 2.4, vol: 0.06, ratio: 1.41, index: 1.6 }); },
+      conquest: () => { [0.3, 0.55, 0.8, 1.3, 1.55, 1.8].forEach((t) => thump(t, { vol: 0.28, from: 130, to: 40, dur: 0.35 })); [48, 55, 60].forEach((n, i) => pluck(n, 0.8 + i * 0.5, { dur: 0.6, vol: 0.09, bright: 1100, type: 'sawtooth' })); },
+    }[type] || (() => {}))();
+  }, 'cine')(),
   // jauge de brume : le souffle, l'accord et le cœur deviennent plus graves, plus denses et plus pressants à chaque cran
   gauge: (level = 1) => play(() => {
     const L = Math.max(1, Math.min(5, level)); const dur = 1.5; const beats = 2 + L;
