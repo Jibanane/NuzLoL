@@ -29,7 +29,7 @@ Le bouton de version, en haut à droite, ouvre le patchnote. L'historique est da
 - **Mises à jour automatiques** : à chaque lancement (puis toutes les 30 min), l'app vérifie le dépôt GitHub [Jibanane/NuzLoL](https://github.com/Jibanane/NuzLoL), télécharge la nouvelle version et redémarre toute seule. Tes runs (dossier `data/`) ne sont jamais touchées. Si le dépôt passe en privé, colle un jeton GitHub (accès « Contents : Read ») dans l'onglet Règles.
 - **Niveaux gratifiants** : chaque niveau donne un ruban et un objet (Super Ball, Super Bonbon, Repousse, Honor Ball), avec une animation dédiée ; évolutions aux niveaux 5 et 10, Médaille de Maître au 10.
 - **Sac** : les objets gagnés s'utilisent depuis l'onglet Sac (Super Bonbon = +1 niveau, Super Ball = drops ×2 la partie suivante ; Honor Ball = tu choisis ta capture sur la roue ; Repousse bloque le prochain event négatif).
-- **Montagne des rangs** : ton ascension de Fer à Challenger, avec les autres joueurs du salon dessus.
+- **Montagne** : ton ascension de Fer à Maître et plus, avec les autres joueurs du salon dessus. Par défaut (Casu), ce sont les victoires de ta run qui te font grimper : 5, 10, 20, 30, 40, 50, 60 et 80. Le slider de l'Aventure la branche sur ton rang LoL (Ranked).
 - **Événements aléatoires** : Team Rocket, Centre Pokémon, Rôle imposé, Éblouissement, Super Ball, Super Bonbon, Cadeau du Prof, Hautes herbes, Rival (XP ×2).
 - **Tout est automatique** : morts, XP, level up et roue de capture (qui tourne seule après 4 s).
 - **Fiches champion** : clique sur un champion pour voir son niveau, ses stats, ses rubans, son build hérité et ses récompenses à venir.

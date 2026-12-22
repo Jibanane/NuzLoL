@@ -2,6 +2,7 @@
 // { state, effects }. L'aléatoire vient d'une graine stockée dans l'état (rejouable).
 
 import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt, TIER_FR } from './rules.js';
+import { winHeight, winTier } from '../../public/climb.js';
 import { RuleError, rand, pick, sample, weighted, log, isAlive, team, slotsUsed, nameOf, kill } from './core.js';
 import { mistCheckPick, mistBlocksPc, mistDev } from './mist.js';
 import * as W from './worlds.js';
@@ -12,7 +13,7 @@ export { worldHint, worldSelect, worldLive, worldShare, worldRoom, worldView, wo
 export { WORLDS, LIVE_WORLDS } from './worlds-info.js';
 
 // ---------- état ----------
-export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), champions, now = Date.now(), excluded = [] }) {
+export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), champions, now = Date.now(), excluded = [], climb = 'wins' }) {
   const s = {
     version: 1,
     trainer,
@@ -30,6 +31,8 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     bag: { superBall: 0, honorBall: 0, repel: 0, candy: 0 },
     boost: {},
     badges: [],
+    climb: climb === 'ranked' ? 'ranked' : 'wins', // la montagne se grimpe aux victoires (Casu) ou au rang
+    campBest: -1, // plus haut camp atteint aux victoires
     bestTier: null,
     lastRank: null,
     processed: [],
@@ -43,7 +46,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     rival: null,
     friendRivals: [],
   };
-  if (s.rules.rival.enabled) s.rival = { name: ['Kaï', 'Nova', 'Ryo', 'Lysa', 'Sven', 'Mira'][Math.floor(rand(s) * 6)], ladder: 900 };
+  if (s.rules.rival.enabled) s.rival = { name: ['Kaï', 'Nova', 'Ryo', 'Lysa', 'Sven', 'Mira'][Math.floor(rand(s) * 6)], ladder: s.climb === 'wins' ? 200 : 900 };
   s.pending.starter = { choices: offerStarters(s, champions, excluded), rerollsLeft: s.rules.starter.rerolls };
   log(s, now, 'run', `Nouvelle run. Choisis ton starter parmi ${s.pending.starter.choices.length} champions.`);
   return s;
@@ -492,9 +495,11 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
     }
   }
 
+  reachCamp(s, now, effects);
+
   // --- rival fantôme ---
   if (s.rival) {
-    const mine = ladder(s.lastRank);
+    const mine = height(s);
     const before = s.rival.ladder;
     s.rival.ladder = Math.max(0, Math.round(before + rand(s) * 60 - 22 + (mine != null ? (mine - before) * 0.06 : 0)));
     if (mine != null && before <= mine && s.rival.ladder > mine) { log(s, now, 'event', `Ton rival ${s.rival.name} te dépasse sur la montagne !`); effects.push({ type: 'rival', ahead: true, name: s.rival.name }); }
@@ -702,20 +707,49 @@ function trackRank(s, rank, now, effects, inGame = false) {
   if (t < 0) return;
   const best = s.bestTier == null ? -1 : TIERS.indexOf(s.bestTier);
   if (t > best) {
-    if (best >= 0) {
-      if (s.rules.arenas.enabled) {
-        if (s.arena) { s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier }); } // l'arène précédente est validée d'office
-        s.arena = { tier: rank.tier, since: s.counters.counted + (inGame ? 1 : 0), challenge: arenaChallenge(s, t) };
-        log(s, now, 'badge', `Arène ${rank.tier} : ${s.arena.challenge.text}`);
-        effects.push({ type: 'arena', tier: rank.tier, challenge: s.arena.challenge });
-      } else {
-        s.badges.push({ tier: rank.tier, at: now, game: s.counters.counted + 1 });
-        log(s, now, 'badge', `Nouveau badge : ${rank.tier} !`);
-        effects.push({ type: 'badge', tier: rank.tier });
-      }
-    }
+    if (best >= 0 && s.climb === 'ranked') openCamp(s, t, now, effects, s.counters.counted + (inGame ? 1 : 0));
     s.bestTier = rank.tier;
   }
+}
+
+// ---------- la montée : aux victoires (Casu) ou au rang ----------
+const height = (s) => (s.climb === 'ranked' ? ladder(s.lastRank) : winHeight(s.counters.wins));
+// Nouveau camp atteint : son arène s'ouvre, ou son badge tombe si les arènes sont coupées.
+// Un camp déjà fêté dans l'autre façon de grimper ne l'est pas deux fois.
+function openCamp(s, t, now, effects, since) {
+  const tier = TIERS[t]; const name = TIER_FR[tier];
+  if (s.arena?.tier === tier || s.badges.some((b) => b.tier === tier)) return;
+  if (s.rules.arenas.enabled) {
+    if (s.arena) { s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier }); } // l'arène précédente est validée d'office
+    s.arena = { tier, since, challenge: arenaChallenge(s, t) };
+    log(s, now, 'badge', `Arène ${name} : ${s.arena.challenge.text}`);
+    effects.push({ type: 'arena', tier, challenge: s.arena.challenge });
+  } else {
+    s.badges.push({ tier, at: now, game: since });
+    log(s, now, 'badge', `Nouveau badge : ${name} !`);
+    effects.push({ type: 'badge', tier });
+  }
+}
+// après une partie : les victoires ont-elles mené à un nouveau camp ?
+function reachCamp(s, now, effects) {
+  const t = winTier(s.counters.wins);
+  if (t <= s.campBest) return;
+  s.campBest = t;
+  if (s.climb === 'wins') openCamp(s, t, now, effects, s.counters.counted);
+}
+// Change la façon de grimper. Les camps déjà dépassés n'ouvrent pas d'arène, et le rival garde son écart avec toi.
+function switchClimb(s, mode) {
+  const was = height(s);
+  s.climb = mode;
+  s.campBest = Math.max(s.campBest ?? -1, winTier(s.counters.wins));
+  const mine = height(s);
+  if (s.rival && mine != null) s.rival.ladder = Math.max(0, Math.round(mine + (was == null ? 100 : Math.max(-300, Math.min(300, s.rival.ladder - was)))));
+}
+export function setClimb(state, mode) {
+  if (!['wins', 'ranked'].includes(mode)) throw new RuleError('Façon de grimper inconnue.');
+  const s = clone(state);
+  if (s.climb !== mode) switchClimb(s, mode);
+  return { state: s, effects: [] };
 }
 
 function arenaChallenge(s, tierIndex) {
@@ -819,7 +853,7 @@ export function setFriendRivals(state, list) {
 }
 export function updateFriendRanks(state, ranks, now = Date.now()) {
   const s = clone(state); const effects = [];
-  const mine = ladder(s.lastRank);
+  const mine = s.climb === 'ranked' ? ladder(s.lastRank) : null; // des victoires ne dépassent pas un rang
   for (const f of s.friendRivals || []) {
     if (!(f.puuid in (ranks || {}))) continue;
     const r = ranks[f.puuid]; const before = f.ladder; const after = r ? ladder(r) : null;
@@ -958,7 +992,7 @@ function rewind(s, now) {
   if (!s.before) throw new RuleError('Aucune partie à annuler : il faut avoir joué au moins une partie avec le Sablier dans ton sac, sans échange depuis.');
   if (s.world?.type === 'conquest' || s.before.world?.type === 'conquest') throw new RuleError('Impossible pendant la Conquête de Noxus : tes amis en dépendent.');
   const { before } = s;
-  const back = { ...before, log: s.log, processed: s.processed, lastRank: s.lastRank, bestTier: s.bestTier, badges: s.badges, arena: s.arena, achievements: s.achievements, account: s.account, friendRivals: s.friendRivals, rules: s.rules, rng: s.rng };
+  const back = { ...before, log: s.log, processed: s.processed, lastRank: s.lastRank, bestTier: s.bestTier, climb: s.climb, campBest: s.campBest, badges: s.badges, arena: s.arena, achievements: s.achievements, account: s.account, friendRivals: s.friendRivals, rules: s.rules, rng: s.rng };
   back.bag.hourglass = Math.max(0, (back.bag.hourglass || 0) - 1);
   log(back, now, 'item', 'Le Sablier brisé se retourne : ta dernière partie n\'a jamais eu lieu.');
   return { state: back, effects: [{ type: 'item', item: 'hourglass' }, { type: 'rewind' }] };
@@ -992,6 +1026,7 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
   switch (action) {
     case 'account': s.account = { level: Math.max(1, Math.min(500, Number(p.n) || 1)) }; break;
     case 'arenaWin': if (!s.arena) throw new RuleError('Aucune arène en cours.'); s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier, arena: true }); log(s, now, 'badge', `Arène ${s.arena.tier} validée (console).`); s.arena = null; break;
+    case 'wins': s.counters.wins = Math.max(0, s.counters.wins + (Number(p.n) || 1)); reachCamp(s, now, effects); break;
     case 'rival': if (s.rival) s.rival.ladder = Math.max(0, s.rival.ladder + (Number(p.lp) || 100)); break;
     case 'kill': if (!isAlive(need())) throw new RuleError('Déjà mort.'); kill(s, c, now, ctx, effects, 'console dev'); checkOver(s, now, effects, ctx); break;
     case 'revive': need().status = slotsUsed(s) < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; c.kidnappedBy = null; c.kidnapLeft = 0; c.corrupted = false; c.spectre = false; c.frozen = false; c.exiled = false; c.revenantLeft = 0; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
@@ -1082,5 +1117,11 @@ export function normalize(state) {
   if (!s.swiftplay) { s.swiftplay = true; const q = s.rules.queues.allowed; if (q.includes(490) && !q.includes(480)) q.push(480); }
   if (s.status === 'active') checkOver(s, Date.now(), []); // une run enregistrée avec une équipe vide retrouve une issue
   if (s.rival === undefined) s.rival = s.rules.rival.enabled ? { name: 'Kaï', ladder: Math.max(900, (ladder(s.lastRank) ?? 900) - 150) } : null;
+  // 2.3 : la montagne se grimpe aux victoires par défaut, aussi pour les runs déjà commencées
+  if (!s.climb) {
+    s.climb = 'ranked'; switchClimb(s, 'wins');
+    const won = (s.log || []).filter((l) => l.type === 'win').map((l) => l.t);
+    for (const c of Object.values(s.champions || {})) if (c.status === 'dead') c.diedWins ??= Math.max(0, s.counters.wins - won.filter((t) => t > (c.diedAt || 0)).length);
+  }
   return s;
 }

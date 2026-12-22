@@ -9,6 +9,45 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
+    version: '2.4.0', date: '22 décembre 2026', name: 'Prêt au combat',
+    theme: { sky: ['#160f33', '#6d3fb8'], land: '#1d1540', color: '#c4b5fd' },
+    stars: [
+      { ico: 'shield', name: 'Ton build dans LoL', text: 'Verrouille ton champion : ses runes sont déjà prêtes, et son build t\'attend dans la boutique.' },
+      { ico: 'bag', name: 'La Capsule Technique', text: 'Un nouvel objet qui débloque un build pour un champion qui n\'en a pas, comme ton starter.' },
+    ],
+    news: [
+      'Les runes du champion s\'importent toutes seules quand tu le verrouilles, dans une page NuzLoL.',
+      'Le build de chaque champion de l\'équipe apparaît dans la boutique en partie.',
+      'La Capsule Technique trouve son build chez un joueur croisé dans tes dernières parties, sinon elle prend des objets conseillés.',
+      'Tu la reçois au palier 10 du dresseur, ou en Cadeau du Prof.',
+      'Un bouton « Importer dans LoL » sur la fiche de chaque champion.',
+    ],
+    better: [
+      'Les nouvelles captures gardent toutes les runes de l\'adversaire, pas seulement la rune clé.',
+      'Tes pages de runes et tes ensembles d\'objets à toi ne sont jamais modifiés. L\'import se coupe dans l\'onglet Règles.',
+    ],
+    fixes: ['La fiche entoure les bons objets à construire à la première partie : les bottes ne prennent plus une place.'],
+  },
+  {
+    version: '2.3.0', date: '22 décembre 2026', name: 'Une victoire, un pas',
+    theme: { sky: ['#0b1a33', '#2f7a6b'], land: '#12263a', color: '#86efac' },
+    stars: [
+      { ico: 'mountain', name: 'La montée Casu', text: 'Chaque victoire de ta run te fait grimper. Le camp Fer est à 5 victoires, le camp Maître à 80.' },
+      { ico: 'swords', name: 'Casu ou Ranked', text: 'Un slider en haut de l\'Aventure branche la montagne sur ton rang.' },
+    ],
+    news: [
+      'La montagne se grimpe maintenant aux victoires, même sans jouer en classée. Les camps sont à 5, 10, 20, 30, 40, 50, 60 et 80 victoires.',
+      'Le mode Casu est activé pour tout le monde, runs en cours comprises. Pour retrouver ton rang et tes LP, passe le slider sur Ranked : ton choix est gardé pour tes prochaines runs.',
+      'En Casu, les arènes s\'ouvrent quand tu atteins un camp avec tes victoires. Les camps que tu avais déjà dépassés n\'en ouvrent pas.',
+    ],
+    better: [
+      'Les joueurs du salon et ton rival fantôme se comparent à toi en victoires. Tes amis LoL restent placés selon leur rang.',
+      'L\'ancien « Mode Casu » de l\'onglet Dresseur s\'appelle maintenant « Montée au niveau 30 ».',
+      'Les succès Or, Diamant et Maître demandent toujours le vrai rang en classée.',
+    ],
+    fixes: [],
+  },
+  {
     version: '2.2.0', date: '22 décembre 2026', name: 'Profils et salon',
     theme: { sky: ['#10122b', '#7a2f4f'], land: '#1c1730', color: '#f9a8d4' },
     stars: [
