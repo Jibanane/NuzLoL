@@ -2,7 +2,7 @@
 // et, en option, sur un serveur de salon pour jouer à plusieurs.
 
 import http from 'node:http';
-import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exec } from 'node:child_process';
@@ -15,6 +15,7 @@ import { Watcher } from '../lol/watcher.js';
 import { startOverlay } from './overlay.js';
 import { fitsRole } from '../data/roles.js';
 import { RoomClient } from '../sync/client.js';
+import { readSave, writeSave } from './save.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
@@ -31,22 +32,25 @@ let stateFile = fileFor(profile);
 // ---------- persistance ----------
 const EMPTY = () => ({ run: null, room: null, trainer: '', history: [], dex: {}, trophies: {}, settings: { discord: '' } });
 let store = EMPTY();
+let saveNotice = null; // sauvegarde abîmée : ce que l'interface doit dire au joueur
 async function readStore(file) {
-  try { return { ...EMPTY(), ...JSON.parse(await readFile(file, 'utf8')) }; } catch { return EMPTY(); } // premier lancement
+  const { data, notice } = await readSave(file);
+  if (notice) { saveNotice = notice; console.error(notice); }
+  return { ...EMPTY(), ...data };
 }
 let saving = Promise.resolve();
 function saveStore() {
   // le fichier et son contenu sont fixés tout de suite : changer de sauvegarde ne peut pas écrire l'une dans l'autre
   const file = stateFile, data = JSON.stringify(store);
-  saving = saving.then(async () => {
-    await mkdir(dataDir, { recursive: true });
-    await writeFile(file + '.tmp', data);
-    await rename(file + '.tmp', file);
-  }).catch((e) => console.error('Sauvegarde impossible :', e.message));
+  saving = saving.then(() => writeSave(file, data)).catch((e) => console.error('Sauvegarde impossible :', e.message));
   return saving;
 }
 
-store = await readStore(stateFile);
+try { store = await readStore(stateFile); } catch (e) {
+  // fichier bloqué par un autre programme : continuer écraserait la run avec une sauvegarde vide
+  console.error(`Impossible de lire ta sauvegarde (${e.message}). Ferme le programme qui l'utilise, puis relance NuzLoL. Rien n'a été modifié.`);
+  process.exit(1);
+}
 store.run = E.normalize(store.run);
 const catalog = await loadData(dataDir);
 const ctx = () => ({ champions: catalog.champions, names: catalog.names, excluded: room.othersChampions(), roomPlayers: store.room && room.online ? room.room?.players?.filter((p) => p.view?.status === 'active').length || 0 : 0 });
@@ -75,7 +79,7 @@ async function switchProfile(to) {
 }
 // rien de ce qui était en attente sur une sauvegarde ne doit tomber sur l'autre
 function forgetPending() {
-  pendingGame = null; lastUndo = null; trades = { incoming: [], outgoing: [] };
+  lastUndo = null; trades = { incoming: [], outgoing: [] };
   clearTimeout(spinTimer); spinTimer = null;
   if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, phase: null, pick: null });
   lol.pickWarning = null;
@@ -92,7 +96,9 @@ const overlayClients = new Set();
 async function refreshWindowMode() { if (DEMO || !watcher) return; const m = await watcher.windowMode().catch(() => null); if (m !== lol.windowMode) { lol.windowMode = m; push(); } }
 const update = { status: 'unknown', version: await currentVersion(root), latest: null, error: null, hasToken: false, repo: null };
 let trades = { incoming: [], outgoing: [] };
-let pendingGame = null; // partie dont les kills sont à saisir
+// Parties dont les kills sont à saisir, gardées dans la sauvegarde : ni un redémarrage ni une autre partie ne les efface.
+const nextPending = () => store.pendingGames?.[0] || null;
+const dropPending = () => { store.pendingGames = (store.pendingGames || []).slice(1); };
 const room = new RoomClient();
 const uiClients = new Set();
 
@@ -110,7 +116,9 @@ function snapshot() {
     worlds: E.WORLDS,
     odds: run ? E.worldOdds(run, run.rules.seasons.enabled ? seasonAt(Date.now()) : null, ctx()) : null, // chances d'un World Event après la prochaine partie
     world: store.run ? E.worldView(store.run, ctx()) : null, // ce que le panneau du World Event affiche
-    pendingGame,
+    pendingGame: nextPending(),
+    saveNotice,
+    playable: run?.status === 'active' ? E.playable(run, ctx()) : [],
     room: store.room ? { ...room.room, me: store.room.playerId, server: store.room.server, code: store.room.code, online: room.online } : null,
     catalog: { version: catalog.version },
     defaults: DEFAULT_RULES,
@@ -156,6 +164,8 @@ function pushFx(effects) {
 
 // Applique une action du moteur, sauvegarde, diffuse.
 async function apply(fn) {
+  if (!store.run) throw new E.RuleError('Lance d\'abord une run.');
+  lastUndo = null; // annuler après coup effacerait aussi ce changement (une partie, une mort…)
   const { state, effects } = fn(store.run);
   store.run = state;
   const now = Date.now();
@@ -271,24 +281,30 @@ function shareEffects(effects) {
     if (msg) room.event({ type: e.type, msg, data: { key: e.key, link: e.link, linked: !!e.linked } });
   }
 }
-room.on('feed', async (item) => {
+const levelOf = (x) => Math.max(1, Math.min(15, Math.floor(Number(x.level)) || 1));
+room.on('feed', (item) => onFeed(item).catch((e) => console.error(e)));
+async function onFeed(item) {
   if (!store.run || !store.room || item.player === store.room.playerId) return;
   const me = store.room.playerId; const d = item.data || {};
-  if (item.type === 'tradeOffer' && d.to === me) { trades.incoming.push({ ...d, from: item.player, fromName: item.name }); pushFx([{ type: 'tradeOffer', from: item.name, give: d.give, want: d.want }]); push(); return; }
+  const known = (k) => typeof k === 'string' && !!catalog.names[k]; // ce qu'envoie un ami n'est jamais cru sur parole
+  if (item.type === 'tradeOffer' && d.to === me) {
+    if (!known(d.give?.key) || !known(d.want) || trades.incoming.length >= 20) return;
+    d.give = { key: d.give.key, level: levelOf(d.give), shiny: !!d.give.shiny };
+    trades.incoming.push({ ...d, from: item.player, fromName: item.name }); pushFx([{ type: 'tradeOffer', from: item.name, give: d.give, want: d.want }]); push(); return; }
   if (item.type === 'tradeRefuse' && d.to === me) { trades.outgoing = trades.outgoing.filter((x) => x.id !== d.id); pushFx([{ type: 'tradeRefused', from: item.name }]); push(); return; }
   if (item.type === 'tradeAccept' && d.to === me) {
     const o = trades.outgoing.find((x) => x.id === d.id);
     trades.outgoing = trades.outgoing.filter((x) => x.id !== d.id);
-    if (o) { try { await apply((s) => E.tradeSwap(s, o.give.key, d.give, { from: item.name, ctx: ctx() })); } catch (e) { console.log('Échange impossible :', e.message); } }
+    if (o && known(d.give?.key)) { d.give = { key: d.give.key, level: levelOf(d.give), shiny: !!d.give.shiny }; try { await apply((s) => E.tradeSwap(s, o.give.key, d.give, { from: item.name, ctx: ctx() })); } catch (e) { console.log('Échange impossible :', e.message); } }
     return;
   }
   // Conquête de Noxus : un ami lance l'attaque, ou sa victoire libère un prisonnier
   if (item.type === 'world') {
-    const r = E.worldShare(store.run, d, { from: item.name, ctx: ctx() });
+    const r = E.worldShare(store.run, d, { from: item.name, ctx: ctx(), live: profile !== 'admin' });
     if (r) await apply(() => r);
     return;
   }
-  if (item.type === 'lend' && d.to === me) {
+  if (item.type === 'lend' && d.to === me && known(d.key)) {
     const r = E.receiveLoan(store.run, { key: d.key, from: item.name }, { ctx: ctx() });
     if (r) await apply(() => r);
     return;
@@ -296,11 +312,14 @@ room.on('feed', async (item) => {
   if (item.type === 'death' && item.data && Number.isInteger(item.data.link) && !item.data.linked && store.run.rules.multiplayer.soulLink) {
     await apply((s) => E.linkedDeath(s, item.data.link, item.name, { ctx: ctx() }));
   }
-});
-room.on('rules', async (rules) => {
-  if (rules && store.run && store.room && room.room?.host !== store.room.playerId) await apply((s) => E.updateRules(s, rules));
-});
-room.on('room', () => publishView());
+}
+// L'hôte fixe les règles : à l'arrivée dans le salon comme à chaque changement
+async function hostRules(rules) {
+  if (!rules || !store.run || !store.room || room.room?.host === store.room.playerId) return;
+  if (JSON.stringify(E.updateRules(store.run, rules).state.rules) !== JSON.stringify(store.run.rules)) await apply((s) => E.updateRules(s, rules));
+}
+room.on('rules', (rules) => hostRules(rules).catch((e) => console.error(e)));
+room.on('room', (r) => hostRules(r?.rules).then(publishView).catch((e) => console.error(e)));
 // la Conquête se termine quand tous les joueurs ont fini, ou après 48 h
 let settling = false;
 async function checkConquest() {
@@ -329,7 +348,8 @@ async function onGame(game) {
   }
   if (game.kills == null) {
     // Données live absentes (app lancée en cours de partie) : on demande les kills.
-    pendingGame = game;
+    const list = store.pendingGames || [];
+    if (!list.some((g) => String(g.gameId) === String(game.gameId))) { store.pendingGames = [...list, game].slice(-10); await saveStore(); }
     push();
     return;
   }
@@ -361,7 +381,7 @@ async function announceEnemies() {
 async function syncRank(ranks) {
   if (!store.run || profile === 'admin') return;
   const rank = [store.run.rankQueue, 420, 440].map((q) => ranks[q]).find((r) => r && fromRank(r) != null);
-  const r = rank && E.syncRank(store.run, rank, { waiting: !!pendingGame });
+  const r = rank && E.syncRank(store.run, rank, { waiting: !!nextPending() });
   if (r) await apply(() => r);
 }
 // Partie jouée avec le suivi en pause : la run n'en sait rien, seul le résumé de fin de session la montre.
@@ -381,6 +401,7 @@ let watcher = null;
 async function onSelect(sel) {
   const run = store.run;
   if (!tracking() || !run || run.status !== 'active' || sel.locked) return;
+  if (run.joker && !run.joker.lent && run.joker.selId !== sel.selId) await apply((s) => ({ state: { ...s, joker: null }, effects: [] })); // sélection précédente esquivée
   const world = E.worldSelect(run, sel, { ctx: ctx(), selId: sel.selId });
   if (world) { await apply(() => world); if (lol.pick) lol.pickWarning = E.checkPick(store.run, lol.pick, ctx()); }
   if (store.run.joker && (store.run.joker.lent || store.run.joker.selId === sel.selId)) return;
@@ -499,7 +520,7 @@ async function route(req, res, url) {
     return;
   }
   if (req.method !== 'POST') return json(res, 404, { error: 'Introuvable' });
-  const b = await readBody(req);
+  const b = (await readBody(req)) || {};
   const c = ctx();
   // Ctrl+Z : on garde l'état d'avant la dernière action « de clic » pendant 10 s
   if (p === '/api/undo') {
@@ -523,7 +544,7 @@ async function routeAction(p, b, c, res) {
       store.trainer = trainer;
       const rules = room.room?.rules && store.room && room.room.host !== store.room.playerId ? room.room.rules : b.rules;
       store.run = E.newRun({ trainer, rules, champions: catalog.champions, excluded: room.othersChampions() });
-      pendingGame = null;
+      store.pendingGames = [];
       await saveStore(); push(); publishView();
       if (store.room) room.event({ type: 'run', msg: 'lance une nouvelle run' });
       return json(res, 200, { ok: true });
@@ -671,23 +692,25 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/run/abandon': {
       if (store.run) store.history.push({ createdAt: store.run.createdAt, endedAt: Date.now(), games: store.run.counters.counted, wins: store.run.counters.wins, captures: Object.keys(store.run.champions).length, bestTier: store.run.bestTier, abandoned: true });
-      store.run = null; pendingGame = null;
+      store.run = null; store.pendingGames = [];
       await saveStore(); push();
       break;
     }
     case '/api/game/kills': {
+      const pendingGame = nextPending();
       if (!pendingGame) throw new E.RuleError('Aucune partie en attente.');
       const kills = {};
       for (const [k, v] of Object.entries(b.kills || {})) if (catalog.names[k] && Number(v) > 0) kills[k] = Math.min(50, Math.floor(Number(v)));
       const g = { ...pendingGame, kills };
-      pendingGame = null;
+      dropPending();
       await processGame(g);
       push();
       break;
     }
     case '/api/game/skip': {
+      const pendingGame = nextPending();
       if (pendingGame && store.run) { store.run.processed.push(String(pendingGame.gameId)); store.run.log.push({ t: Date.now(), type: 'void', msg: 'Partie ignorée à la main.' }); }
-      pendingGame = null; await saveStore(); push();
+      dropPending(); await saveStore(); push();
       break;
     }
     case '/api/trade/offer': {
@@ -774,9 +797,7 @@ async function runUpdate(installNow) {
   push();
 }
 // Au lancement puis toutes les 10 min : installe la mise à jour s'il y en a une (jamais pendant une partie).
-const inGame = () => ['ChampSelect', 'InProgress', 'GameStart', 'Reconnect', 'WaitingForStats'].includes(lol.phase) && !lol.fake;
-runUpdate(true);
-setInterval(() => runUpdate(!inGame()), 10 * 60 * 1000).unref();
+const inGame = () => ['ChampSelect', 'InProgress', 'GameStart', 'Reconnect', 'PreEndOfGame', 'WaitingForStats', 'EndOfGame'].includes(lol.phase) && !lol.fake;
 
 const server = http.createServer(async (req, res) => {
   // Protection : l'API locale n'accepte que les pages servies par l'app elle-même.
@@ -784,7 +805,8 @@ const server = http.createServer(async (req, res) => {
   if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) { res.writeHead(403); return res.end(); }
   const origin = req.headers.origin;
   if (req.method === 'POST' && origin && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) { res.writeHead(403); return res.end(); }
-  const url = new URL(req.url, 'http://localhost');
+  let url;
+  try { url = new URL(req.url, 'http://localhost'); } catch { res.writeHead(400); return res.end(); }
   try {
     if (url.pathname.startsWith('/api/')) return await route(req, res, url);
     const pages = { '/': 'index.html', '/overlay': 'overlay.html', '/ingame': 'ingame.html', '/overlay-test': 'overlay-test.html' };
@@ -792,28 +814,42 @@ const server = http.createServer(async (req, res) => {
     const full = path.join(root, 'public', path.normalize(file));
     if (!full.startsWith(path.join(root, 'public'))) { res.writeHead(403); return res.end(); }
     const data = await readFile(full);
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(full)] || 'application/octet-stream', 'Cache-Control': 'no-cache', 'X-Frame-Options': 'SAMEORIGIN' });
     res.end(data);
   } catch (e) {
     if (e instanceof E.RuleError) return json(res, 400, { error: e.message });
-    if (e.code === 'ENOENT') { res.writeHead(404); return res.end('Introuvable'); }
+    if (e.code === 'ENOENT' || e.code === 'EISDIR') { res.writeHead(404); return res.end('Introuvable'); }
     if (url.pathname.startsWith('/api/room')) return json(res, 502, { error: `Serveur de salon injoignable : ${e.message}` });
     console.error(e);
     json(res, 500, { error: 'Erreur interne' });
   }
 });
 
+// Déjà lancé (deuxième double-clic) : on rouvre la page au lieu de planter.
+server.on('error', async (e) => {
+  if (e.code !== 'EADDRINUSE') { console.error(`Impossible de démarrer NuzLoL : ${e.message}`); process.exit(1); }
+  const mine = await fetch(`http://127.0.0.1:${PORT}/api/catalog`, { signal: AbortSignal.timeout(3000) }).then((r) => r.json()).then((d) => Array.isArray(d.champions)).catch(() => false);
+  if (mine) { console.log('NuzLoL est déjà lancé : je rouvre sa page. Tu peux fermer cette fenêtre.'); openPage(); } else console.log(`Le port ${PORT} est déjà pris par un autre programme. Ferme-le, puis relance NuzLoL.`);
+  setTimeout(() => process.exit(mine ? 0 : 1), 500);
+});
+function openPage() {
+  if (args.includes('--no-open') || process.env.NUZLOL_NO_OPEN) return;
+  const url = `http://localhost:${PORT}`;
+  exec(process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open ${url}` : `xdg-open ${url}`, () => {});
+}
+// Une erreur imprévue s'écrit dans la fenêtre noire, elle ne ferme pas l'app en pleine partie.
+process.on('unhandledRejection', (e) => console.error(e));
+
 server.listen(PORT, '127.0.0.1', () => {
+  runUpdate(true);
+  setInterval(() => runUpdate(!inGame()), 10 * 60 * 1000).unref();
   const url = `http://localhost:${PORT}`;
   console.log(`NuzLoL ${DEMO ? '(mode démo) ' : ''}prêt : ${url}`);
   console.log(`Overlay pour OBS : ${url}/overlay`);
   console.log(`Outil de test de l'overlay : ${url}/overlay-test`);
   // l'overlay en jeu démarre tout seul avec l'appli (Windows et macOS)
   if (!process.env.NUZLOL_NO_OVERLAY && !args.includes('--no-overlay') && (process.platform === 'win32' || process.platform === 'darwin')) runOverlay();
-  if (!args.includes('--no-open') && !process.env.NUZLOL_NO_OPEN) {
-    const cmd = process.platform === 'win32' ? `start "" "${url}"` : process.platform === 'darwin' ? `open ${url}` : `xdg-open ${url}`;
-    exec(cmd, () => {});
-  }
+  openPage();
 });
 
 process.on('SIGINT', async () => { await saving; process.exit(0); });

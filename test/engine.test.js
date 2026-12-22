@@ -86,6 +86,9 @@ test('obéissance : 5 parties d’affilée puis refus', () => {
   const key = Object.keys(s.champions)[0];
   for (let i = 0; i < 5; i++) s = processGame(s, game(s, { champion: key }), { ctx }).state;
   assert.equal(s.champions[key].resting, true);
+  assert.equal(checkPick(s, key, ctx), null); // il ne reste que lui : le refuser bloquerait la run
+  const other = champions.find((c) => c.key !== key).key;
+  s = dev(s, 'add', { key: other }, { ctx }).state;
   assert.match(checkPick(s, key, ctx), /obéir/);
 });
 

@@ -34,7 +34,7 @@ const itemImg = (id) => `${DD}/${version}/img/item/${id}.png`;
 const cname = (key) => champs[key]?.name || key;
 const POS_FR = { top: 'Top', jungle: 'Jungle', middle: 'Mid', bottom: 'ADC', utility: 'Support' };
 const SOURCES = { starter: 'Starter', drop: 'Drop', wheel: 'Roue', egg: 'Œuf', trade: 'Échange', blade: 'Lame du roi déchu', mist: 'Brume noire', world: 'World Event', market: 'Le Marché', list: 'Carnet du noyé' };
-const QUEUES = { 400: 'Draft normale', 420: 'Classée Solo/Duo', 440: 'Classée Flex', 490: 'Partie rapide', 450: 'ARAM', 1700: 'Arena' };
+const QUEUES = { 400: 'Draft normale', 420: 'Classée Solo/Duo', 440: 'Classée Flex', 480: 'Partie rapide (Swiftplay)', 490: 'Partie rapide (ancienne)', 450: 'ARAM', 1700: 'Arena' };
 const PHASES = { None: 'Accueil', Lobby: 'Salon', Matchmaking: 'Recherche', ReadyCheck: 'Partie trouvée', ChampSelect: 'Sélection', GameStart: 'Chargement', InProgress: 'En partie', WaitingForStats: 'Fin de partie', PreEndOfGame: 'Fin de partie', EndOfGame: 'Fin de partie' };
 const TIERS = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER'];
 const TIER_COLORS = { IRON: '#7c7c85', BRONZE: '#b0703c', SILVER: '#c7cdd6', GOLD: '#f5c542', PLATINUM: '#3fb9a7', EMERALD: '#10b981', DIAMOND: '#60a5fa', MASTER: '#9333ea', GRANDMASTER: '#ef4444', CHALLENGER: '#fde68a' };
@@ -453,6 +453,7 @@ function banners() {
   }
   if (!run) return out.join('');
   // la roue et l'Honor Ball ne s'affichent que dans l'onglet Roulette (pastille sur l'onglet)
+  if (S.saveNotice) out.push(`<div class="banner over">⚠ <span>${esc(S.saveNotice)}</span></div>`);
   if (S.pendingGame) out.push(killsForm());
   if (run.world && run.status === 'active' && tab !== 'mountain') out.push(mist.panel(run, { compact: true }) || worlds.panel(run, { compact: true }));
   if (run.event) {
@@ -922,11 +923,11 @@ function captureCard(run, l) {
     sub = `Phase de placement : encore ${left} partie${left > 1 ? 's' : ''} où chaque victoire lance la roue.`;
     dots = Array.from({ length: r.capture.placementGames }, (_, i) => `<i class="${i < c.counted ? 'on' : ''}"></i>`).join('');
   } else if (c.captureMilestone != null && run.lastRank) {
-    const step = r.capture.lpStep; const next = (c.captureMilestone + 1) * step; const from = next - step;
+    const step = r.capture.lpStep; const next = c.captureMilestone; const from = next - step;
     pct = Math.max(0, Math.min(100, ((l - from) / step) * 100));
     title = `Palier de ${step} LP`; center = `<b>${Math.max(0, next - l)}</b><span>LP</span>`;
     sub = `Encore ${Math.max(0, next - l)} LP pour la prochaine roue (palier jamais atteint).`;
-    dots = Array.from({ length: 5 }, (_, i) => `<i class="${i < (c.captureMilestone % 5) ? 'on' : ''}"></i>`).join('');
+    dots = Array.from({ length: 5 }, (_, i) => `<i class="${i < (from / step) % 5 ? 'on' : ''}"></i>`).join('');
   } else {
     const n = r.capture.winsStep; const w = c.winsSinceCapture || 0;
     pct = (w / n) * 100; title = `${n} victoires = 1 roulette`; center = `<b>${n - w}</b><span>victoire${n - w > 1 ? 's' : ''}</span>`;
@@ -1186,7 +1187,7 @@ function rulesView() {
 }
 
 function manualView() {
-  const team = byStatus('team');
+  const team = [...new Set([...(S.playable || []), ...byStatus('team').map((c) => c.key)])].map((key) => ({ key })); // réanimés et morts de Mordekaiser compris
   const list = Object.values(champs).sort((a, b) => a.name.localeCompare(b.name));
   return `<div class="panel"><h2>Saisir une partie à la main</h2>
     <p class="muted">Si l'app n'a pas vu une partie (client fermé, partie jouée ailleurs…), ajoute-la ici.</p>

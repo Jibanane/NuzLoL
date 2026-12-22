@@ -241,7 +241,7 @@ const EV = {
       this.offer(s);
       say(s, c, 'ask', 'Un bateau accoste', 'Tahm Kench t\'offre jusqu\'à 3 tours de roue.', { tone: 'boss', first: true });
     },
-    auto: (s, a) => (a.id === 'debt' ? { keys: weakest(s, a.keys).slice(0, a.n) } : { op: 'leave' }),
+    auto: (s, a, played) => (a.id === 'debt' ? { keys: weakest(s, a.keys).sort((x, y) => (x === played) - (y === played)).slice(0, a.n) } : { op: 'leave' }), // jamais celui qui vient de jouer, sauf s'il ne reste que lui
     answer(s, a, p, c) {
       const w = s.world;
       if (a.id === 'debt') {
@@ -629,6 +629,11 @@ export function worldGuard(s, c) {
   if (s.world?.type === 'mist') { M.mistNobodyLeft(s, c.now, c.effects); return; }
   if (s.world?.type === 'death' && active(s) && !s.world.ask && !EV.death.left(s).length) EV.death.finish(s, c);
   else if (s.world && !['death', 'conquest', 'market'].includes(s.world.type) && active(s) && !s.world.ask && !team(s).length) close(s, c, { title: 'La montagne est vide', text: `${WORLDS[s.world.type].boss} n'a plus personne à tourmenter et s'en va.` });
+  // la glace ne prend jamais toute l'équipe (un lien d'âme ou un échange a pu emporter le dernier champion libre)
+  if (s.world?.type === 'ice' && active(s) && !s.world.ask && team(s).length && team(s).every((x) => x.frozen)) {
+    const f = team(s).sort((a, b) => power(b) - power(a))[0]; f.frozen = false;
+    log(s, c.now, 'world', `Lissandra laisse ${nameOf(c.ctx, f.key)} se dégager : il ne te restait plus personne.`, { key: f.key });
+  }
   if (team(s).length || s.world?.type === 'death') return;
   if (all(s).some((x) => x.status === 'pc' || x.status === 'pension')) s.pcOpen = true;
   else {
@@ -701,10 +706,11 @@ export function worldLive(state, { enemies = [] }, { now = Date.now(), ctx = {} 
 
 // ---------- salon : la Conquête de Noxus ----------
 // msg = { op: 'start' | 'free', id, … } reçu d'un ami ; views = ce que les autres joueurs publient
-export function worldShare(state, msg, { now = Date.now(), ctx = {}, from = 'Un ami' } = {}) {
+export function worldShare(state, msg, { now = Date.now(), ctx = {}, from = 'Un ami', live = false } = {}) {
   if (state.status !== 'active' || !msg?.id) return null;
   const s = structuredClone(state); const effects = []; const c = { now, ctx, effects, excluded: new Set(ctx.excluded || []) };
   if (msg.op === 'start') {
+    if (live && WORLDS.conquest.draft) return null; // pas encore en jeu : personne ne peut l'imposer au salon
     if (s.world || !s.rules.world.enabled || s.conquest?.id === msg.id || !team(s).length) return null;
     worldStart(s, 'conquest', now, ctx, [], { id: msg.id });
     arrive(s, c);

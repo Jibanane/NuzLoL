@@ -2,12 +2,13 @@
 // le commit installé) au dernier commit du dépôt, télécharge l'archive si besoin, remplace
 // ses fichiers (sans toucher à data/) puis redémarre (code de sortie 42, relancé par le .bat).
 
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename, rm, copyFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
 
 export const RESTART_CODE = 42;
-const KEEP = [/^data\//, /^node_modules\//, /^overlay\/node_modules\//, /^\.git\//];
+const STAGE = '.maj'; // dossier de préparation d'une mise à jour, effacé à la fin
+const KEEP = [/^data\//, /^\.maj\//, /^node_modules\//, /^overlay\/node_modules\//, /^\.git\//];
 
 export async function updateConfig(root, dataDir) {
   const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8'));
@@ -64,18 +65,41 @@ export async function install(conf, sha, root) {
   const r = await fetch(`https://api.github.com/repos/${conf.repo}/tarball/${sha}`, { headers: headers(conf.token), signal: AbortSignal.timeout(60000) });
   if (!r.ok) throw new Error(`Téléchargement impossible (${r.status})`);
   const files = untar(gunzipSync(Buffer.from(await r.arrayBuffer())));
-  let n = 0;
+  const n = await replaceFiles(root, files);
+  await writeFile(path.join(root, 'VERSION'), sha + '\n');
+  return n;
+}
+
+// Remplace les fichiers de l'app, tous ou aucun. Tout est d'abord écrit à côté (disque plein, coupure : rien n'a bougé),
+// puis mis en place d'un coup ; si un seul fichier résiste (antivirus, fichier ouvert), les anciens reviennent.
+export async function replaceFiles(root, files) {
+  const stage = path.join(root, STAGE);
+  const todo = [];
   for (const f of files) {
     const rel = f.path.split('/').slice(1).join('/'); // retire le dossier racine de l'archive
     if (!rel || KEEP.some((re) => re.test(rel))) continue;
     const dest = path.resolve(root, rel);
     if (!dest.startsWith(path.resolve(root) + path.sep)) continue; // jamais hors du dossier de l'app
-    await mkdir(path.dirname(dest), { recursive: true });
-    await writeFile(dest, f.data);
-    n++;
+    const old = await readFile(dest).catch((e) => { if (e.code === 'ENOENT') return null; throw e; });
+    if (old?.equals(f.data)) continue; // identique : on n'y touche pas
+    todo.push({ dest, data: f.data, isNew: !old, tmp: path.join(stage, 'new', String(todo.length)), bak: path.join(stage, 'old', String(todo.length)) });
   }
-  await writeFile(path.join(root, 'VERSION'), sha + '\n');
-  return n;
+  if (!files.some((f) => /^[^/]+\/src\/app\/main\.js$/.test(f.path))) throw new Error('Archive de mise à jour incomplète.');
+  await rm(stage, { recursive: true, force: true });
+  const done = [];
+  try {
+    await mkdir(path.join(stage, 'new'), { recursive: true });
+    await mkdir(path.join(stage, 'old'), { recursive: true });
+    for (const t of todo) { await writeFile(t.tmp, t.data); if (!t.isNew) await copyFile(t.dest, t.bak); }
+    for (const t of todo) { await mkdir(path.dirname(t.dest), { recursive: true }); await rename(t.tmp, t.dest); done.push(t); }
+  } catch (e) {
+    let lost = false;
+    for (const t of done.reverse()) await (t.isNew ? rm(t.dest, { force: true }) : copyFile(t.bak, t.dest)).catch(() => { lost = true; });
+    if (!lost) await rm(stage, { recursive: true, force: true }).catch(() => null);
+    throw new Error(`Mise à jour annulée, l'ancienne version reste en place (${e.message}).`);
+  }
+  await rm(stage, { recursive: true, force: true }).catch(() => null);
+  return todo.length;
 }
 
 // Vérifie et installe ; renvoie { status, ... } pour l'interface.

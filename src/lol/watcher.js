@@ -10,10 +10,11 @@ const QUEUE_TYPES = { RANKED_SOLO_5x5: 420, RANKED_FLEX_SR: 440 };
 const RANK_QUEUE = { 420: 'RANKED_SOLO_5x5', 440: 'RANKED_FLEX_SR' };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const ALIAS = { FiddleSticks: 'Fiddlesticks' }; // orthographe du jeu -> celle de Data Dragon
 export function rawToKey(raw) {
   // "game_character_displayname_MonkeyKing" -> "MonkeyKing"
   const m = /displayname_(.+)$/.exec(raw || '');
-  return m ? m[1] : null;
+  return m ? ALIAS[m[1]] || m[1] : null;
 }
 
 function rankOf(ranked, queueId) {
@@ -198,6 +199,8 @@ export class Watcher extends EventEmitter {
     if (!eog || !eog.gameId || String(eog.gameId) === this.lastDone) return;
     this.lastDone = String(eog.gameId);
     const g = this.game || { events: new Map() };
+    // app ouverte sur l'écran de fin : sans la file, une ARAM ou une partie perso serait comptée
+    if (g.queueId == null) g.queueId = (await this.lcu.session().catch(() => null))?.gameData?.queue?.id ?? null;
     this.game = { stage: 'done', events: new Map() };
     this.lastPick = null;
     this.emit('game', await this.buildGame(eog, g));

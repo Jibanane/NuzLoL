@@ -37,6 +37,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     trainerClaimed: [],
     arena: null,
     world: null, // World Event en cours (voir worlds.js)
+    swiftplay: true, // la file 480 est déjà dans ses règles
     smallSince: false, // un petit event est tombé depuis le dernier World Event
     blade: false, // Lame du roi déchu activée
     rival: null,
@@ -201,6 +202,7 @@ export function move(state, key, to, { now = Date.now(), ctx } = {}) {
 }
 
 export function closePc(state) {
+  if (!team(state).length) throw new RuleError('Ton équipe est vide : sors d\'abord un champion du PC.');
   const s = clone(state);
   s.pcOpen = false;
   return { state: s, effects: [] };
@@ -229,7 +231,8 @@ export function checkPick(state, key, ctx) {
   if (c.status === 'kidnapped' && W.captorName(c)) return `${n} est prisonnier de ${W.captorName(c)} : partie à vide.`;
   if (c.status === 'kidnapped') return `${n} est kidnappé par la Team One : partie à vide.`;
   if (c.status !== 'team') return `${n} n'est pas dans ton équipe (${c.status === 'pc' ? 'PC' : 'pension'}) : partie à vide.`;
-  if (c.resting) return `${n} refuse d'obéir (trop de parties d'affilée) : partie à vide.`;
+  // fatigué, sauf s'il ne reste que lui : sinon plus aucune partie ne pourrait compter
+  if (c.resting && Object.values(state.champions).some((x) => x.key !== key && !x.resting && checkPick(state, x.key, ctx) === null)) return `${n} refuse d'obéir (trop de parties d'affilée) : partie à vide.`;
   return mistCheckPick(state, key, ctx);
 }
 
@@ -282,8 +285,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
     if (r.voidGames.penaltyKillRandom) {
       const alive = team(s);
       if (alive.length) kill(s, pick(s, alive), now, ctx, effects, 'pénalité hors équipe');
-      checkOver(s, now, effects, ctx);
     }
+    checkOver(s, now, effects, ctx); // une équipe vide ne doit jamais rester sans issue
     return { state: s, effects };
   }
 
@@ -943,7 +946,7 @@ function rewind(s, now) {
   if (s.world?.type === 'conquest' || s.before.world?.type === 'conquest') throw new RuleError('Impossible pendant la Conquête de Noxus : tes amis en dépendent.');
   const { before } = s;
   const back = { ...before, log: s.log, processed: s.processed, lastRank: s.lastRank, bestTier: s.bestTier, badges: s.badges, arena: s.arena, achievements: s.achievements, account: s.account, friendRivals: s.friendRivals, rules: s.rules, rng: s.rng };
-  back.bag.hourglass--;
+  back.bag.hourglass = Math.max(0, (back.bag.hourglass || 0) - 1);
   log(back, now, 'item', 'Le Sablier brisé se retourne : ta dernière partie n\'a jamais eu lieu.');
   return { state: back, effects: [{ type: 'item', item: 'hourglass' }, { type: 'rewind' }] };
 }
@@ -1062,6 +1065,9 @@ export function normalize(state) {
   s.blade ??= false;
   s.friendRivals ||= [];
   s.favorite ??= null;
+  // la partie rapide s'appelle maintenant Swiftplay (file 480) : ajoutée une fois aux runs qui comptaient l'ancienne
+  if (!s.swiftplay) { s.swiftplay = true; const q = s.rules.queues.allowed; if (q.includes(490) && !q.includes(480)) q.push(480); }
+  if (s.status === 'active') checkOver(s, Date.now(), []); // une run enregistrée avec une équipe vide retrouve une issue
   if (s.rival === undefined) s.rival = s.rules.rival.enabled ? { name: 'Kaï', ladder: Math.max(900, (ladder(s.lastRank) ?? 900) - 150) } : null;
   return s;
 }
