@@ -56,7 +56,7 @@ export const THEMES = {
   ice: { color: '#7dd3fc', puff: ['240,249,255', '125,185,225', '50,90,140'], tint: ['12,34,70', '186,230,253'], thick: 0.65, snow: 'blizzard', mood: ['ice', 'iceBoss'], land: { top: [232, 243, 255], amt: 0.84, tree: ['#dbeafe', '#f8fafc'] } },
   masks: { color: '#c4b5fd', puff: ['221,214,254', '110,95,180', '45,36,95'], tint: ['24,18,58', '167,139,250'], thick: 0.45, snow: 'petals', mood: ['masks', 'masksBoss'], land: { top: [96, 76, 158], amt: 0.46, tree: ['#c05fae', '#8f4aa3'] } },
   death: { color: '#a3e635', puff: ['190,220,120', '70,95,60', '22,32,30'], tint: ['8,16,18', '132,170,60'], thick: 0.85, snow: 'souls', mood: ['death', 'deathBoss'], land: { top: [52, 66, 46], amt: 0.7, dead: true } },
-  market: { color: '#fbbf24', puff: ['190,200,150', '90,110,95', '40,55,55'], tint: ['22,24,16', '200,150,60'], thick: 0.5, snow: 'fireflies', mood: ['market', 'marketBoss'], land: { top: [84, 100, 62], amt: 0.4, tree: ['#4f7a35', '#3c6130'] } },
+  market: { color: '#fbbf24', puff: ['190,200,150', '90,110,95', '40,55,55'], tint: ['22,24,16', '200,150,60'], thick: 0.16, snow: 'fireflies', mood: ['market', 'marketBoss'], land: { top: [84, 100, 62], amt: 0.4, tree: ['#4f7a35', '#3c6130'] } },
   list: { color: '#f87171', puff: ['150,170,185', '62,84,104', '20,34,50'], tint: ['8,18,34', '120,30,40'], thick: 0.7, snow: 'rain', mood: ['mist', 'boss'] },
   scythe: { color: '#fb7185', puff: ['254,150,150', '150,40,55', '60,14,26'], tint: ['34,6,14', '244,63,94'], thick: 0.55, snow: 'embers', mood: ['boss', 'boss'] },
   sun: { color: '#fcd34d', puff: ['254,240,170', '210,160,70', '120,80,30'], tint: ['40,24,4', '251,191,36'], thick: 0.35, snow: 'sand', mood: ['sun', 'sun'] },

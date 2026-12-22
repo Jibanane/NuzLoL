@@ -514,7 +514,10 @@ export function createVoxelMountain() {
   }
   // décor lointain de l'event, derrière la montagne
   function backdrop(t) {
-    const k = fog.over; if (k < 0.01) return; const X = LW * 0.73 + (raw(0, 0, 0)[0] - pf[0]) * zoom, Y = LH * 0.17 + (zoom - 1) * 18; const still = reduce.matches;
+    const k = fog.over; if (k < 0.01) return;
+    // les lunes restent haut dans le coin du ciel, même en zoomant : la montagne ne passe jamais devant
+    const moon = fog.type === 'market' || fog.type === 'death';
+    const X = moon ? LW * 0.88 : LW * 0.73 + (raw(0, 0, 0)[0] - pf[0]) * zoom, Y = moon ? LH * 0.12 : LH * 0.17 + (zoom - 1) * 18; const still = reduce.matches;
     g.globalAlpha = k;
     const glow = (r, a) => { const l = g.createRadialGradient(X, Y, 1, X, Y, r); l.addColorStop(0, `${theme().color}${a}`); l.addColorStop(1, `${theme().color}00`); g.fillStyle = l; g.fillRect(X - r, Y - r, r * 2, r * 2); };
     const disc = (r, col) => { g.fillStyle = col; for (let y = -r; y <= r; y += 2) { const w = Math.floor(Math.sqrt(r * r - y * y) / 2) * 2; g.fillRect(Math.round(X - w), Math.round(Y + y), w * 2, 2); } };
@@ -541,7 +544,7 @@ export function createVoxelMountain() {
       const base = LH * 0.62 + (zoom - 1) * 26; for (let q = 0; q < 15; q++) { const w = 14 + (q * 7) % 13, h = 46 + (q * 37) % 62, x = Math.round(((q * 43 - angle * 26) % (LW + 60) + LW + 60) % (LW + 60) - 30); g.fillStyle = '#0c1712'; g.fillRect(x, base - h, w, h + 60); g.fillRect(x + 3, base - h - 7, w - 6, 7); g.fillRect(x + (w >> 1) - 1, base - h - 16, 2, 10); if (still || Math.sin(t / 900 + q * 2) > -0.4) { g.fillStyle = '#84cc16'; g.fillRect(x + 4, base - h + 9, 2, 4); g.fillRect(x + w - 6, base - h + 20, 2, 4); } }
     } else if (fog.type === 'market') { // pleine lune sur le fleuve
       glow(100, '38'); disc(26, '#b98a3a'); disc(23, '#fde68a'); g.fillStyle = '#eacb6a'; g.fillRect(Math.round(X) - 12, Math.round(Y) - 6, 8, 6); g.fillRect(Math.round(X) + 5, Math.round(Y) + 4, 6, 5); g.fillRect(Math.round(X) - 2, Math.round(Y) + 11, 5, 3);
-      for (let q = 0; q < 16; q++) { const y = LH * 0.7 + q * 7 + (zoom - 1) * 20, w = 10 + q * 3 + (still ? 0 : Math.sin(t / 500 + q * 1.3) * 7); g.fillStyle = `rgba(253,230,138,${k * (0.3 - q * 0.014)})`; g.fillRect(Math.round(X - w + (still ? 0 : Math.sin(t / 700 + q) * 4)), Math.round(y), Math.round(w * 2), 2); }
+      for (let q = 0; q < 16; q++) { const y = LH * 0.7 + q * 7 + (zoom - 1) * 20, w = 10 + q * 3 + (still ? 0 : Math.sin(t / 500 + q * 1.3) * 7); g.fillStyle = `rgba(253,230,138,${k * (0.2 - q * 0.011)})`; g.fillRect(Math.round(X - w + (still ? 0 : Math.sin(t / 700 + q) * 4)), Math.round(y), Math.round(w * 2), 2); }
     }
     g.globalAlpha = 1;
     if ((fog.type === 'conquest' || fog.type === 'death') && !still) for (let q = 0; q < 7; q++) { // corbeaux
