@@ -183,14 +183,17 @@ test('pendant la brume : ni fatigue, ni négligence, ni autre event', () => {
   assert.equal(s.event, null); assert.equal(s.champions[idle].status, 'team'); assert.equal(s.champions[c.key].resting, false);
 });
 
-test('déclenchement : jamais avec moins de 4 champions, ni avant le délai', () => {
-  const rules = { ...base, events: { enabled: true, chance: 0 }, world: { chance: 1, cooldown: 2, pool: ['mist'] } };
+test('déclenchement : jamais avec moins de 4 champions, ni avant un petit event', () => {
+  const rules = { ...base, events: { enabled: true, chance: 0 }, world: { chance: 1, pool: ['mist'] } };
   let s = six(rules, 3, 3);
   for (let i = 0; i < 4; i++) s = play(s, 'Ahri', true).state;
   assert.equal(s.world, null);
   s = six(rules);
-  s = play(s, 'Ahri', true).state; assert.equal(s.world, null);
-  s = play(s, 'Ahri', true).state; assert.equal(s.world.phase, 'horizon');
+  s = play(s, 'Ahri', true).state; assert.equal(s.world.phase, 'horizon'); // petits events coupés : la condition saute
+  s = six({ ...rules, events: { enabled: true, chance: 1e-9, pool: ['superBall'] } });
+  for (let i = 0; i < 4; i++) { assert.equal(s.world, null); assert.ok(!s.smallSince); s = play(s, 'Ahri', true).state; }
+  assert.equal(s.smallSince, true); assert.equal(s.world, null); // le petit event garanti est tombé à la 4e partie
+  s = play(s, 'Ahri', true).state; assert.equal(s.world.phase, 'horizon'); assert.equal(s.smallSince, false);
 });
 
 test('équipe vide mais PC occupé : la brume se lève et le PC s\'ouvre', () => {
@@ -247,7 +250,7 @@ test('légendaires : ni drop ni roue, seulement les World Events (sauf règle d�
 
 test('rythme : les runs restées sur l\'ancien réglage passent au nouveau, un réglage personnel est gardé', () => {
   const old = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, world: undefined, mist: { enabled: true, chance: 0.03, minTeam: 4, cooldown: 20 } } }));
-  assert.deepEqual([old.rules.world.chance, old.rules.world.cooldown], [0.5, 4]);
+  assert.deepEqual([old.rules.world.chance, old.rules.world.minTeam], [0.4, 4]);
   const own = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, world: undefined, mist: { enabled: true, chance: 0.1, minTeam: 4, cooldown: 20 } } }));
-  assert.deepEqual([own.rules.world.chance, own.rules.world.cooldown], [0.1, 20]);
+  assert.deepEqual([own.rules.world.chance, own.rules.world.minTeam], [0.1, 4]);
 });

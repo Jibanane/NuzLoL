@@ -1,4 +1,5 @@
 // Brume noire côté interface : panneau de suivi, tutoriel, cinématiques et section de la console admin.
+import { edge, skinOf } from '/stages.js';
 import { ico, itemIco } from '/icons.js';
 import { VIEGO, VIEGO_PAL } from '/viego.js';
 
@@ -36,12 +37,12 @@ export function gaugeTube(from, to) {
 
 // ---------- fenêtre de tutoriel ----------
 // Partagée par tous les World Events : steps = [{title, text, cards?}], vis = une illustration par page, color = teinte de l'event.
-export function tutoWindow({ steps, vis, sfx, esc, color = null, onPage = null }) {
+export function tutoWindow({ steps, vis, sfx, esc, type = null, color = null, onPage = null }) {
   document.getElementById('weTuto')?._close();
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   return new Promise((done) => {
     const m = document.createElement('div'); m.id = 'weTuto'; if (color) { m.className = 'we'; m.style.setProperty('--wc', color); } m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Tutoriel du World Event');
-    m.innerHTML = `<div class="wt-veil">${FOG}</div><div class="wt-box"><div class="wt-fog">${FOG}<div class="wt-glow"></div></div>${Array.from({ length: 10 }, (_, n) => `<span class="wt-ash" style="left:${5 + n * 10}%;animation-delay:${-n * 0.83}s;animation-duration:${6 + (n * 7) % 5}s"></span>`).join('')}<div class="wt-page"></div>
+    m.innerHTML = `<div class="wt-veil">${FOG}</div><div class="wt-box ${type ? skinOf(type) : ''}"><div class="wt-fog">${FOG}<div class="wt-glow"></div></div>${Array.from({ length: 10 }, (_, n) => `<span class="wt-ash" style="left:${5 + n * 10}%;animation-delay:${-n * 0.83}s;animation-duration:${6 + (n * 7) % 5}s"></span>`).join('')}${type ? edge(type) : ''}<div class="wt-page"></div>
       <div class="wt-nav"><button class="wt-b" data-wt="end">Passer</button><div class="wt-dots">${steps.map((s, n) => `<button data-wt="${n}" aria-label="${esc(s.title)}"></button>`).join('')}</div><button class="wt-b" data-wt="prev">Retour</button><button class="wt-b main" data-wt="next">Suivant</button></div></div>`;
     const box = m.querySelector('.wt-box'), page = m.querySelector('.wt-page'), $w = (k) => m.querySelector(`[data-wt="${k}"]`);
     let i = 0, busyPage = false, over = null;
@@ -84,7 +85,7 @@ export function mistEnding(g) {
   return { cls: 'lose', title: 'Viego l\'emporte', text: `Aucune récompense, les fragments disparaissent et ${g} champions sont enlevés pour ${g} parties. Les porteurs de fragment sont protégés, et il t'en reste toujours au moins un.` };
 }
 
-export function createMist({ busy, esc, img, cname, cine, sfx, burst, showWheel, toast, state }) {
+export function createMist({ trophies, busy, esc, img, cname, cine, sfx, burst, showWheel, toast, state }) {
   const pic = (k, cls = '', tag = '') => `<span class="mpic ${cls}" data-action="detail" data-key="${esc(k)}"><img src="${img(k)}" alt=""><b>${esc(cname(k))}</b>${tag ? `<small>${esc(tag)}</small>` : ''}</span>`;
   fogTexture();
   const list = (ks, last = 'et') => { const n = ks.map(cname); return n.length > 1 ? `${n.slice(0, -1).join(', ')} ${last} ${n.at(-1)}` : n[0] || ''; };
@@ -149,7 +150,7 @@ export function createMist({ busy, esc, img, cname, cine, sfx, burst, showWheel,
     return `<section class="panel mistpanel ph-${w.phase}">${FOG}<div class="mhead"><div class="mtitle"><h2>World Event</h2><p>La Brume noire</p></div>
         <div class="mgauge g${Math.min(3, g.to)}"><div class="mgl"><span>Jauge de brume</span><b>${g.to}</b><button class="mhelp" data-action="mistTuto" aria-label="Revoir l'explication du World Event" title="Comment ça marche ?">?</button></div>${gaugeTube(g.from, g.to)}</div></div>
       ${trail(w)}
-      <div class="mstory">${story(run, bad).map((x) => `<p>${x}</p>`).join('')}${must.length ? `<div class="mpics">${must.map((k) => pic(k, 'bad')).join('')}</div>` : ''}</div></section>`;
+      <div class="mstory">${story(run, bad).map((x) => `<p>${x}</p>`).join('')}${must.length ? `<div class="mpics">${must.map((k) => pic(k, 'bad')).join('')}</div>` : ''}</div>${trophies('mist')}</section>`;
   }
 
   // ---------- tutoriel ----------

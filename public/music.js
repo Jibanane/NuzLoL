@@ -10,9 +10,11 @@ const MOODS = {
   calm: { bpm: 76, lp: 3200, wind: 0 },
   mist: { bpm: 58, lp: 1900, wind: 0.05, drums: [0, 3], snare: [12], hat: [], toll: 2, high: 0, lead: -12 },
   boss: { bpm: 66, lp: 2600, wind: 0.07, drums: [0, 3, 8, 11, 14], snare: [12], hat: [], toll: 2, high: 0, lead: -12, pulse: true },
-  ice: { bpm: 50, lp: 2700, wind: 0.11, drums: [0], snare: [], hat: [], toll: 1, high: 36, lead: 0 }, // blizzard et cristaux
-  masks: { bpm: 72, lp: 2800, wind: 0.02, drums: [0, 6], snare: [], hat: [3, 6, 9, 12], toll: 4, high: 24, lead: 12 }, // boîte à musique
-  market: { bpm: 68, lp: 2200, wind: 0.02, drums: [0, 7, 10], snare: [4, 12], hat: [2, 6, 10, 14], toll: 0, high: 0, lead: -12, pulse: true }, // cabaret au bord de l'eau
+  // ceux-ci ont leur propre arrangement (REMIX, plus bas) ; la version « Boss » joue à la dernière partie. bar : pas par mesure (12 = valse)
+  ice: { bpm: 48, lp: 5200, wind: 0.12, remix: 'ice' }, iceBoss: { bpm: 56, lp: 5200, wind: 0.15, remix: 'ice', tense: true },
+  masks: { bpm: 104, lp: 4200, wind: 0.02, bar: 12, remix: 'masks' }, masksBoss: { bpm: 118, lp: 4200, wind: 0.04, bar: 12, remix: 'masks', tense: true },
+  death: { bpm: 56, lp: 2600, wind: 0.05, remix: 'death' }, deathBoss: { bpm: 64, lp: 3000, wind: 0.07, remix: 'death', tense: true },
+  market: { bpm: 108, lp: 3400, wind: 0.015, swing: 0.32, remix: 'market' }, marketBoss: { bpm: 122, lp: 3400, wind: 0.015, swing: 0.32, remix: 'market', tense: true },
   sun: { bpm: 54, lp: 2900, wind: 0.08, drums: [0, 6, 8], snare: [], hat: [4, 12], toll: 2, high: 12, lead: 0 }, // procession dans le désert
   time: { bpm: 60, lp: 2600, wind: 0.03, drums: [], snare: [], hat: [0, 4, 8, 12], toll: 2, high: 24, lead: 0 }, // tic, tac
 };
@@ -154,7 +156,64 @@ function scheduleDark(i, t) {
   }
 }
 
+// ---------- remix propres aux events ----------
+// Toujours les accords et le motif de la musique de base, en mineur, mais joués par un autre orchestre à chaque fois.
+// n : pas dans la mesure, t : heure du pas, x : { chord, root, tense, note } ; note : la note du motif qui tombe sur ce pas
+const glass = (t, n, dur, vol) => { voice(t, n, dur, { kind: 'sine', vol, cutoff: 9000, attack: 0.004 }); voice(t, n + 19.02, dur * 0.5, { kind: 'sine', vol: vol * 0.3, cutoff: 9000, attack: 0.002 }); };
+const REMIX = {
+  // Lissandra : verre et souffle. Presque pas de rythme, des cristaux qui tombent, une note tenue tout en haut
+  ice(n, t, { chord, root, tense, note }) {
+    if (n === 0) {
+      voice(t, root, STEP * 16, { kind: 'sine', vol: 0.07, cutoff: 300, attack: 0.4 });
+      for (const c of chord) for (const d of [-0.05, 0.06]) voice(t, c + 12 + d, STEP * 17, { kind: 'triangle', vol: 0.011, cutoff: 2200, attack: STEP * 5 });
+      if (bar % 2 === 0) voice(t, chord[3] + 24, STEP * 20, { kind: 'sine', vol: 0.012, cutoff: 9000, attack: STEP * 8, vib: 10 });
+    }
+    if (n >= 8 && n % 2 === 0) glass(t, chord[3 - ((n - 8) / 2)] + 24, STEP * 7, 0.019);
+    if (note) { glass(t, note + 12, STEP * 8, 0.034); glass(t + STEP * 3, note + 12, STEP * 6, 0.011); }
+    if (tense) { if (n === 0 || n === 3) drum(t, 'kick'); if (n % 2) voice(t, root + 12, STEP * 0.8, { kind: 'sawtooth', vol: 0.03, cutoff: 380, attack: 0.01 }); }
+  },
+  // Kindred : une valse de boîte à musique (Agneau) ; un violoncelle lui répond une mesure sur deux (Loup)
+  masks(n, t, { chord, root, tense, note }) {
+    const box = (at, m, vol) => { voice(at, m, STEP * 5, { kind: 'sine', vol, cutoff: 8000, attack: 0.002 }); voice(at, m + 24, STEP * 2, { kind: 'triangle', vol: vol * 0.22, cutoff: 8000, attack: 0.001 }); };
+    if (n === 0) { voice(t, root + 12, STEP * 9, { kind: 'triangle', vol: 0.1, cutoff: 700, attack: 0.01 }); drum(t, 'kick'); }
+    if (n === 4 || n === 8) chord.slice(1).forEach((c, k) => box(t + k * 0.012, c + 12, 0.015));
+    if (note) box(t, note + 12, 0.05);
+    if (bar % 2 && n === 2) { const g = chord[0] - 12; voice(t, g - 1, STEP * 2, { kind: 'sawtooth', vol: 0.026, cutoff: 700, attack: 0.05 }); voice(t + STEP * 1.6, g, STEP * 8, { kind: 'sawtooth', vol: tense ? 0.05 : 0.034, cutoff: tense ? 1100 : 750, attack: 0.06, vib: 22 }); }
+    if (tense ? n % 2 === 0 : n === 10 || (n === 6 && bar % 2)) voice(t, 38 + (n % 4), STEP * 0.7, { kind: 'sine', vol: 0.11, cutoff: 500, attack: 0.002 }); // tambour de peau
+    if (tense && (n === 4 || n === 8)) drum(t, 'hat');
+  },
+  // Mordekaiser : orgue et chœur d'hommes, enclume, marche lente
+  death(n, t, { chord, root, tense, note }) {
+    if (n === 0) {
+      for (const c of chord.slice(0, 3)) { voice(t, c - 12, STEP * 15.5, { kind: 'square', vol: 0.013, cutoff: 1100, attack: 0.06 }); voice(t, c, STEP * 15.5, { kind: 'square', vol: 0.007, cutoff: 1500, attack: 0.08 }); for (const d of [-0.09, 0.08]) voice(t, c - 12 + d, STEP * 16, { kind: 'sawtooth', vol: 0.012, cutoff: 520, attack: STEP * 3, vib: 14 }); }
+      voice(t, root, STEP * 15, { kind: 'sawtooth', vol: 0.09, cutoff: 190, attack: 0.05 });
+      if (bar % 4 === 0) toll(t, 36 + (chord[0] % 12), 0.075);
+    }
+    if ([0, 6, 8, ...(tense ? [3, 11, 14] : [])].includes(n)) { drum(t, 'kick'); voice(t, 31, STEP * 1.6, { kind: 'sine', vol: 0.12, cutoff: 300, attack: 0.002 }); }
+    if (n === 4 || n === 12) { drum(t, 'snare'); [83.4, 90.7, 95.1].forEach((m, k) => voice(t, m, 0.22 - k * 0.05, { kind: 'square', vol: 0.008, cutoff: 7000, attack: 0.001 })); } // enclume
+    if (note) { voice(t, note - 24, STEP * 4, { kind: 'sawtooth', vol: 0.055, cutoff: tense ? 1100 : 760, attack: 0.04, vib: 10 }); voice(t, note - 12, STEP * 4, { kind: 'sawtooth', vol: 0.015, cutoff: 900, attack: 0.06 }); }
+  },
+  // Tahm Kench : petit orchestre de cabaret sur le fleuve, contrebasse qui marche, accordéon à contretemps
+  market(n, t, { chord, root, tense, note }) {
+    const walk = [root, chord[1] - 12 < root + 12 ? chord[1] - 12 : chord[1] - 24, root + 7, dark(prog[(bar + 1) % 4][0]) - 24 - 1];
+    if (n % 4 === 0) { let b = walk[n / 4]; while (b < 31) b += 12; while (b > 48) b -= 12; voice(t, b, STEP * 2.6, { kind: 'triangle', vol: 0.15, cutoff: 620, attack: 0.006 }); drum(t, 'hat'); }
+    if (n % 4 === 3) drum(t, 'hat');
+    if (n === 4 || n === 12) drum(t, 'snare');
+    if (n === 0 || (tense && n === 8)) drum(t, 'kick');
+    if (n % 4 === 2) chord.slice(1).forEach((c, k) => { voice(t, c + 0.06, STEP * 1.1, { kind: 'pulse', vol: 0.016, cutoff: 2100, attack: 0.012 }); if (k === 2) voice(t, c + 12, STEP, { kind: 'pulse', vol: 0.007, cutoff: 2600, attack: 0.012 }); });
+    if (note) { voice(t - STEP * 0.35 > ac().currentTime ? t - STEP * 0.35 : t, note - 13, STEP * 0.4, { kind: 'pulse', vol: 0.022, cutoff: 1500, attack: 0.01 }); voice(t, note - 12, STEP * 3, { kind: 'pulse', vol: 0.045, cutoff: 1700, attack: 0.02, vib: 26 }); } // clarinette
+    if (bar % 4 === 3 && n === 14) { voice(t, 38, STEP * 1.8, { kind: 'sawtooth', vol: 0.05, cutoff: 420, attack: 0.02, vib: 90 }); } // un crapaud au loin
+    if (tense && n % 8 === 6) voice(t, root - 1 < 28 ? root + 11 : root - 1, STEP * 1.6, { kind: 'sawtooth', vol: 0.05, cutoff: 360, attack: 0.02 });
+  },
+};
+function scheduleRemix(n, t) {
+  const M = MOODS[mood]; const len = M.bar || 16; const chord = prog[bar % 4].map(dark); let root = chord[0] - 24; if (root < 26) root += 12;
+  const m = motif.find((q) => Math.floor((q.i * len) / 16) === (bar % 2) * len + n && (q.i % 4 === 0 || q.len > 1));
+  REMIX[M.remix](n, t, { chord, root, tense: !!M.tense, note: m ? dark(degToNote(m.deg)) : 0 });
+}
+
 function schedule(i, t) {
+  if (MOODS[mood].remix) return scheduleRemix(i, t);
   if (mood !== 'calm') return scheduleDark(i, t);
   const inBar = i % 16;
   const chord = prog[bar % 4];
@@ -178,10 +237,11 @@ function tick() {
   const c = ac();
   if (nextTime < c.currentTime - 0.2) nextTime = c.currentTime + 0.05; // rattrapage après une pause
   while (nextTime < c.currentTime + 0.25) {
-    const swing = step % 2 && mood === 'calm' ? STEP * SWING : 0;
+    const swing = step % 2 ? STEP * (mood === 'calm' ? SWING : MOODS[mood].swing || 0) : 0;
     schedule(step, nextTime + swing);
     nextTime += STEP; step++;
-    if (step % 16 === 0) {
+    if (step >= (MOODS[mood].bar || 16)) {
+      step = 0;
       bar++; if (wanted !== mood) applyMood();
       if (bar % 8 === 0) { prog = PROGS[Math.floor(rnd() * PROGS.length)]; motif = makeMotif(); }
       else if (bar % 4 === 0 && rnd() < 0.5) motif = makeMotif();

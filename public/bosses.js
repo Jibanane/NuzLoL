@@ -43,16 +43,20 @@ export const BOSSES = {
   time: { rows: ZILEAN, pal: { y: '#d6a53a', c: '#1d4ed8', s: '#e7c9b3', k: '#0b1020', w: '#f1f5f9', b: '#2563eb' } },
   conquest: { rows: SWAIN, pal: { k: '#1c1917', w: '#d6d3d1', s: '#e7c9b3', r: '#b91c1c', g: '#a16207' } },
 };
+// les deux moitiés de Kindred, en petit, qui courent autour de la montagne
+export const KIN_LAMB = ['.w.w.....', '.w.w.....', 'kkkww....', 'kbkwww...', 'kkkwwwww.', '..wwwwwww', '..w.ww.w.', '.w..w...w'];
+export const KIN_WOLF = ['.k.k.......', 'kkkkk......', 'kbwkkkkkk..', 'wwwkkkkkkkk', '..kkkkkkkk.', '..kk.kk.kkk', '.k..k...k..'];
 export const MARKET_BOAT = { rows: BOAT, pal: { b: '#7c4a24', d: '#4a2a14', p: '#a16207', l: '#fde68a', o: '#fbbf24' } };
 
 // Ambiance : color (interface), puff (trois teintes de la nappe, de la plus claire à la plus sombre),
 // tint (voile posé sur la montagne), thick (épaisseur des nappes), snow (temps qu'il fait), mood (musique).
+// land : couleur que prend le sol (amt : à quel point) et celle des arbres (dead : arbres morts).
 export const THEMES = {
   mist: { color: '#34d399', puff: ['110,231,183', '45,150,120', '13,78,66'], tint: ['3,34,31', '52,211,153'], thick: 1, snow: null, mood: ['mist', 'boss'] },
-  ice: { color: '#7dd3fc', puff: ['240,249,255', '125,185,225', '50,90,140'], tint: ['12,34,70', '186,230,253'], thick: 0.65, snow: 'blizzard', mood: ['ice', 'ice'] },
-  masks: { color: '#c4b5fd', puff: ['221,214,254', '110,95,180', '45,36,95'], tint: ['24,18,58', '167,139,250'], thick: 0.45, snow: 'petals', mood: ['masks', 'masks'] },
-  death: { color: '#a3e635', puff: ['190,220,120', '70,95,60', '22,32,30'], tint: ['8,16,18', '132,170,60'], thick: 0.85, snow: 'souls', mood: ['mist', 'boss'] },
-  market: { color: '#fbbf24', puff: ['190,200,150', '90,110,95', '40,55,55'], tint: ['22,24,16', '200,150,60'], thick: 0.5, snow: 'fireflies', mood: ['market', 'mist'] },
+  ice: { color: '#7dd3fc', puff: ['240,249,255', '125,185,225', '50,90,140'], tint: ['12,34,70', '186,230,253'], thick: 0.65, snow: 'blizzard', mood: ['ice', 'iceBoss'], land: { top: [232, 243, 255], amt: 0.84, tree: ['#dbeafe', '#f8fafc'] } },
+  masks: { color: '#c4b5fd', puff: ['221,214,254', '110,95,180', '45,36,95'], tint: ['24,18,58', '167,139,250'], thick: 0.45, snow: 'petals', mood: ['masks', 'masksBoss'], land: { top: [96, 76, 158], amt: 0.46, tree: ['#c05fae', '#8f4aa3'] } },
+  death: { color: '#a3e635', puff: ['190,220,120', '70,95,60', '22,32,30'], tint: ['8,16,18', '132,170,60'], thick: 0.85, snow: 'souls', mood: ['death', 'deathBoss'], land: { top: [52, 66, 46], amt: 0.7, dead: true } },
+  market: { color: '#fbbf24', puff: ['190,200,150', '90,110,95', '40,55,55'], tint: ['22,24,16', '200,150,60'], thick: 0.5, snow: 'fireflies', mood: ['market', 'marketBoss'], land: { top: [84, 100, 62], amt: 0.4, tree: ['#4f7a35', '#3c6130'] } },
   list: { color: '#f87171', puff: ['150,170,185', '62,84,104', '20,34,50'], tint: ['8,18,34', '120,30,40'], thick: 0.7, snow: 'rain', mood: ['mist', 'boss'] },
   scythe: { color: '#fb7185', puff: ['254,150,150', '150,40,55', '60,14,26'], tint: ['34,6,14', '244,63,94'], thick: 0.55, snow: 'embers', mood: ['boss', 'boss'] },
   sun: { color: '#fcd34d', puff: ['254,240,170', '210,160,70', '120,80,30'], tint: ['40,24,4', '251,191,36'], thick: 0.35, snow: 'sand', mood: ['sun', 'sun'] },

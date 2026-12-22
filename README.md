@@ -55,7 +55,9 @@ Overlay pour OBS (fond transparent) : ajoute une source navigateur sur http://lo
 
 ### World Events
 
-Les champions **légendaires** ne tombent plus sur la roue, en drop ou dans un œuf : on les obtient en réussissant un World Event (réglable dans l'onglet Règles). Un World Event arrive toutes les 8 à 10 parties environ : 4 parties de répit, puis 1 chance sur 2 après chaque partie (il faut 4 champions dans l'équipe). Aucun autre event ne tombe tant qu'il est là, et la fatigue et la négligence sont en pause.
+Les champions **légendaires** ne tombent plus sur la roue, en drop ou dans un œuf : on les obtient en réussissant un World Event (réglable dans l'onglet Règles). Pendant un World Event, aucun autre event ne tombe, et la fatigue et la négligence sont en pause.
+
+**Quand il arrive** : 40 % de chances après chaque partie comptée, dès que l'équipe compte au moins 4 champions, qu'aucun World Event n'est en cours et qu'un petit event est tombé depuis le précédent. Deux World Events ne se suivent donc jamais. Si le petit event se fait attendre, il est garanti au bout de 4 parties. Les events possibles ont la même chance, et un event déjà vu laisse passer les autres. Kindred demande en plus 6 champions vivants, Mordekaiser 3 morts. Tout cela se lit et se règle dans l'onglet Règles.
 
 L'approche est silencieuse : un Centre Pokémon ouvre pour une partie, et quelque chose se devine au loin quand la montagne est tournée du bon côté. Puis le World Boss arrive, avec un tutoriel que le bouton « ? » du panneau rouvre à tout moment. Une décision laissée sans réponse se règle toute seule à la partie suivante, de la façon la plus douce.
 
@@ -66,13 +68,20 @@ L'approche est silencieuse : un Centre Pokémon ouvre pour une partie, et quelqu
 | Le Festival des Masques | Kindred | une victoire peut ramener un mort, une défaite en prend deux | Masques d'Agneau et de Loup, Kindred avec les deux |
 | Return of the Death Realm | Mordekaiser | 3 parties avec tes morts : ils reviennent ou sont exilés | Masse du Royaume spirituel, Mordekaiser |
 | Le Frog Market | Tahm Kench | jusqu'à 3 roues gratuites, à payer en vies | Pièce d'or, Tahm Kench |
+
+Le Frog Market est un **petit event** : il est tiré avec les events ordinaires et accoste sans prévenir.
+
+Ces cinq-là ne sont **pas encore en jeu** (`draft: true` dans `src/engine/worlds-info.js`) et se testent seulement dans la console. Pour en activer un, enlève son `draft` et ajoute-le à `world.pool` dans `src/engine/rules.js`.
+
+| Event | World Boss | En bref | Au mieux |
+|---|---|---|---|
 | La Liste de Pyke | Pyke | un contrat par partie pour rayer un nom | Carnet du noyé, un légendaire |
 | La Faux de Rhaast | Rhaast | âmes rouges ou bleues selon la classe tuée | Faux de Rhaast, un légendaire |
 | Le Disque solaire | Xerath | un élu emprunte les niveaux de l'équipe | Transcendance (niveau 15), Éclat solaire, un légendaire |
 | L'Heure brisée | Zilean | 3 parties suspendues, une à effacer | Sablier brisé, un légendaire |
 | La Conquête de Noxus | Swain | tout le salon, seuls les amis libèrent les prisonniers | Étendard de Noxus, un légendaire |
 
-Où les trouver dans le code : textes et tutoriels dans `src/engine/worlds-info.js`, règles dans `src/engine/worlds.js`, sprites et couleurs dans `public/bosses.js`, panneau et console dans `public/worlds.js`. Tout se teste dans la console (F2) sur la sauvegarde admin.
+Où les trouver dans le code : textes et tutoriels dans `src/engine/worlds-info.js`, règles dans `src/engine/worlds.js`, sprites et couleurs dans `public/bosses.js`, panneau et console dans `public/worlds.js`, scènes et bordures dans `public/stages.js` et `public/stages.css`, remix dans `public/music.js` (`REMIX`), sons dans `public/fx.js` (`WE_SFX`). Tout se teste dans la console (F2) sur la sauvegarde admin.
 
 #### La Brume noire en détail
 

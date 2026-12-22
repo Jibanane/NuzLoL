@@ -8,8 +8,8 @@ import * as W from './worlds.js';
 
 export { RuleError, isAlive, team };
 export { mistChampionFor } from './mist.js';
-export { worldHint, worldSelect, worldLive, worldShare, worldRoom, worldView, worldLock, playable, WORLD_TYPES, ASCENDED_LEVELS } from './worlds.js';
-export { WORLDS } from './worlds-info.js';
+export { worldHint, worldSelect, worldLive, worldShare, worldRoom, worldView, worldLock, worldOdds, playable, WORLD_TYPES, ASCENDED_LEVELS } from './worlds.js';
+export { WORLDS, LIVE_WORLDS } from './worlds-info.js';
 
 // ---------- état ----------
 export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), champions, now = Date.now(), excluded = [] }) {
@@ -37,6 +37,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     trainerClaimed: [],
     arena: null,
     world: null, // World Event en cours (voir worlds.js)
+    smallSince: false, // un petit event est tombé depuis le dernier World Event
     blade: false, // Lame du roi déchu activée
     rival: null,
     friendRivals: [],
@@ -558,23 +559,37 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
   const drawn = s.status === 'active' && !replay && r.events.enabled && !s.world && !frozen ? W.worldRolls(s, season, ctx) : null;
   if (drawn) W.worldStart(s, drawn, now, ctx, effects);
   // pendant un World Event, aucun autre event ne tombe
-  else if (s.status === 'active' && !replay && W.worldQuiet(s) && !frozen && r.events.enabled && r.events.pool.length && rand(s) < r.events.chance * (season?.eventMult || 1)) rollEvent(s, now, ctx, effects);
+  else if (s.status === 'active' && !replay && W.worldQuiet(s) && !frozen && r.events.enabled && r.events.pool.length) {
+    const due = W.smallDue(s); // un petit event est garanti quelques parties après chaque World Event
+    if (due || rand(s) < r.events.chance * (season?.eventMult || 1)) rollEvent(s, now, ctx, effects, due);
+  }
 
   return { state: s, effects };
 }
 
 // events désactivés pour l'instant, même dans les runs déjà commencées
 const DISABLED_EVENTS = ['flash'];
-function rollEvent(s, now, ctx, effects) {
+function rollEvent(s, now, ctx, effects, sure = false) {
   const season = s.rules.seasons.enabled ? seasonAt(now) : null;
   const base = s.rules.events.pool.filter((t) => !DISABLED_EVENTS.includes(t));
   const pool = season?.noNegative ? base.filter((t) => !NEGATIVE_EVENTS.includes(t)) : season?.id === 'rocket' ? [...base, 'teamRocket'] : base;
   if (!pool.length) return;
-  const type = pick(s, pool);
-  triggerEvent(s, type, now, ctx, effects);
+  for (let left = [...pool]; left.length;) { // garanti : si celui-ci n'a personne à toucher, on en tire un autre
+    const type = pick(s, left);
+    if (triggerEvent(s, type, now, ctx, effects) || !sure) return;
+    left = left.filter((t) => t !== type);
+  }
 }
-
+// déclenche un petit event ; faux s'il n'a rien pu faire
 function triggerEvent(s, type, now, ctx, effects) {
+  const n = effects.length;
+  if (type === 'market') W.marketStart(s, { now, ctx, effects, excluded: new Set(ctx.excluded || []) });
+  else runEvent(s, type, now, ctx, effects);
+  if (effects.length === n) return false;
+  s.smallSince = true; // un World Event peut de nouveau arriver
+  return true;
+}
+function runEvent(s, type, now, ctx, effects) {
   const def = EVENTS[type];
   if (!def) return;
   if (NEGATIVE_EVENTS.includes(type) && s.bag.repel > 0) {
@@ -1011,10 +1026,11 @@ export function normalize(state) {
   s.boost ||= {};
   // la Brume noire avait ses propres réglages : ils valent maintenant pour tous les World Events
   if (s.rules?.mist && !s.rules.world) {
-    const { enabled, ...m } = s.rules.mist; const d = DEFAULT_RULES.world;
-    s.rules.world = { ...d, ...m, pool: enabled === false ? d.pool.filter((t) => t !== 'mist') : [...d.pool] };
-    if (m.chance === 0.03 && m.cooldown === 20) Object.assign(s.rules.world, { chance: d.chance, cooldown: d.cooldown }); // ancien rythme, jamais personnalisé
+    const { enabled, chance, minTeam } = s.rules.mist; const d = DEFAULT_RULES.world;
+    s.rules.world = { ...d, minTeam: minTeam ?? d.minTeam, chance: [undefined, 0.03, 0.5].includes(chance) ? d.chance : chance, pool: d.pool.filter((t) => t !== 'mist' || enabled !== false) }; // 0,03 et 0,5 : anciens rythmes, jamais personnalisés
   }
+  // le Frog Market s'ajoute une fois aux petits events des runs déjà commencées
+  if (s.smallSince === undefined) { s.smallSince = false; const p = s.rules?.events?.pool; if (p?.length && !p.includes('market')) p.push('market'); }
   if (s.counters?.mistLast != null) { s.counters.worldLast ??= s.counters.mistLast; delete s.counters.mistLast; }
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }

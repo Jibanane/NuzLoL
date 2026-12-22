@@ -75,14 +75,14 @@ export const DEFAULT_RULES = {
   events: {
     enabled: true,
     chance: 0.2,           // probabilité qu'un event tombe après une partie comptée
-    pool: ['teamRocket', 'pc', 'role', 'superBall', 'candy', 'gift', 'tallGrass', 'rival'],
+    pool: ['teamRocket', 'pc', 'role', 'superBall', 'candy', 'gift', 'tallGrass', 'rival', 'market'],
   },
   world: {
     enabled: true,         // World Events : un boss s'installe sur la montagne pendant plusieurs parties
-    chance: 0.5,           // probabilité qu'il en arrive un après une partie comptée, une fois le délai passé
+    chance: 0.4,           // probabilité qu'il en arrive un après une partie comptée, une fois les conditions réunies
     minTeam: 4,            // il faut au moins autant de champions dans l'équipe
-    cooldown: 4,           // parties minimum entre deux World Events (et avant le premier) : un toutes les 8 à 10 parties environ
-    pool: ['mist', 'ice', 'masks', 'death', 'market', 'list', 'scythe', 'sun', 'time', 'conquest'],
+    smallWithin: 4,        // deux World Events ne se suivent jamais : il faut un petit event entre eux, garanti au bout de tant de parties
+    pool: ['mist', 'ice', 'masks', 'death'],
   },
   multiplayer: {
     exclusive: true,       // un champion ne peut appartenir qu'à un seul joueur du salon
@@ -233,6 +233,7 @@ export const EVENTS = {
   candy: { name: 'Super Bonbon', text: (c) => `${c} gagne un niveau.` },
   gift: { name: 'Cadeau du Prof', text: (i) => `Tu reçois : ${i}.` },
   tallGrass: { name: 'Hautes herbes', text: () => 'Prochaine partie : +3 % de chance de drop par champion tué.' },
+  market: { name: 'Frog Market', text: () => 'Tahm Kench accoste au pied de la montagne.' }, // se joue dans worlds.js
   rival: { name: 'Rival', text: () => 'Ton rival te défie : la prochaine victoire rapporte le double d\'XP.' },
 };
 export const NEGATIVE_EVENTS = ['teamRocket', 'flash', 'role'];

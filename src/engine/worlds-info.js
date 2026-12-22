@@ -1,10 +1,17 @@
 // Textes et réglages des World Events : noms, tutoriels, couleurs. Aucune règle ici (voir worlds.js).
 // L'interface et l'overlay les reçoivent tels quels : changer un texte ici le change partout.
+//   brief  l'event en deux phrases (succès, règles)     when   sa condition, en plus de celles communes à tous
+//   small  un petit event, tiré avec les events ordinaires (il n'occupe pas la place d'un World Event)
+//   draft  pas encore en jeu : visible et jouable seulement dans la console admin. Enlève la ligne pour l'activer.
 export const WORLDS = {
-  mist: { name: 'La Brume noire', boss: 'Viego', champ: 'Viego', icon: '🌫', color: '#34d399' },
+  mist: {
+    name: 'La Brume noire', boss: 'Viego', champ: 'Viego', icon: '🌫', color: '#34d399', when: '',
+    brief: 'Viego corrompt tes champions. Gagne avec eux pour les guérir avant qu\'il ne monte sur la montagne, à la troisième partie.',
+  },
 
   ice: {
-    name: 'Le Pacte de glace', boss: 'Lissandra', champ: 'Lissandra', icon: '❄', color: '#7dd3fc',
+    name: 'Le Pacte de glace', boss: 'Lissandra', champ: 'Lissandra', icon: '❄', color: '#7dd3fc', when: '',
+    brief: 'Lissandra gèle un champion par partie. Au bout de 3 parties, tu lui en abandonnes un et elle te laisse un morceau de Glace pure.',
     tagline: 'La Sorcière de glace réclame un sacrifice.',
     tuto: [
       ['La glace avance', 'Lissandra emprisonne un de tes champions dans la glace noire dès son arrivée, puis un autre après chacune des deux parties suivantes.'],
@@ -14,7 +21,8 @@ export const WORLDS = {
     ],
   },
   masks: {
-    name: 'Le Festival des Masques', boss: 'Kindred', champ: 'Kindred', icon: '🎭', color: '#c4b5fd',
+    name: 'Le Festival des Masques', boss: 'Kindred', champ: 'Kindred', icon: '🎭', color: '#c4b5fd', when: 'au moins 6 champions vivants',
+    brief: 'Pendant 3 parties, chaque victoire peut ramener un mort, et chaque défaite en réclame un deuxième.',
     tagline: 'Agneau et Loup dansent autour de ta montagne.',
     tuto: [
       ['Trois parties, deux masques', 'Le festival dure 3 parties. À chacune, soit Agneau est clémente, soit Loup a faim.'],
@@ -24,7 +32,8 @@ export const WORLDS = {
     ],
   },
   death: {
-    name: 'Return of the Death Realm', boss: 'Mordekaiser', champ: 'Mordekaiser', icon: '💀', color: '#4ade80',
+    name: 'Return of the Death Realm', boss: 'Mordekaiser', champ: 'Mordekaiser', icon: '💀', color: '#4ade80', when: 'au moins 3 champions morts',
+    brief: 'Pendant 3 parties, seuls tes champions morts peuvent jouer. Ceux qui gagnent reviennent, ceux qui perdent sont exilés.',
     tagline: 'Les morts ont une dernière bataille à livrer.',
     tuto: [
       ['Seuls les morts combattent', 'Pendant 3 parties, tu ne peux jouer que tes champions morts, et chacun une seule fois.'],
@@ -34,7 +43,8 @@ export const WORLDS = {
     ],
   },
   market: {
-    name: 'Le Frog Market', boss: 'Tahm Kench', champ: 'TahmKench', icon: '🐸', color: '#fbbf24',
+    name: 'Le Frog Market', boss: 'Tahm Kench', champ: 'TahmKench', icon: '🐸', color: '#fbbf24', small: true, when: '',
+    brief: 'Tahm Kench offre jusqu\'à 3 tours de roue. Après ta prochaine partie, il réclame un champion par tour, sauf pour les shiny.',
     tagline: 'Un bateau accoste au pied de la montagne.',
     tuto: [
       ['Une offre alléchante', 'Tahm Kench t\'offre jusqu\'à 3 tours de roue gratuits, avec 10 fois plus de chances de tomber sur un shiny. Tu peux aussi refuser, sans conséquence.'],
@@ -45,7 +55,7 @@ export const WORLDS = {
     ],
   },
   list: {
-    name: 'La Liste de Pyke', boss: 'Pyke', champ: 'Pyke', icon: '🩸', color: '#f87171',
+    name: 'La Liste de Pyke', boss: 'Pyke', champ: 'Pyke', icon: '🩸', color: '#f87171', draft: true,
     tagline: 'Trois de tes champions sont sur la liste.',
     tuto: [
       ['Trois noms sur la liste', 'Pyke a noté trois champions de ton équipe. Chaque partie, tu peux en rayer un, même si ce n\'est pas lui que tu joues.'],
@@ -55,7 +65,7 @@ export const WORLDS = {
     ],
   },
   scythe: {
-    name: 'La Faux de Rhaast', boss: 'Rhaast', champ: 'Kayn', icon: '☄', color: '#fb7185',
+    name: 'La Faux de Rhaast', boss: 'Rhaast', champ: 'Kayn', icon: '☄', color: '#fb7185', draft: true,
     tagline: 'La faux murmure. Quelqu\'un doit la porter.',
     tuto: [
       ['Choisis un porteur', 'Confie la faux à un champion de ton équipe et joue-le pendant 3 parties. Il ne peut pas mourir tant qu\'il la tient.'],
@@ -66,7 +76,7 @@ export const WORLDS = {
     ],
   },
   sun: {
-    name: 'Le Disque solaire', boss: 'Xerath', champ: 'Xerath', icon: '☀', color: '#fde047',
+    name: 'Le Disque solaire', boss: 'Xerath', champ: 'Xerath', icon: '☀', color: '#fde047', draft: true,
     tagline: 'Shurima cherche un champion à élever.',
     tuto: [
       ['Désigne un élu', 'Chaque autre champion de ton équipe lui prête un niveau. Ceux de niveau 1 ne prêtent rien.'],
@@ -77,7 +87,7 @@ export const WORLDS = {
     ],
   },
   time: {
-    name: 'L\'Heure brisée', boss: 'Zilean', champ: 'Zilean', icon: '⏳', color: '#38bdf8',
+    name: 'L\'Heure brisée', boss: 'Zilean', champ: 'Zilean', icon: '⏳', color: '#38bdf8', draft: true,
     tagline: 'Le temps n\'avance plus tout à fait droit.',
     tuto: [
       ['Le temps est suspendu', 'Pendant 3 parties, rien ne s\'applique tout de suite : ni mort, ni XP, ni capture. Zilean note tout. Chaque champion ne se joue qu\'une fois.'],
@@ -87,7 +97,7 @@ export const WORLDS = {
     ],
   },
   conquest: {
-    name: 'La Conquête de Noxus', boss: 'Swain', champ: 'Swain', icon: '🦅', color: '#ef4444',
+    name: 'La Conquête de Noxus', boss: 'Swain', champ: 'Swain', icon: '🦅', color: '#ef4444', draft: true,
     tagline: 'L\'armée de Noxus encercle toutes les montagnes du salon.',
     tuto: [
       ['Tout le salon est attaqué', 'Chaque joueur doit jouer 3 parties, en 48 heures au maximum.'],
@@ -99,3 +109,4 @@ export const WORLDS = {
   },
 };
 export const WORLD_IDS = Object.keys(WORLDS);
+export const LIVE_WORLDS = WORLD_IDS.filter((t) => !WORLDS[t].draft && !WORLDS[t].small); // ceux du tirage

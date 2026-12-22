@@ -225,7 +225,7 @@ function nextBig() {
   cineBusy = true;
   if (c.alert) { handleOne(c.alert); setTimeout(nextBig, cineQ[0]?.alert ? 1200 : 4400); return; }
   el.className = `on ${c.cls}`; el.style.setProperty('--wc', c.type ? THEMES[c.type].color : '');
-  if (c.type && SOUND) (c.tone === 'boss' ? sfx.world(c.type) : play(c.tone === 'good' ? 'levelUp' : 'corrupt'));
+  if (c.type && SOUND) (c.tone === 'boss' ? sfx.world(c.type) : sfx.we(c.type, c.tone === 'good' ? 'good' : 'bad'));
   el.innerHTML = `<div class="cbox">${c.type && !c.key ? bossSvg(c.type) : ''}<div class="cbig">${esc(c.big)}</div>${c.key ? `<img src="${img(c.key)}">` : ''}<div class="cname">${esc(c.type ? '' : names[c.key] || '')}</div>${c.sub ? `<div class="csub">${esc(c.sub)}</div>` : ''}</div>`;
   if (c.cls === 'win') { play('win'); if (SOUND) burst({ n: 140, star: true }); } else if (c.cls === 'death') play('death');
   setTimeout(() => el.classList.add('out'), 3200);

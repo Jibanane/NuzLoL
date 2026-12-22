@@ -1,5 +1,6 @@
 // Succès : débloqués automatiquement d'après l'état de la run (fonctions pures, testables).
 import { TIERS } from './rules.js';
+import { LIVE_WORLDS } from './worlds-info.js';
 
 const all = (s) => Object.values(s.champions);
 const done = (s, type) => s.counters.worlds?.[type] || {};
@@ -14,7 +15,7 @@ function streak(s) {
   return n;
 }
 
-// rarity : common | rare | epic | legendary (couleur du trophée)
+// rarity : common | rare | epic | legendary (couleur du trophée) ; world : le World Event qui le donne
 export const ACHIEVEMENTS = [
   { id: 'firstCatch', icon: '🔴', name: 'Attrapez-les tous', text: 'Capturer un premier champion.', rarity: 'common', test: (s) => caught(s).length >= 1 },
   { id: 'fullTeam', icon: '👥', name: 'Équipe au complet', text: 'Avoir 6 champions dans l\'équipe.', rarity: 'common', test: (s) => all(s).filter((c) => c.status === 'team').length >= s.rules.team.size },
@@ -36,17 +37,18 @@ export const ACHIEVEMENTS = [
   { id: 'gold', icon: '🥇', name: 'Au sommet de la colline', text: 'Atteindre Or pendant une run.', rarity: 'rare', test: (s) => tierAt(s, 'GOLD') },
   { id: 'diamond', icon: '💎', name: 'Diamant brut', text: 'Atteindre Diamant pendant une run.', rarity: 'epic', test: (s) => tierAt(s, 'DIAMOND') },
   { id: 'master5', icon: '🏔', name: 'Sommet de la montagne', text: 'Atteindre Maître pendant une run.', rarity: 'legendary', test: (s) => tierAt(s, 'MASTER') },
-  { id: 'mist', icon: '🌫', name: 'Le roi est déchu', text: 'Repousser Viego avec une jauge à 0.', rarity: 'legendary', test: (s) => (s.counters.mistPerfect || 0) >= 1 },
-  { id: 'worldIce', icon: '❄', name: 'Sang froid', text: 'Aller au bout du Pacte de glace.', rarity: 'epic', test: (s) => done(s, 'ice').done >= 1 },
-  { id: 'worldMasks', icon: '🎭', name: 'Agneau et Loup', text: 'Réunir les deux masques dans la même run.', rarity: 'legendary', test: (s) => done(s, 'masks').perfect >= 1 },
-  { id: 'worldDeath', icon: '💀', name: 'Plus morts que vifs', text: 'Gagner les 3 parties du Royaume des morts.', rarity: 'legendary', test: (s) => done(s, 'death').perfect >= 1 },
-  { id: 'worldMarket', icon: '🐸', name: 'Le client est roi', text: 'Prendre les 3 tours du Frog Market et tomber sur un shiny.', rarity: 'legendary', test: (s) => done(s, 'market').perfect >= 1 },
-  { id: 'worldList', icon: '🩸', name: 'Contrats remplis', text: 'Rayer les 3 noms de la Liste de Pyke.', rarity: 'legendary', test: (s) => done(s, 'list').perfect >= 1 },
-  { id: 'worldScythe', icon: '☄', name: 'Pas aujourd\'hui, Rhaast', text: 'Faire gagner les âmes bleues.', rarity: 'legendary', test: (s) => done(s, 'scythe').perfect >= 1 },
-  { id: 'worldSun', icon: '☀', name: 'Transcendance', text: 'Élever un champion avec le Disque solaire.', rarity: 'legendary', test: (s) => done(s, 'sun').perfect >= 1 },
-  { id: 'worldTime', icon: '⏳', name: 'Aucun regret', text: 'Gagner les 3 parties de l\'Heure brisée sans rien effacer.', rarity: 'legendary', test: (s) => done(s, 'time').perfect >= 1 },
-  { id: 'worldConquest', icon: '🦅', name: 'La montagne tient bon', text: 'Finir la Conquête de Noxus sans aucun prisonnier.', rarity: 'legendary', test: (s) => done(s, 'conquest').perfect >= 1 },
-  { id: 'worldTour', icon: '🌍', name: 'Tour du monde', text: 'Vivre 5 World Events différents dans une run.', rarity: 'legendary', test: (s) => Object.keys(s.counters.worlds || {}).length >= 5 },
+  { id: 'mist', icon: '🌫', name: 'Le roi est déchu', text: 'Repousser Viego avec une jauge à 0.', rarity: 'epic', world: 'mist', test: (s) => (s.counters.mistPerfect || 0) >= 1 },
+  { id: 'worldMist', icon: '👑', name: 'Le roi change de camp', text: 'Gagner 3 parties avec des champions corrompus et rallier Viego.', rarity: 'legendary', world: 'mist', test: (s) => done(s, 'mist').perfect >= 1 },
+  { id: 'worldIce', icon: '❄', name: 'Sang froid', text: 'Gagner les 3 parties du Pacte de glace.', rarity: 'legendary', world: 'ice', test: (s) => done(s, 'ice').flawless >= 1 },
+  { id: 'worldMasks', icon: '🎭', name: 'Agneau et Loup', text: 'Réunir les deux masques dans la même run.', rarity: 'legendary', world: 'masks', test: (s) => done(s, 'masks').perfect >= 1 },
+  { id: 'worldDeath', icon: '💀', name: 'Plus morts que vifs', text: 'Gagner les 3 parties du Royaume des morts.', rarity: 'legendary', world: 'death', test: (s) => done(s, 'death').perfect >= 1 },
+  { id: 'worldMarket', icon: '🐸', name: 'Le client est roi', text: 'Prendre les 3 tours du Frog Market et tomber sur un shiny.', rarity: 'legendary', world: 'market', test: (s) => done(s, 'market').perfect >= 1 },
+  { id: 'worldList', icon: '🩸', name: 'Contrats remplis', text: 'Rayer les 3 noms de la Liste de Pyke.', rarity: 'legendary', world: 'list', test: (s) => done(s, 'list').perfect >= 1 },
+  { id: 'worldScythe', icon: '☄', name: 'Pas aujourd\'hui, Rhaast', text: 'Faire gagner les âmes bleues.', rarity: 'legendary', world: 'scythe', test: (s) => done(s, 'scythe').perfect >= 1 },
+  { id: 'worldSun', icon: '☀', name: 'Transcendance', text: 'Élever un champion avec le Disque solaire.', rarity: 'legendary', world: 'sun', test: (s) => done(s, 'sun').perfect >= 1 },
+  { id: 'worldTime', icon: '⏳', name: 'Aucun regret', text: 'Gagner les 3 parties de l\'Heure brisée sans rien effacer.', rarity: 'legendary', world: 'time', test: (s) => done(s, 'time').perfect >= 1 },
+  { id: 'worldConquest', icon: '🦅', name: 'La montagne tient bon', text: 'Finir la Conquête de Noxus sans aucun prisonnier.', rarity: 'legendary', world: 'conquest', test: (s) => done(s, 'conquest').perfect >= 1 },
+  { id: 'worldTour', icon: '🌍', name: 'Tour du monde', text: 'Vivre les 4 World Events dans une même run.', rarity: 'legendary', test: (s) => LIVE_WORLDS.every((t) => done(s, t).done >= 1) },
   { id: 'hardcore', icon: '💀', name: 'Sans filet', text: 'Gagner 10 parties en mode Hardcore.', rarity: 'legendary', test: (s) => !!s.rules.hardcore && s.counters.wins >= 10 },
 ];
 export const ACH = Object.fromEntries(ACHIEVEMENTS.map((a) => [a.id, a]));

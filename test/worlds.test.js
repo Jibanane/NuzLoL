@@ -22,6 +22,7 @@ function six(seed = 3, n = 6, rules = base) {
 const dev = (s, op, p = {}) => E.dev(s, 'world', { op, ...p }, { ctx });
 const arrive = (s, type) => dev(s, 'arrive', { type }).state;
 const play = (s, champion, win, o = {}) => E.processGame(s, { gameId: ++gid, queueId: 400, duration: 1800, champion, win, kills: {}, ...o }, { ctx });
+const DRAFTS = Object.keys(E.WORLDS).filter((t) => E.WORLDS[t].draft);
 const answer = (s, p) => E.worldAnswer(s, p, { ctx });
 const end = (r) => r.effects.find((e) => e.type === 'world' && e.step === 'end');
 const dead = (s, ...keys) => { for (const key of keys) s = E.dev(s, 'kill', { key }, { ctx }).state; return s; };
@@ -268,19 +269,45 @@ test('Étendard : le champion prêté se joue une fois et ne meurt pas', () => {
 
 // ---------- commun ----------
 test('tirage : jamais deux fois le même avant d\'avoir vu les autres, éligibilité respectée', () => {
-  const rules = { ...base, events: { enabled: true, chance: 0 }, world: { chance: 1, cooldown: 1 } };
+  const rules = { ...base, events: { enabled: true, chance: 0 }, world: { chance: 1 } };
   let s = six(5, 6, rules); const seen = [];
-  for (let i = 0; i < 40 && seen.length < 6; i++) {
+  for (let i = 0; i < 40 && seen.length < 3; i++) {
     s = play(s, 'Ahri', true).state; s.champions.Ahri.resting = false; for (const c of T(s)) c.sinceLastPlayed = 0;
     if (s.world) { seen.push(s.world.type); s.world = null; s.event = null; }
   }
-  assert.equal(new Set(seen).size, seen.length); assert.ok(!seen.includes('death') && !seen.includes('conquest'));
+  assert.equal(new Set(seen).size, seen.length); assert.ok(!seen.includes('death'));
   for (const w of DEFAULT_RULES.world.pool) assert.ok(E.WORLDS[w]);
+});
+test('rythme : jamais deux World Events sans petit event entre eux, et le Frog Market compte comme un petit', () => {
+  const gaps = []; let markets = 0, drafts = 0;
+  for (let seed = 1; seed <= 400; seed++) {
+    let s = six(seed, 6, { ...base, events: { enabled: true } }); let last = null, small = true;
+    for (let g = 1; g <= 40; g++) {
+      for (const c of T(s)) Object.assign(c, { resting: false, frozen: false, corrupted: false, sinceLastPlayed: 0 });
+      s.pending.wheels = []; const before = s.world;
+      const r = play(s, 'Ahri', true); s = r.state;
+      if (r.effects.some((e) => e.type === 'event') || (s.world?.type === 'market' && !before)) small = true;
+      if (s.world?.type === 'market') { markets++; assert.equal(s.world.phase, 'market'); assert.ok(!s.worldSeen?.includes('market')); }
+      else if (s.world) { assert.ok(small, `graine ${seed}, partie ${g}`); small = false; if (last != null) gaps.push(g - last); last = g; if (E.WORLDS[s.world.type].draft) drafts++; }
+      if (s.world) { s.world = null; s.event = null; s.pcOpen = false; } // on ne joue pas l'event : seul le tirage compte ici
+    }
+  }
+  const mean = gaps.reduce((a, b) => a + b) / gaps.length;
+  assert.ok(mean > 4.5 && mean < 6.5, String(mean)); assert.ok(markets > 50); assert.equal(drafts, 0);
+});
+test('conditions du tirage : expliquées une par une', () => {
+  const on = { ...base, events: { enabled: true } }; let s = six(1, 3, on); let o = E.worldOdds(s); assert.equal(o.missing.length, 2); assert.equal(o.chance, 0.4);
+  s = six(1, 6, on); s.smallSince = true; o = E.worldOdds(s); assert.deepEqual(o.missing, []); assert.deepEqual(o.types, ['mist', 'ice', 'masks']);
+});
+test('ancienne run : le Frog Market rejoint les petits events, une seule fois', () => {
+  const s = six(); delete s.smallSince; s.rules.events.pool = ['pc'];
+  const n = E.normalize(s); assert.deepEqual(n.rules.events.pool, ['pc', 'market']); n.rules.events.pool = ['pc']; assert.deepEqual(E.normalize(n).rules.events.pool, ['pc']);
 });
 test('au hasard : aucun event ne bloque une run ni ne casse l\'état (2 000 runs)', () => {
   let types = new Set();
   for (let seed = 1; seed <= 2000; seed++) {
-    let s = six(seed, 6, { ...base, events: { enabled: true, chance: 0.1 }, world: { chance: 1, cooldown: 1 }, team: { pcAccess: 'event' } });
+    let s = six(seed, 6, { ...base, events: { enabled: true, chance: 0.1 }, world: { chance: 1, smallWithin: 1, pool: [...E.LIVE_WORLDS] }, team: { pcAccess: 'event' } });
+    if (seed % 3 === 0) s = dev(s, 'arrive', { type: DRAFTS[seed % DRAFTS.length] }).state; // ceux qui attendent dans la console
     let x = seed; const rnd = (n) => (x = (x * 48271) % 2147483647) % n;
     for (let i = 0; i < 30 && s.status === 'active'; i++) {
       if (s.world?.ask && rnd(3)) { // une fois sur trois, on ne répond pas
@@ -304,5 +331,5 @@ test('au hasard : aucun event ne bloque une run ni ne casse l\'état (2 000 runs
       if (s.world) E.worldView(s, ctx);
     }
   }
-  assert.ok(types.size >= 9, [...types].join());
+  assert.equal(types.size, Object.keys(E.WORLDS).length, [...types].join());
 });

@@ -10,7 +10,7 @@
 // Quand le joueur doit choisir, l'event pose une question dans `world.ask` ; elle se règle avec answerWorld().
 // Sans réponse avant la fin de la partie suivante, autoAnswer() tranche au plus doux : la run ne se bloque jamais.
 import { LEGENDARIES, BOSS_LEGENDARIES, ITEMS, EVENTS } from './rules.js';
-import { WORLDS, WORLD_IDS } from './worlds-info.js';
+import { WORLDS, WORLD_IDS, LIVE_WORLDS } from './worlds-info.js';
 import { RuleError, rand, pick, sample, log, team, nameOf, isAlive, kill, slotsUsed } from './core.js';
 import { addChampion, levelUp, stageFor, xpToNext, processGame, checkPick } from './engine.js';
 import * as M from './mist.js';
@@ -76,14 +76,14 @@ function release(s, c) { Object.assign(c, { status: 'pc', kidnappedBy: null, kid
 
 // Fin d'un event : nettoie, donne les récompenses, raconte.
 function close(s, c, { title, text, items = [], leg = undefined, perfect = false, tone = '', keys = [] }) {
-  const { type } = s.world;
+  const { type } = s.world; const flawless = s.world.turns.length >= GAMES && s.world.turns.every((t) => t.win);
   const got = items.map((i) => give(s, c, i));
   const l = leg === undefined ? {} : legendary(s, c, leg);
   if (l.item) got.push(l.item);
   clear(s);
-  s.counters.worldLast = s.counters.counted;
+  if (!WORLDS[type].small) s.counters.worldLast = s.counters.counted;
   const n = ((s.counters.worlds ||= {})[type] ||= { done: 0, perfect: 0 });
-  n.done++; if (perfect) n.perfect++;
+  n.done++; if (perfect) n.perfect++; if (flawless) n.flawless = (n.flawless || 0) + 1;
   say(s, c, 'end', title, text, { type, items: got, legendary: l.legendary || null, perfect, tone, keys });
   if (l.capture) c.effects.push(l.capture);
 }
@@ -492,29 +492,51 @@ const cur = (s) => EV[s.world?.type]; // undefined pour la Brume noire
 
 // ---------- tirage commun ----------
 // Un seul tirage pour tous les events, donc le rythme ne dépend pas de leur nombre. On évite les répétitions.
-export function worldRolls(s, season, ctx = {}) {
-  const r = s.rules.world;
-  if (!r.enabled || season?.noNegative || team(s).length < r.minTeam) return null;
-  if (s.counters.counted - (s.counters.worldLast || 0) < r.cooldown) return null;
-  if (rand(s) >= r.chance * (season?.worldMult || 1)) return null;
-  const pool = r.pool.filter((t) => t === 'mist' || (EV[t] && (!EV[t].eligible || EV[t].eligible(s, ctx))));
-  if (!pool.length) return null;
-  s.worldSeen ||= [];
-  let fresh = pool.filter((t) => !s.worldSeen.includes(t));
-  if (!fresh.length) { s.worldSeen = s.worldSeen.slice(-1); fresh = pool.filter((t) => !s.worldSeen.includes(t)); }
-  return pick(s, fresh.length ? fresh : pool);
+// Tout ce qui décide de l'arrivée d'un World Event après la prochaine partie, en clair : { chance, missing, types }.
+// missing : les conditions qui manquent (vide : le tirage a lieu) ; types : les events possibles, à parts égales
+export function worldOdds(s, season = null, ctx = {}) {
+  const r = s.rules.world; const missing = [];
+  if (!r.enabled || !s.rules.events.enabled) missing.push('Les World Events sont désactivés.');
+  if (season?.noNegative) missing.push('C\'est la Semaine tranquille.');
+  if (s.world) missing.push(`${WORLDS[s.world.type].name} est en cours.`);
+  if (team(s).length < r.minTeam) missing.push(`Il faut ${r.minTeam} champions dans l'équipe.`);
+  if (needsSmall(s)) missing.push('Un petit event doit tomber avant le prochain World Event.');
+  const can = (t) => t === 'mist' || !EV[t].eligible || EV[t].eligible(s, ctx);
+  const pool = r.pool.filter((t) => LIVE_WORLDS.includes(t) && can(t));
+  if (!pool.length) missing.push('Aucun World Event possible.');
+  const seen = s.worldSeen || []; const fresh = pool.filter((t) => !seen.includes(t));
+  const other = pool.filter((t) => t !== seen.at(-1)); // tous vus : on recommence, sans répéter le dernier
+  return { chance: Math.min(1, r.chance * (season?.worldMult || 1)), missing, types: fresh.length ? fresh : other.length ? other : pool };
 }
-
+// Un petit event doit séparer deux World Events (sauf si les petits events sont coupés dans les règles).
+const needsSmall = (s) => { const e = s.rules.events; return !s.smallSince && e.enabled && e.chance > 0 && e.pool.length > 0; };
+export const smallDue = (s) => needsSmall(s) && s.counters.counted - (s.counters.worldLast || 0) >= s.rules.world.smallWithin;
+export function worldRolls(s, season, ctx = {}) {
+  const { chance, missing, types } = worldOdds(s, season, ctx);
+  return missing.length || rand(s) >= chance ? null : pick(s, types);
+}
 export function worldStart(s, type, now, ctx, effects, extra = {}) {
-  s.worldSeen = [...(s.worldSeen || []).filter((t) => t !== type), type];
+  if (!WORLDS[type].small) {
+    const seen = (s.worldSeen || []).filter((t) => t !== type);
+    s.worldSeen = [...(LIVE_WORLDS.every((t) => t === type || seen.includes(t) || !s.rules.world.pool.includes(t)) ? [] : seen), type];
+    s.smallSince = false;
+    s.counters.worldLast = s.counters.counted;
+  }
   if (type === 'mist') return M.mistStart(s, now, ctx, effects);
   s.world = { type, phase: 'horizon', game: 0, turns: [], ask: null, story: null, since: s.counters.counted, ...extra };
-  s.counters.worldLast = s.counters.counted;
   // rien ne l'annonce : le joueur voit un Centre Pokémon ordinaire, et doit remarquer ce qui se passe au loin
   s.pcOpen = true;
   s.event = { type: 'pc', name: EVENTS.pc.name, text: EVENTS.pc.text(), world: true };
   log(s, now, 'event', `${EVENTS.pc.name} : ${EVENTS.pc.text()}`);
   effects.push({ type: 'world', world: type, step: 'horizon' });
+}
+// Le Frog Market est un petit event : le bateau accoste tout de suite, sans approche.
+export function marketStart(s, c) {
+  if (s.world || team(s).length < s.rules.world.minTeam) return false;
+  worldStart(s, 'market', c.now, c.ctx, []);
+  s.log.pop(); // l'annonce du Centre Pokémon, qui n'ouvre pas ici
+  arrive(s, c);
+  return true;
 }
 function arrive(s, c) {
   if (s.event?.world) s.event = null;
@@ -713,7 +735,7 @@ export function worldView(s, ctx) {
   if (!def) return null;
   if (w.phase === 'horizon') return { type: w.type, phase: 'horizon' };
   const steps = def.steps ? { steps: def.steps, step: def.step(s) } : {};
-  return { facts: def.facts(s), needs: GAMES, playable: w.phase === 'wait' ? null : playable(s, ctx), ...steps };
+  return { facts: def.facts(s), needs: GAMES, playable: w.phase === 'wait' ? null : playable(s, ctx), ...steps, ...(w.won ? { shiny: Object.fromEntries(w.won.map((k) => [k, !!s.champions[k]?.shiny])) } : {}) };
 }
 
 // ---------- objets des World Events ----------
@@ -807,7 +829,7 @@ export function worldDev(s, p, c) {
       else throw new RuleError('État inconnu.');
       break;
     }
-    case 'forget': s.worldSeen = []; s.counters.worldLast = -99; s.masks = null; break; // remet le tirage à zéro
+    case 'forget': s.worldSeen = []; s.smallSince = true; s.counters.worldLast = -99; s.masks = null; break; // remet le tirage à zéro
     default: throw new RuleError('Action inconnue.');
   }
   log(s, now, 'dev', `World Event : ${p.op}${p.type ? ` ${p.type}` : ''}${p.n != null ? ` ${p.n}` : ''} (console).`);

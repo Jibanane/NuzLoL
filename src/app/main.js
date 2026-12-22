@@ -107,6 +107,7 @@ function snapshot() {
     history: store.history.slice(-20),
     lol: { ...lol, pickHint: lol.pick && store.run ? E.worldHint(store.run, lol.pick, ctx()) : null },
     worlds: E.WORLDS,
+    odds: run ? E.worldOdds(run, run.rules.seasons.enabled ? seasonAt(Date.now()) : null, ctx()) : null, // chances d'un World Event après la prochaine partie
     world: store.run ? E.worldView(store.run, ctx()) : null, // ce que le panneau du World Event affiche
     pendingGame,
     room: store.room ? { ...room.room, me: store.room.playerId, server: store.room.server, code: store.room.code, online: room.online } : null,
