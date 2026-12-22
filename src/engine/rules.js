@@ -77,11 +77,12 @@ export const DEFAULT_RULES = {
     chance: 0.2,           // probabilité qu'un event tombe après une partie comptée
     pool: ['teamRocket', 'pc', 'role', 'superBall', 'candy', 'gift', 'tallGrass', 'rival'],
   },
-  mist: {
-    enabled: true,         // World Event « Brume noire » : Viego attaque la montagne sur plusieurs parties
-    chance: 0.5,           // probabilité qu'elle se lève après une partie comptée, une fois le délai passé
+  world: {
+    enabled: true,         // World Events : un boss s'installe sur la montagne pendant plusieurs parties
+    chance: 0.5,           // probabilité qu'il en arrive un après une partie comptée, une fois le délai passé
     minTeam: 4,            // il faut au moins autant de champions dans l'équipe
-    cooldown: 4,           // parties minimum entre deux brumes (et avant la première) : un World Event toutes les 8 à 10 parties environ
+    cooldown: 4,           // parties minimum entre deux World Events (et avant le premier) : un toutes les 8 à 10 parties environ
+    pool: ['mist', 'ice', 'masks', 'death', 'market', 'list', 'scythe', 'sun', 'time', 'conquest'],
   },
   multiplayer: {
     exclusive: true,       // un champion ne peut appartenir qu'à un seul joueur du salon
@@ -115,8 +116,18 @@ export const ITEMS = {
   focusSash: { name: 'Ceinture Force', icon: '🥋', held: true, rarity: 'peu commun', text: 'Tenue : le champion survit à une défaite (une seule fois), puis la ceinture se brise.' },
   luckyEgg: { name: 'Œuf Chance', icon: '🥚', held: true, rarity: 'commun', text: 'Tenu : +50 % d\'XP pour ce champion.' },
   scopeLens: { name: 'Lentille Zoom', icon: '🔍', held: true, rarity: 'commun', text: 'Tenue : +2 % de chance de drop sur chaque champion tué avec ce champion.' },
-  // objet légendaire, gagné seulement en repoussant Viego
-  ruinedBlade: { name: 'Lame du roi déchu', icon: '🗡', legendary: true, rarity: 'légendaire', text: 'Une fois activée, le premier adversaire que tu tues et que tu n\'as jamais eu est capturé d\'office, même si tu perds. Elle reste active tant qu\'elle n\'a rien capturé.' },
+  // un objet par World Event
+  ruinedBlade: { name: 'Lame du roi déchu', icon: '🗡', world: 'mist', legendary: true, rarity: 'légendaire', text: 'Une fois activée, le premier adversaire que tu tues et que tu n\'as jamais eu est capturé d\'office, même si tu perds. Elle reste active tant qu\'elle n\'a rien capturé.' },
+  trueIce: { name: 'Glace pure', icon: '❄', world: 'ice', legendary: true, rarity: 'légendaire', text: 'Gèle un champion : il survit à 2 défaites, mais ne gagne plus de niveau tant que la glace tient.' },
+  lambMask: { name: 'Masque d\'Agneau', icon: '🐑', world: 'masks', legendary: true, rarity: 'légendaire', text: 'Ramène à la vie le champion mort de ton choix, quand tu veux. Une seule fois.' },
+  wolfMask: { name: 'Masque de Loup', icon: '🐺', world: 'masks', legendary: true, rarity: 'légendaire', auto: true, text: 'Si ta run devait finir faute de champions, ton dernier mort revient à la vie. Il s\'utilise tout seul, une fois.' },
+  deathMace: { name: 'Masse du Royaume spirituel', icon: '🔨', world: 'death', legendary: true, rarity: 'légendaire', text: 'Ramène un champion mort en échange de l\'âme d\'un champion vivant, exilée pour toujours.' },
+  goldCoin: { name: 'Pièce d\'or', icon: '🪙', world: 'market', legendary: true, rarity: 'légendaire', text: 'S\'échange contre l\'objet commun ou peu commun de ton choix.' },
+  drownedList: { name: 'Carnet du noyé', icon: '📓', world: 'list', legendary: true, rarity: 'légendaire', text: 'Écris le nom d\'un champion : il sera capturé d\'office la prochaine fois que tu le tueras, même si tu perds.' },
+  scythe: { name: 'Faux de Rhaast', icon: '☄', world: 'scythe', held: true, legendary: true, rarity: 'légendaire', text: 'Tenue : tous les kills de ce champion sont super efficaces, quelle que soit la classe de l\'adversaire.' },
+  solarShard: { name: 'Éclat solaire', icon: '☀', world: 'sun', legendary: true, rarity: 'légendaire', text: 'Prochaine partie : l\'XP gagnée va aussi à tout le reste de l\'équipe.' },
+  hourglass: { name: 'Sablier brisé', icon: '⏳', world: 'time', legendary: true, rarity: 'légendaire', text: 'Annule entièrement ta dernière partie : mort, XP et captures. Tes LP ne bougent pas. Marche même si ta run vient de finir.' },
+  banner: { name: 'Étendard de Noxus', icon: '🚩', world: 'conquest', legendary: true, rarity: 'légendaire', text: 'Prête un de tes champions à un ami du salon pour une partie. Personne ne meurt s\'il perd.' },
 };
 
 // Progression de dresseur : niveau total de tous les champions de la run.
@@ -155,7 +166,9 @@ export const CLASS_BEATS = {
 export const CLASS_FR = { Fighter: 'Combattant', Tank: 'Tank', Mage: 'Mage', Assassin: 'Assassin', Marksman: 'Tireur', Support: 'Support' };
 
 // Champions légendaires : on les obtient en réussissant un World Event.
-export const LEGENDARIES = ['AurelionSol', 'Belveth', 'Kindred', 'Bard', 'Ryze', 'Zoe', 'Hwei', 'Aurora', 'Ambessa', 'Mel'];
+// Ceux-ci ont chacun leur World Event ; les autres sont tirés au hasard par les events sans légendaire attitré.
+export const BOSS_LEGENDARIES = ['Viego', 'Lissandra', 'Kindred', 'Mordekaiser', 'TahmKench'];
+export const LEGENDARIES = ['AurelionSol', 'Belveth', 'Bard', 'Ryze', 'Zoe', 'Hwei', 'Aurora', 'Ambessa', 'Mel', ...BOSS_LEGENDARIES];
 
 // Saisons : un bonus différent chaque semaine (numéro de semaine).
 export const SEASONS = [

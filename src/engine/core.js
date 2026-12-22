@@ -32,7 +32,7 @@ export function log(s, t, type, msg, data) {
 }
 
 // ---------- équipe ----------
-const ALIVE = new Set(['team', 'pc', 'pension', 'kidnapped']);
+const ALIVE = new Set(['team', 'pc', 'pension', 'kidnapped', 'revenant']); // revenant : réanimé pour quelques parties par Mordekaiser
 export const isAlive = (c) => ALIVE.has(c.status);
 export const team = (s) => Object.values(s.champions).filter((c) => c.status === 'team');
 // places prises dans l'équipe : un champion kidnappé garde sa place (il revient après sa captivité)

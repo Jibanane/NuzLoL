@@ -4,7 +4,7 @@ import * as E from '../src/engine/engine.js';
 import { LEGENDARIES } from '../src/engine/rules.js';
 import { killsFromLive } from '../src/lol/watcher.js';
 
-const keys = ['Ahri', 'Garen', 'Lux', 'Jinx', 'Thresh', 'LeeSin', 'Darius', 'Sona', 'Riven', 'Rumble', 'Nami', 'Yasuo', 'Zed', 'Leona', 'Bard', 'Ryze', 'Vi', 'Ezreal'];
+const keys = ['Viego', 'Ahri', 'Garen', 'Lux', 'Jinx', 'Thresh', 'LeeSin', 'Darius', 'Sona', 'Riven', 'Rumble', 'Nami', 'Yasuo', 'Zed', 'Leona', 'Bard', 'Ryze', 'Vi', 'Ezreal'];
 const champions = keys.map((key) => ({ key, name: key, tags: ['Fighter'] }));
 const ctx = { champions };
 const base = { events: { enabled: false }, seasons: { enabled: false }, rival: { enabled: false }, drops: { enabled: false } };
@@ -47,7 +47,7 @@ test('brume : horizon, PC ouvert une partie, puis arrivée avec 2 corrompus et P
 
 // (corrompus, sains, fragments, morts, jauge) après les parties 1 et 2, avant la 3e
 const TABLE = {
-  VCVC: [0, 4, 2, 0, 0], VCDC: [2, 2, 1, 1, 1], VCVS: [3, 2, 1, 0, 1], VCDS: [3, 1, 1, 1, 2],
+  VCVC: [2, 2, 2, 0, 0], VCDC: [2, 2, 1, 1, 1], VCVS: [3, 2, 1, 0, 1], VCDS: [3, 1, 1, 1, 2],
   DCVC: [2, 2, 1, 1, 1], DCDC: [4, 0, 0, 2, 2], DCVS: [5, 0, 0, 1, 2], DCDS: [4, 0, 0, 2, 3],
   VSVC: [3, 2, 1, 0, 1], VSDC: [5, 0, 0, 1, 2], VSVS: [6, 0, 0, 0, 2], VSDS: [5, 0, 0, 1, 3],
   DSVC: [3, 1, 1, 1, 2], DSDC: [4, 0, 0, 2, 3], DSVS: [5, 0, 0, 1, 3], DSDS: [4, 0, 0, 2, 4],
@@ -90,15 +90,15 @@ test('brume : Viego impose le champion, les autres donnent une partie à vide', 
   assert.equal(E.checkPick(s, who.C(s).key, ctx), null);
 });
 
-test('fin à 0 : Lame, légendaire, fragments gardés et succès', () => {
-  for (const code of ['VS', 'VF']) {
+test('fin à 0 : Lame, fragments gardés et succès ; Viego seulement avec 3 victoires de corrompus', () => {
+  for (const code of ['VS', 'VF', 'VC']) {
     const s = turn(turn(arrived(5), 'VC').state, 'VC').state;
     const r = turn(s, code); const end = last(r, 'end');
     assert.equal(end.gauge, 0); assert.deepEqual(end.kidnapped, []);
     assert.equal(r.state.world, null);
     assert.equal(r.state.bag.ruinedBlade, 1);
-    assert.ok(LEGENDARIES.includes(end.legendary)); assert.ok(r.state.champions[end.legendary]);
-    assert.equal(T(r.state).filter((c) => c.fragment).length, 2);
+    assert.equal(end.legendary, code === 'VC' ? 'Viego' : null); assert.equal(!!r.state.champions.Viego, code === 'VC');
+    assert.equal(Object.values(r.state.champions).filter((c) => c.fragment).length, code === 'VC' ? 3 : 2);
     assert.equal(r.state.counters.mistPerfect, 1);
     assert.ok(!Object.values(r.state.champions).some((c) => c.corrupted));
   }
@@ -109,7 +109,7 @@ test('sans-faute puis défaite en partie 3 : jauge 1, récompenses gardées, 1 e
   const holders = T(s).filter((c) => c.fragment).map((c) => c.key);
   const r = turn(s, 'DS'); const end = last(r, 'end');
   assert.equal(end.gauge, 1); assert.equal(end.kidnapped.length, 1); assert.ok(!holders.includes(end.kidnapped[0]));
-  assert.equal(r.state.bag.ruinedBlade, 1); assert.ok(end.legendary);
+  assert.equal(r.state.bag.ruinedBlade, 1); assert.equal(end.legendary, null);
   assert.ok(!Object.values(r.state.champions).some((c) => c.fragment));
   // captif une partie, victoire ou défaite : la partie suivante le libère
   const back = play(r.state, T(r.state).find((c) => c.key !== end.legendary).key, true);
@@ -154,17 +154,17 @@ test('partie 3 avec un corrompu : guéri en victoire, spectre en défaite', () =
 test('sélection : corrompus tous bannis = pas une esquive ; champion imposé banni = nouveau tirage', () => {
   let s = arrived(9);
   const c = T(s).filter((x) => x.corrupted).map((x) => x.key);
-  assert.equal(E.mistSelect(s, { bans: [c[0]], selId: 'a' }, { ctx }), null);
-  let x = E.mistSelect(s, { bans: c, selId: 'a' }, { ctx }).state;
+  assert.equal(E.worldSelect(s, { bans: [c[0]], selId: 'a' }, { ctx }), null);
+  let x = E.worldSelect(s, { bans: c, selId: 'a' }, { ctx }).state;
   let r = turn(x, 'VS'); assert.equal(r.state.world.gauge, 0); assert.equal(last(r, 'turn').corrupted.length, 0);
   r = turn(x, 'DS'); assert.equal(r.state.world.gauge, 1);
-  x = E.mistSelect(x, { bans: [], selId: 'b' }, { ctx }).state; // nouvelle sélection : l'excuse tombe
+  x = E.worldSelect(x, { bans: [], selId: 'b' }, { ctx }).state; // nouvelle sélection : l'excuse tombe
   assert.equal(turn(x, 'VS').state.world.gauge, 1);
   s = turn(turn(arrived(9), 'DC').state, 'DS').state;
   const k = s.world.choice.keys[0];
-  const re = E.mistSelect(s, { bans: [k], selId: 'c' }, { ctx });
+  const re = E.worldSelect(s, { bans: [k], selId: 'c' }, { ctx });
   assert.notEqual(re.state.world.choice.keys[0], k); assert.ok(re.state.champions[re.state.world.choice.keys[0]].corrupted);
-  assert.equal(E.mistSelect(s, { bans: T(s).map((q) => q.key), selId: 'd' }, { ctx }), null); // la roue joker prend le relais
+  assert.equal(E.worldSelect(s, { bans: T(s).map((q) => q.key), selId: 'd' }, { ctx }), null); // la roue joker prend le relais
 });
 
 test('joker pendant la brume : la partie ne fait pas avancer l\'événement', () => {
@@ -184,7 +184,7 @@ test('pendant la brume : ni fatigue, ni négligence, ni autre event', () => {
 });
 
 test('déclenchement : jamais avec moins de 4 champions, ni avant le délai', () => {
-  const rules = { ...base, events: { enabled: true, chance: 0 }, mist: { chance: 1, cooldown: 2 } };
+  const rules = { ...base, events: { enabled: true, chance: 0 }, world: { chance: 1, cooldown: 2, pool: ['mist'] } };
   let s = six(rules, 3, 3);
   for (let i = 0; i < 4; i++) s = play(s, 'Ahri', true).state;
   assert.equal(s.world, null);
@@ -224,9 +224,9 @@ test('kills en direct : rangés dans l\'ordre du premier kill', () => {
 });
 
 test('ancienne sauvegarde : les nouveaux champs sont ajoutés', () => {
-  const s = six(); delete s.world; delete s.blade; delete s.rules.mist; for (const c of Object.values(s.champions)) { delete c.corrupted; delete c.fragment; }
+  const s = six(); delete s.world; delete s.blade; delete s.rules.world; s.rules.mist = { enabled: false, chance: 0.5, minTeam: 4, cooldown: 4 }; s.counters.mistLast = 7; for (const c of Object.values(s.champions)) { delete c.corrupted; delete c.fragment; }
   const n = E.normalize(s);
-  assert.equal(n.world, null); assert.equal(n.rules.mist.enabled, true); assert.equal(n.champions.Ahri.fragment, false);
+  assert.equal(n.world, null); assert.equal(n.rules.world.enabled, true); assert.ok(!n.rules.world.pool.includes('mist')); assert.ok(n.rules.world.pool.includes('ice')); assert.equal(n.counters.worldLast, 7); assert.equal(n.rules.mist, undefined); assert.equal(n.champions.Ahri.fragment, false);
 });
 
 test('brume : l\'approche reste silencieuse, seul un Centre Pokémon ordinaire est annoncé', () => {
@@ -246,8 +246,8 @@ test('légendaires : ni drop ni roue, seulement les World Events (sauf règle d�
 });
 
 test('rythme : les runs restées sur l\'ancien réglage passent au nouveau, un réglage personnel est gardé', () => {
-  const old = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, mist: { enabled: true, chance: 0.03, minTeam: 4, cooldown: 20 } } }));
-  assert.deepEqual([old.rules.mist.chance, old.rules.mist.cooldown], [0.5, 4]);
-  const own = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, mist: { enabled: true, chance: 0.1, minTeam: 4, cooldown: 20 } } }));
-  assert.deepEqual([own.rules.mist.chance, own.rules.mist.cooldown], [0.1, 20]);
+  const old = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, world: undefined, mist: { enabled: true, chance: 0.03, minTeam: 4, cooldown: 20 } } }));
+  assert.deepEqual([old.rules.world.chance, old.rules.world.cooldown], [0.5, 4]);
+  const own = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, world: undefined, mist: { enabled: true, chance: 0.1, minTeam: 4, cooldown: 20 } } }));
+  assert.deepEqual([own.rules.world.chance, own.rules.world.cooldown], [0.1, 20]);
 });
