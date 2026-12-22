@@ -9,6 +9,25 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
+    version: '2.3.0', date: '22 décembre 2026', name: 'Une victoire, un pas',
+    theme: { sky: ['#0b1a33', '#2f7a6b'], land: '#12263a', color: '#86efac' },
+    stars: [
+      { ico: 'mountain', name: 'La montée Casu', text: 'Chaque victoire de ta run te fait grimper. Le camp Fer est à 5 victoires, le camp Maître à 80.' },
+      { ico: 'swords', name: 'Casu ou Ranked', text: 'Un slider en haut de l\'Aventure branche la montagne sur ton rang.' },
+    ],
+    news: [
+      'La montagne se grimpe maintenant aux victoires, même sans jouer en classée. Les camps sont à 5, 10, 20, 30, 40, 50, 60 et 80 victoires.',
+      'Le mode Casu est activé pour tout le monde, runs en cours comprises. Pour retrouver ton rang et tes LP, passe le slider sur Ranked : ton choix est gardé pour tes prochaines runs.',
+      'En Casu, les arènes s\'ouvrent quand tu atteins un camp avec tes victoires. Les camps que tu avais déjà dépassés n\'en ouvrent pas.',
+    ],
+    better: [
+      'Les joueurs du salon et ton rival fantôme se comparent à toi en victoires. Tes amis LoL restent placés selon leur rang.',
+      'L\'ancien « Mode Casu » de l\'onglet Dresseur s\'appelle maintenant « Montée au niveau 30 ».',
+      'Les succès Or, Diamant et Maître demandent toujours le vrai rang en classée.',
+    ],
+    fixes: [],
+  },
+  {
     version: '2.1.3', date: '22 décembre 2026', name: 'Entrée en scène',
     theme: { sky: ['#0c0a1f', '#4a2c6e'], land: '#1a1430', color: '#c4b5fd' },
     stars: [

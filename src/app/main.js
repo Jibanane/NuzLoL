@@ -543,7 +543,7 @@ async function routeAction(p, b, c, res) {
       const trainer = String(b.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur').slice(0, 30);
       store.trainer = trainer;
       const rules = room.room?.rules && store.room && room.room.host !== store.room.playerId ? room.room.rules : b.rules;
-      store.run = E.newRun({ trainer, rules, champions: catalog.champions, excluded: room.othersChampions() });
+      store.run = E.newRun({ trainer, rules, climb: store.settings?.climb, champions: catalog.champions, excluded: room.othersChampions() });
       store.pendingGames = [];
       await saveStore(); push(); publishView();
       if (store.room) room.event({ type: 'run', msg: 'lance une nouvelle run' });
@@ -634,6 +634,12 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/run/move': await apply((s) => E.move(s, b.key, b.to, { ctx: c })); break;
     case '/api/run/close-pc': await apply((s) => E.closePc(s)); break;
+    case '/api/run/climb': { // slider de la montagne, retenu pour les runs suivantes
+      await apply((s) => E.setClimb(s, b.mode));
+      store.settings = { ...store.settings, climb: store.run.climb };
+      await saveStore();
+      break;
+    }
     case '/api/run/casu': {
       if (!store.run) throw new E.RuleError('Lance d\'abord une run.');
       await apply((s) => { const r = E.updateRules(s, { casu: { enabled: !!b.on } }); if (b.on && lol.summoner?.level) r.state.account = { level: lol.summoner.level }; return r; });

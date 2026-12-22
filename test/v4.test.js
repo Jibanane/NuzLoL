@@ -55,7 +55,7 @@ test('objet tenu : retirer le rend au sac', () => {
 });
 
 test('arène : le badge arrive après le défi, pas avant', () => {
-  let s = started({ ...base, capture: { placementGames: 0, winsStep: 99 } });
+  let s = started({ ...base, capture: { placementGames: 0, winsStep: 99 } }); s.climb = 'ranked';
   s = E.dev(s, 'rank', { lp: 0 }, { ctx }).state; // place le rang de départ
   s = E.dev(s, 'rank', { lp: 400 }, { ctx }).state; // nouveau palier
   assert.ok(s.arena, 'une arène est ouverte');
@@ -123,7 +123,7 @@ test('v4.2 : tickets skin aux niveaux 3, 6, 9 et roue de skins', () => {
 });
 
 test('v4.4 : rivaux amis (2 max) et dépassement', () => {
-  let s = started();
+  let s = started(); s.climb = 'ranked';
   s = E.setFriendRivals(s, [{ puuid: 'a', name: 'A' }, { puuid: 'b', name: 'B' }, { puuid: 'c', name: 'C' }]).state;
   assert.equal(s.friendRivals.length, 2);
   s.lastRank = { tier: 'GOLD', division: 'II', leaguePoints: 50 };
