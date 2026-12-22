@@ -101,12 +101,11 @@
   #event.mist { border-color: #34d399; color: #d1fae5; }
   .al.mist { border-color: #34d399; box-shadow: 0 0 30px rgba(52,211,153,.45); }
   #hint { position: fixed; top: 100px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 7px 16px; font-size: 14px; display: none; border-color: #34d399; color: #d1fae5; }
-  #admin { position: fixed; top: 140px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 6px 16px; font-size: 14px; display: none; border-color: #f59e0b; color: #fde68a; }
   @keyframes cfade { from { opacity: 0; } } @keyframes cfadeout { to { opacity: 0; } }
   @keyframes cpop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: none; } }
   /* la fenêtre peut être plus petite que l'écran : les largeurs se calculent sur la taille complète (--W) */
   #team, #info, #side { width: max-content; max-width: calc(var(--W, 100vw) - 28px); }
-  #capture, #event, #hint, #admin, #warn, #hello { width: max-content; max-width: calc(var(--W, 100vw) / 2 - 40px); }
+  #capture, #event, #hint, #warn, #hello { width: max-content; max-width: calc(var(--W, 100vw) / 2 - 40px); }
 </style>
 </head>
 <style>#hello { position: fixed; top: 14px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: #0b1020e6; border: 2px solid #d97757; color: #fff; font: 700 14px system-ui, sans-serif; box-shadow: 0 6px 20px #0008; animation: hin .5s cubic-bezier(.2,1.6,.4,1); transition: opacity .8s; z-index: 99; } #hello.out { opacity: 0; } @keyframes hin { from { transform: translate(-50%, -30px); opacity: 0; } }
@@ -136,7 +135,6 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hi
 <div class="panel" id="event"></div>
 <div id="warn"></div>
 <div class="panel" id="hint"></div>
-<div class="panel" id="admin">Sauvegarde admin : cette partie ne comptera pas pour ta vraie run</div>
 <div class="panel" id="pick"></div>
 <div id="side"><div class="panel hidden" id="kills"></div><div id="alert"></div></div>
 <div id="cine"></div>
@@ -452,7 +450,6 @@ function render() {
   put('event', `<b>${esc(evName.replace(/^(Le|La) /, ''))}</b><span class="sep">${sep}</span><small>${esc(evRest)}</small>`);
   $('hint').style.display = !inGame && S.lol.pickHint && !S.lol.pickWarning ? 'block' : 'none';
   $('hint').textContent = S.lol.pickHint || '';
-  $('admin').style.display = S.profile === 'admin' && !S.lol.fake && ['ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase) ? 'block' : 'none';
   $('warn').style.display = S.lol.pickWarning ? 'block' : 'none';
   $('warn').textContent = S.lol.pickWarning ? `⚠ ${S.lol.pickWarning}` : '';
 }
