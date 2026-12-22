@@ -3,21 +3,22 @@
 // La version complète est aussi celle de package.json (un test vérifie qu'elles sont égales).
 //   Bug corrigé  : monter `version` de la première entrée et ajouter { in: '2.0.1', text } en tête de ses `fixes`.
 //                  Le patchnote ne s'ouvre pas tout seul, le bouton du haut affiche seulement une pastille.
+//   Retouche     : trop petite pour être un ajout, mais pas un bug : monter le Z et réécrire la phrase concernée, sans nouvelle ligne.
 //   Ajout        : nouvelle entrée en tête de liste. Le patchnote s'ouvre tout seul au premier lancement.
 // theme : couleurs du décor (sky : haut et bas du ciel, land : montagne, color : accent).
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
-    version: '2.1.0', date: '22 décembre 2026', name: 'Entrée en scène',
+    version: '2.1.1', date: '22 décembre 2026', name: 'Entrée en scène',
     theme: { sky: ['#0c0a1f', '#4a2c6e'], land: '#1a1430', color: '#c4b5fd' },
     stars: [
-      { ico: 'mountain', name: 'L\'arrivée des World Boss', text: 'La montagne gèle, la brume l\'engloutit ou un château sort du sol. Un clic passe la scène.' },
+      { ico: 'mountain', name: 'L\'arrivée des World Boss', text: 'La montagne gèle, la brume l\'engloutit ou un château sort du sol.' },
       { ico: 'star', name: 'Une vraie fenêtre de tutoriel', text: 'Survole les mots surlignés pour savoir ce qu\'ils veulent dire.' },
       { world: 'masks' },
     ],
     news: [
-      'Chaque World Event arrive et repart dans une animation sur la montagne, avec sa propre musique. Elle t\'attend si tu es encore sur LoL.',
-      'Le World Boss parle quand il s\'en va, et il s\'énerve si ta run était parfaite.',
+      'Chaque World Event arrive et repart dans une animation, dans la fenêtre de la montagne, avec sa propre musique. Elle t\'attend si tu es encore sur LoL.',
+      'Le World Boss lâche une dernière réplique quand il s\'en va.',
       'Le tutoriel s\'ouvre dans une vraie fenêtre, avec les objets et les mécaniques surlignés.',
       'Un clic sur un World Boss de la montagne t\'amène à la fenêtre de son event.',
       'Un bateau au loin annonce Tahm Kench une partie avant son arrivée.',
@@ -31,6 +32,8 @@ export const PATCHES = [
       'La barre d\'event grandit un peu au survol.',
     ],
     fixes: [
+      { in: '2.1.1', text: 'Les points du tutoriel sont centrés.' },
+      { in: '2.1.1', text: 'Les noms des champions réanimés se cachent derrière la montagne.' },
       'Les musiques de Lissandra et de Kindred n\'ont plus de notes trop aiguës.',
       'Le patchnote se ferme sans saccade.',
       'Le ruban affiche « niveau 10 » au lieu de « au niveau 10 ».',

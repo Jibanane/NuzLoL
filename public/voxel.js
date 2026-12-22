@@ -10,7 +10,7 @@ const LH = 330; let LW = 480; // résolution interne ; la largeur suit le cadre 
 const TILE = 11;               // largeur d'une cellule à l'écran (pixels internes, zoom 1)
 const UNIT = 3.4;             // hauteur d'un cube
 const MAXH = 34;
-const ZMIN = 1, ZMAX = 3.6, WIDE = 0.82; // WIDE : recul pour les scènes en plein écran
+const ZMIN = 1, ZMAX = 3.6, WIDE = 0.82; // WIDE : recul pendant l'arrivée et le départ d'un event
 
 let seed = 11;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -920,7 +920,7 @@ export function createVoxelMountain() {
     if (boat && boat.depth >= 0) boat.draw();
     if (fog.king > 0.01) labels.push(drawBoss(t));
     for (const x of ghosts) if (x.p[2] >= 0) drawSpectre(x, t);
-    for (const w of walkers) if (w.kind !== 'spectre' && w.pos) labels.push({ x: w.pos[0], y: w.pos[1] - 19 * Math.max(1, zoom), text: w.label, color: w.color, id: w.id, soft: true });
+    for (const w of walkers) if (w.kind !== 'spectre' && w.pos && at(w.t)[2] >= 0) labels.push({ x: w.pos[0], y: w.pos[1] - 19 * Math.max(1, zoom), text: w.label, color: w.color, id: w.id, soft: true });
     if (zoom >= 1.3) for (const x of ghosts) if (x.p[2] >= 0) labels.push({ x: x.p[0], y: x.p[1] - 11 * Math.max(1, zoom), text: x.w.label, color: '#6ee7b7', soft: true });
     if (ev === 'superBall') labels.push(floatingBall(t));
     if (rocket && !behind) rocket();

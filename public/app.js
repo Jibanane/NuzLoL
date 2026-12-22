@@ -236,8 +236,8 @@ const queueToast = (rank, fn) => queueCine(async () => { fn(); await wait(cine[0
 async function nextCine() {
   if (!cine.length) { cineBusy = false; onScreen = null; checkNick(); worldAsk(); return; }
   cineBusy = true;
-  // un event n'arrive et ne part que sous les yeux du joueur : on attend qu'il revienne sur NuzLoL
-  while (cine[0].stage && (document.hidden || !document.hasFocus())) await wait(250);
+  // un event n'arrive et ne part que sous les yeux du joueur : on attend qu'il revienne sur NuzLoL et ferme sa fenêtre
+  while (cine[0].stage && (document.hidden || !document.hasFocus() || $('.modal'))) await wait(250);
   // la roue lancée toute seule arrive un peu après la fin de partie : le World Event l'attend
   if (cine[0].rank >= RANK.world) {
     await wait(150);
@@ -1014,7 +1014,7 @@ function roomFav(v) {
   return c && !['traded', 'gone'].includes(c.status) ? { icon: img(c.key), shiny: c.shiny, sprite: spriteUrl(c.key) } : null;
 }
 async function mountVoxel() {
-  const host = () => $('#weStage:not(.out) .ws-view') || $('#voxSlot'); if (!host()) return null; // la scène d'un event emprunte la montagne
+  const host = () => $('#voxSlot'); if (!host()) return null;
   voxel ||= import('/voxel.js').then((m) => m.createVoxelMountain());
   const vx = await voxel; if (!host()) return null;
   if (vx.canvas.parentNode !== host()) host().append(vx.canvas);
@@ -1784,7 +1784,7 @@ document.addEventListener('pointerover', (e) => {
     const w = d.offsetWidth; d.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; d.style.top = `${r.top - d.offsetHeight - 10}px`;
     if (r.top - d.offsetHeight - 10 < 8) d.style.top = `${r.bottom + 10}px`;
     (it.wc ? () => sfx.we(it.type, 'page') : mt === 'bad' ? sfx.whisper : mt === 'term' ? sfx.vwip : mt ? sfx.isolde : sfx.vwip)();
-  }, t.dataset.mtip ? 180 : 500);
+  }, t.dataset.mtip === 'term' ? 40 : t.dataset.mtip ? 180 : 500);
 });
 document.addEventListener('pointerout', (e) => {
   if (!tipEl || tipEl.contains(e.relatedTarget)) return;
@@ -1928,7 +1928,7 @@ async function fragmentAnim(key) {
   sfx.shake();
   await overlayCine(`<div class="reveal"><div class="sash"><img src="${img(key)}" alt=""><span class="fragico">${ico('fragment')}</span></div><div class="txt">${esc(cname(key))} est sauvé !</div><div class="muted">Son fragment d'Isolde a disparu à sa place.</div></div>`, 'evolution', 2600);
 }
-const arrival = createArrival({ mount: () => { if (onScreen?.stage === 'out') onScreen.gone = true; syncWorld(); return mountVoxel(); } });
+const arrival = createArrival({ mount: () => { if (onScreen?.stage === 'out') onScreen.gone = true; if (tab !== 'mountain') { tab = 'mountain'; location.hash = tab; render(); } syncWorld(); return mountVoxel(); }, view: () => $('#voxSlot') });
 const mist = createMist({ terms: () => S.worlds.mist.terms, play: arrival.play, champId: (k) => champs[k]?.id, trophies: (t) => worlds.trophies(t), busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
 const itemUse = createItemUse({ S: () => S, esc, cname, capOf, card, byStatus, api, sfx, toast, go: (t) => { tab = t; location.hash = t; render(); } });
 const worlds = createWorlds({ play: arrival.play, visit: () => goEvent(), esc, img, cname, champId: (k) => champs[k]?.id, cine: overlayCine, sfx, burst, toast, api, S: () => S });
@@ -2086,7 +2086,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'devCopy') { if (copyArm && Date.now() - copyArm < 4000) { copyArm = 0; await api('/api/profile/copy'); toast('Copie toute fraîche', null, 'gold', 'La sauvegarde admin repart de ta vraie run.'); } else { copyArm = Date.now(); toast('Repartir de ta vraie run ?', null, 'warn', 'La run de test sera remplacée. Clique encore dans les 4 s pour confirmer.'); } }
     else if (a === 'mist') await api('/api/dev', { action: 'mist', op: el.dataset.op, ...(el.dataset.n != null ? { n: Number(el.dataset.n) } : {}), ...(el.dataset.champ ? { key: devVal('mistChamp') } : {}), ...(el.dataset.perfect ? { perfect: true } : {}) });
     else if (a === 'worldDev') await api('/api/dev', { action: 'world', op: el.dataset.op, ...(el.dataset.type ? { type: el.dataset.type } : {}), ...(el.dataset.n != null ? { n: Number(el.dataset.n) } : {}), ...(el.dataset.flag ? { flag: el.dataset.flag, key: devVal('worldChamp') } : {}) });
-    else if (a === 'worldVoice') voiceline(champs[S.worlds[el.dataset.type].champ]?.id, { kind: el.dataset.kind, bus: 'cine', champ: S.worlds[el.dataset.type].champ });
+    else if (a === 'worldVoice') voiceline(champs[S.worlds[el.dataset.type].champ]?.id, { kind: el.dataset.kind, bus: 'cine' });
     else if (a === 'worldPick') { devWorld = el.dataset.type; renderDev(); }
     else if (a === 'worldGame') await api('/api/dev/game', { win: el.dataset.win === '1', who: el.dataset.who, kills: Number(devVal('devKills')) || 0, ...(el.dataset.contract != null ? { contract: el.dataset.contract === '1' } : {}) });
     else if (a === 'worldAsk') worlds.open(true);
@@ -2188,7 +2188,7 @@ document.addEventListener('submit', async (ev) => {
   } catch { /* déjà signalé */ }
 });
 
-window.addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'mountain'; render(); });
+window.addEventListener('hashchange', () => { if ($('#weStage') && location.hash !== '#mountain') { location.hash = 'mountain'; return; } tab = location.hash.slice(1) || 'mountain'; render(); });
 boot();
 // console dev : changer de champion recharge la liste de ses skins
 document.addEventListener('change', (e) => { if (e.target.id === 'devChamp') { e.target.blur(); renderDev(); } });

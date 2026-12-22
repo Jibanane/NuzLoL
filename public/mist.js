@@ -56,11 +56,11 @@ export function tutoWindow({ steps, vis, sfx, esc, type = null, color = null, te
   return new Promise((done) => {
     const m = document.createElement('div'); m.id = 'weTuto'; if (color) { m.className = 'we'; m.style.setProperty('--wc', color); } m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', 'Tutoriel du World Event');
     m.innerHTML = `<div class="wt-veil">${FOG}</div><div class="wt-box ${type ? skinOf(type) : ''}"><div class="wt-fog">${FOG}<div class="wt-glow"></div></div>${Array.from({ length: 10 }, (_, n) => `<span class="wt-ash" style="left:${5 + n * 10}%;animation-delay:${-n * 0.83}s;animation-duration:${6 + (n * 7) % 5}s"></span>`).join('')}${type ? edge(type) : ''}<div class="wt-page"></div>
-      <div class="wt-nav"><button class="wt-b" data-wt="end">Passer</button><div class="wt-dots">${steps.map((s, n) => `<button data-wt="${n}" aria-label="${esc(s.title)}"></button>`).join('')}</div><button class="wt-b" data-wt="prev">Retour</button><button class="wt-b main" data-wt="next">Suivant</button></div></div>`;
+      <div class="wt-nav"><button class="wt-b" data-wt="end">Passer</button><div class="wt-dots">${steps.map((s, n) => `<button data-wt="${n}" aria-label="${esc(s.title)}"></button>`).join('')}</div><div class="wt-go"><button class="wt-b" data-wt="prev">Retour</button><button class="wt-b main" data-wt="next">Suivant</button></div></div></div>`;
     const box = m.querySelector('.wt-box'), page = m.querySelector('.wt-page'), $w = (k) => m.querySelector(`[data-wt="${k}"]`);
     let i = 0, busyPage = false, over = null;
     const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(i + 1); else if (e.key === 'ArrowLeft') go(i - 1); };
-    const close = () => { if (m.classList.contains('out')) return; removeEventListener('keydown', key); sfx.mistClose(); m.classList.add('out'); setTimeout(() => { m.remove(); done(); }, still ? 0 : 480); };
+    const close = () => { if (m.classList.contains('out')) return; removeEventListener('keydown', key); sfx.mistClose(); m.classList.add('out'); setTimeout(() => { m.remove(); done(); }, still ? 0 : 200); };
     const draw = () => {
       const s = steps[i];
       page.innerHTML = `<div class="wt-vis v${i}">${vis[i]}</div><h3>${s.title}</h3><p>${markTerms(s.text, terms, esc)}</p>${s.cards ? `<div class="wt-cards">${s.cards.map(([cls, t, x], n) => `<div class="${cls}" style="--n:${n}"><b>${t}</b><span>${x}</span></div>`).join('')}</div>` : ''}`;
@@ -72,7 +72,7 @@ export function tutoWindow({ steps, vis, sfx, esc, type = null, color = null, te
     const go = (n) => {
       if (n >= steps.length) return close(); if (n < 0 || n === i || busyPage) return;
       busyPage = true; sfx.mistPage(); box.classList.add('turn');
-      setTimeout(() => { i = n; draw(); box.classList.remove('turn'); busyPage = false; }, still ? 0 : 260);
+      setTimeout(() => { i = n; draw(); box.classList.remove('turn'); busyPage = false; }, still ? 0 : 80);
     };
     m.addEventListener('click', (e) => { const a = e.target.closest('[data-wt]')?.dataset.wt; if (a) { if (a === 'end') close(); else go(a === 'next' ? i + 1 : a === 'prev' ? i - 1 : Number(a)); } });
     m.addEventListener('pointerover', (e) => { const h = e.target.closest('.wt-b, .wt-dots button, .wt-cards > div, .wt-vis > *'); if (h && h !== over) sfx.mistHover(); over = h; });
@@ -211,7 +211,7 @@ export function createMist({ champId, trophies, busy, terms, play, esc, img, cna
   }
   async function ending(e) {
     const end = mistEnding(e.gauge); const perfect = e.legendary || e.item;
-    setTimeout(() => voiceline(champId('Viego'), { bus: 'cine', kind: perfect ? 'angry' : 'ban', champ: 'Viego' }), 900);
+    setTimeout(() => voiceline(champId('Viego'), { bus: 'cine', kind: 'ban' }), 900);
     if (e.gauge <= 1) { sfx.shinyCapture(); burst({ n: 180, star: true, colors: ['#a7f3d0', '#f5c542', '#fff'] }); } else sfx.viego();
     await scene(`end ${end.cls}`, `<div class="txt">${end.title}</div><div class="muted">Jauge finale : ${e.gauge}. La brume se lève, ton équipe est guérie.</div>
       ${e.blade ? `<div class="rcards"><div class="rcard" style="animation-delay:.6s">${itemIco('ruinedBlade')}<b>Lame du roi déchu</b><span>dans ton sac</span></div>${e.item ? `<div class="rcard" style="animation-delay:.9s">${itemIco(e.item)}<b>Honor Ball</b><span>Viego est déjà chez toi</span></div>` : ''}${e.fragments.length ? `<div class="rcard" style="animation-delay:1.1s">${ico('fragment')}<b>${pl(e.fragments.length, 'fragment')}</b><span>${esc(list(e.fragments))}</span></div>` : ''}</div>` : ''}
