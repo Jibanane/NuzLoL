@@ -21,16 +21,17 @@ export async function loadData(dataDir) {
   try { cache = JSON.parse(await readFile(cacheFile, 'utf8')); } catch { /* pas de cache */ }
   try {
     const [version] = await getJson(`${DD}/api/versions.json`);
-    if (!cache || cache.version !== version || cache.schema !== 2) {
+    if (!cache || cache.version !== version || cache.schema !== 3) {
       const ch = await getJson(`${DD}/cdn/${version}/data/fr_FR/champion.json`);
       const it = await getJson(`${DD}/cdn/${version}/data/fr_FR/item.json`);
       cache = {
-        schema: 2,
+        schema: 3,
         version,
         champions: Object.values(ch.data).map((c) => ({ key: c.id, id: Number(c.key), name: c.name, title: c.title, tags: c.tags })),
         items: Object.fromEntries(Object.entries(it.data).map(([id, x]) => [id, {
           name: x.name, gold: x.gold?.total || 0,
           legendary: !(x.into || []).length && (x.gold?.total || 0) >= 2000 && !(x.tags || []).includes('Consumable'),
+          ...((x.tags || []).includes('Boots') ? { boots: true } : {}),
         }])),
       };
       await writeFile(cacheFile, JSON.stringify(cache));

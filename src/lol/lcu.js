@@ -75,6 +75,7 @@ export async function findClient() {
 export class Lcu {
   constructor(creds) { this.creds = creds; }
   get(p) { return localRequest({ ...this.creds, path: p }); }
+  send(method, p, body) { return localRequest({ ...this.creds, path: p, method, body }); }
   summoner() { return this.get('/lol-summoner/v1/current-summoner'); }
   phase() { return this.get('/lol-gameflow/v1/gameflow-phase'); }
   session() { return this.get('/lol-gameflow/v1/session'); }

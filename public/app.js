@@ -297,6 +297,7 @@ function onFx(effects) {
     else if (e.type === 'rescued' && e.from) queueToast(RANK.world, () => { sfx.capture(); toast(`${cname(e.key)} est de retour`, e.key, 'gold', e.from === 'escape' ? 'Il ne te restait plus personne : il s\'est échappé.' : `${S.worlds[e.from]?.boss || 'Le World Boss'} l'a relâché.`); });
     else if (e.type === 'gone') queueToast(RANK.game, () => { sfx.death(); toast(`${cname(e.key)} est parti`, e.key, 'death'); });
     else if (e.type === 'item') queueCine(() => sfx.item(), RANK.capture);
+    else if (e.type === 'loadout') { if (e.ok) sfx.item(); else sfx.warn(); toast(e.ok ? `Runes de ${cname(e.key)} importées` : `Runes de ${cname(e.key)} non importées`, e.key, e.ok ? 'gold' : 'death', e.ok ? 'La page NuzLoL est active dans le client.' : `Raison : ${e.text}.`); }
     else if (e.type === 'wheelReady') queueToast(RANK.capture, () => { sfx.event(); toast('Roue disponible !', null, 'capture', S?.run?.rules.auto.spinWheel && !(S.run.bag.honorBall > 0) ? 'La roue va tourner…' : 'Lance la roue quand tu veux.'); });
     else if (e.type === 'runOver') queueCine(async () => { sfx.death(); await wait(400); toast('Run terminée', null, 'death'); }, RANK.end);
     else if (e.type === 'void') queueToast(RANK.game, () => { sfx.warn(); toast('Partie à vide', null, 'death', e.reason); });
@@ -788,7 +789,7 @@ function bagView() {
   return `<div class="panel bagpanel"><h2><span class="hico2 bagico">${ico('backpack')}</span>Sac</h2>
     <div class="bag">${shownItems.map(([k, it]) => {
       const act = WORLD_ACT[k] ? (run.bag[k] ? WORLD_ACT[k]() : '') : k === 'superBall' ? `<button class="small" data-action="useItem" data-item="superBall" ${run.bag[k] && !run.boost?.superBall ? '' : 'disabled'}>Utiliser</button>`
-        : k === 'candy' ? hand('candy')
+        : k === 'candy' || k === 'buildDisc' ? hand(k)
         : k === 'ruinedBlade' ? `<button class="small" data-action="useItem" data-item="ruinedBlade" ${run.bag[k] && !run.blade ? '' : 'disabled'}>${run.blade ? 'Active' : 'Activer'}</button>`
         : k === 'honorBall' || k === 'repel' || it.auto ? '<span class="muted small">Automatique</span>'
         : it.held ? hand(k, 'Équiper') : '';
@@ -1175,6 +1176,10 @@ function rulesView() {
     <p class="muted">Valeurs par défaut tirées des lives de Splinter. ${locked ? 'Tu es dans un salon : c\'est l\'hôte qui fixe les règles.' : 'Modifiables à tout moment ; en salon, l\'hôte les partage avec tout le monde.'}</p>
     <form id="rulesForm">${rulesForm(S.run.rules)}${locked ? '' : '<div class="row"><button class="primary" type="submit">Enregistrer</button><button type="button" data-action="rulesReset">Valeurs par défaut</button></div>'}</form></div>
     ${locked ? '' : `<div class="panel"><h2>Préréglages</h2><div class="presets">${Object.entries(S.presets || {}).map(([k, p]) => `<button class="preset ${k === 'hardcore' && S.run.rules.hardcore ? 'on' : ''}" data-action="preset" data-p="${k}"><b>${k === 'hardcore' ? '💀 ' : k === 'chill' ? '🌿 ' : '🎮 '}${esc(p.name)}</b><span class="muted small">${esc(p.text)}</span></button>`).join('')}</div></div>`}
+    <div class="panel"><h2>Import dans LoL</h2>
+      <p class="muted">Le build d'un champion part tout seul dans le client. Tes propres pages de runes et ensembles d'objets ne sont jamais modifiés. En Partie rapide, il n'y a pas de sélection : clique sur « Importer dans LoL » dans la fiche, puis choisis la page NuzLoL avant de lancer la file.</p>
+      <div class="row" style="gap:22px"><label class="switch"><input type="checkbox" data-import="runes" ${S.settings?.runes ? 'checked' : ''}><span></span><b>Runes au verrouillage</b></label>
+      <label class="switch"><input type="checkbox" data-import="build" ${S.settings?.build ? 'checked' : ''}><span></span><b>Build dans la boutique</b></label></div></div>
     <div class="panel"><h2>Discord</h2>
       <p class="muted">Envoie automatiquement tes captures, morts, évolutions, badges et succès dans un salon Discord. Sur Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook › Copier l'URL. L'adresse reste sur ton PC, elle n'est jamais partagée au salon NuzLoL.</p>
       <form id="discordForm" class="row priv"><input name="discord" class="grow" placeholder="${S.settings?.discord ? esc(S.settings.discord) : 'https://discord.com/api/webhooks/…'}" autocomplete="off"><button type="submit">Enregistrer</button>${S.settings?.discord ? '<button type="button" data-action="discordTest">Tester</button><button type="button" data-action="discordOff">Déconnecter</button>' : ''}</form></div>
@@ -1224,7 +1229,7 @@ function renderDetail() {
   const run = S.run; const maxLv = capOf(c);
   const pct = c.level >= maxLv ? 100 : Math.round(100 * c.xp / S.xpTable[c.level - 1]);
   const b = c.build; const ch = champs[c.key] || {};
-  const forced = run.rules.build.forcedFirstGame;
+  const mustBuild = c.buildFirstGameDone ? [] : (b?.items || []).filter((i) => i.legendary !== false).slice(0, run.rules.build.forcedFirstGame); // comme le moteur : les bottes ne comptent pas
   const winrate = c.games ? Math.round(100 * c.wins / c.games) : 0;
   const acc = c.stage >= 2 ? '#f5c542' : c.stage ? '#60a5fa' : '#34d399';
   const nextLv = Object.keys(S.rewards).map(Number).find((lv) => lv > c.level);
@@ -1250,8 +1255,9 @@ function renderDetail() {
       <div class="dsec dbuild" style="--sc:#a78bfa"><h3><em>${ico('shield')}</em>Build</h3>
       ${b && (b.items?.length || b.runes) ? `
         ${b.runes?.keystone ? `<div class="runes"><span class="ks">✦ ${esc(b.runes.keystone)}</span><span>${esc(b.runes.primary || '')}</span><span>${esc(b.runes.secondary || '')}</span></div>` : ''}
-        <div class="items">${(b.items || []).map((i, n) => `<div class="it ${n < forced && !c.buildFirstGameDone && i.legendary !== false ? 'forced' : ''}" title="${esc(i.name || i.id)}"><img src="${itemImg(i.id)}" alt=""><span>${esc(i.name || i.id)}</span></div>`).join('')}</div>`
-        : '<div class="muted">Aucun build hérité (starter, œuf ou partie sans données).</div>'}</div>
+        <div class="items">${(b.items || []).map((i) => `<div class="it ${mustBuild.includes(i) ? 'forced' : ''}" title="${esc(i.name || i.id)}"><img src="${itemImg(i.id)}" alt=""><span>${esc(i.name || i.id)}</span></div>`).join('')}</div>
+        <div class="row" style="margin-top:8px">${b.from ? `<span class="muted small priv">Build de ${esc(b.from)}</span>` : ''}<span class="grow"></span>${S.lol.connected && !['dead', 'gone'].includes(c.status) ? `<button class="small" data-action="lolImport" data-key="${esc(c.key)}">Importer dans LoL</button>` : ''}</div>`
+        : `<div class="row"><span class="muted grow">Pas encore de build (starter, œuf ou partie sans données).${run.bag.buildDisc > 0 ? '' : ' Une Capsule Technique peut lui en débloquer un.'}</span>${run.bag.buildDisc > 0 && run.status === 'active' && ['team', 'pc', 'pension'].includes(c.status) ? `<button class="small gold" data-action="discOn" data-key="${esc(c.key)}">${itemIco('buildDisc')} Débloquer son build (${run.bag.buildDisc})</button>` : ''}</div>`}</div>
       ${(c.ribbons || []).length ? `<div class="dsec" style="--sc:#f5c542"><h3><em>${ico('ribbon')}</em>Rubans</h3><div class="row">${c.ribbons.map((r) => `<span class="ribbon" style="--rc:${RIB_COL[r.replace('Ruban ', '')] || '#a855f7'}">${ico('ribbon')} ${esc(r)}</span>`).join('')}</div></div>` : ''}
       <div class="dsec" style="--sc:#60a5fa"><h3><em>${ico('star')}</em>Récompenses de niveau</h3><div class="rewards rw5">${rewardTrack(c, nextLv)}</div></div>
       ${c.status === 'dead' ? `<div class="dsec" style="--sc:#ef4444"><h3><em>${ico('grave')}</em>Épitaphe</h3><div>${c.epitaph ? `« ${esc(c.epitaph)} »` : '<span class="muted">Aucune.</span>'}</div></div>` : ''}
@@ -2127,6 +2133,8 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'soundMenu') { const p = soundPop(); p.classList.toggle('hidden'); }
     else if (a === 'soundClose') $('#soundPop')?.classList.add('hidden');
     else if (a === 'preset') { if (await askOk(`Appliquer « ${S.presets[el.dataset.p].name} » ?`, 'Les autres règles reviennent à leur valeur par défaut.', 'Appliquer')) { await api('/api/run/preset', { preset: el.dataset.p }); toast(`Préréglage ${S.presets[el.dataset.p].name} appliqué`); } }
+    else if (a === 'discOn') { el.disabled = true; el.textContent = 'Recherche d\'un build…'; try { await api('/api/run/item', { item: 'buildDisc', key }); toast(`Build débloqué pour ${cname(key)}`, key, 'gold', 'Ctrl+Z pour annuler (10 s).'); } finally { const m = $('#detail'); if (m) m._html = null; renderDetail(); } }
+    else if (a === 'lolImport') { el.disabled = true; try { await api('/api/lol/import', { key }); sfx.item(); toast(`Build de ${cname(key)} importé`, key, 'gold', 'Runes dans le client, objets dans la boutique en partie.'); } finally { el.disabled = false; } }
     else if (a === 'discordTest') { await api('/api/discord/test'); toast('Message de test envoyé sur Discord'); }
     else if (a === 'discordOff') { await api('/api/settings', { discord: '' }); toast('Discord déconnecté'); }
     else if (a === 'recap') await makeRecap();
@@ -2192,6 +2200,7 @@ document.addEventListener('submit', async (ev) => {
 window.addEventListener('hashchange', () => { if ($('#weStage') && location.hash !== '#mountain') { location.hash = 'mountain'; return; } tab = location.hash.slice(1) || 'mountain'; render(); });
 boot();
 // console dev : changer de champion recharge la liste de ses skins
+document.addEventListener('change', (e) => { const k = e.target.dataset?.import; if (k) api('/api/lol/imports', { [k]: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; }); });
 document.addEventListener('change', (e) => { if (e.target.id === 'devChamp') { e.target.blur(); renderDev(); } });
 // Ctrl+Z : annule la dernière action de clic (déplacement, objet, favori, skin, surnom) pendant 10 s
 document.addEventListener('keydown', async (e) => {

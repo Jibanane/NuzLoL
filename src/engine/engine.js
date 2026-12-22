@@ -35,6 +35,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     processed: [],
     log: [],
     trainerClaimed: [],
+    discStep: true, // le palier de dresseur 10 donne déjà la Capsule Technique
     arena: null,
     world: null, // World Event en cours (voir worlds.js)
     swiftplay: true, // la file 480 est déjà dans ses règles
@@ -876,7 +877,12 @@ export function publicView(s) {
 }
 
 // ---------- sac ----------
-export function useItem(state, item, { key = null, key2 = null, choice = null, skins = null, now = Date.now(), ctx = {} } = {}) {
+// pourquoi la Capsule Technique ne marche pas sur ce champion (null si elle marche)
+export function buildLock(c) {
+  if (!c || !isAlive(c)) return 'Choisis un champion en vie.';
+  return c.build && (c.build.items?.length || c.build.runes) ? 'Ce champion a déjà un build.' : null;
+}
+export function useItem(state, item, { key = null, key2 = null, choice = null, skins = null, build = null, now = Date.now(), ctx = {} } = {}) {
   const s = clone(state);
   const effects = [];
   if (item === 'skinTicket') {
@@ -934,6 +940,12 @@ export function useItem(state, item, { key = null, key2 = null, choice = null, s
     if (c.ice > 0) throw new RuleError('Ce champion est gelé dans la Glace pure : il ne peut pas gagner de niveau.');
     log(s, now, 'item', `Super Bonbon donné à ${nameOf(ctx, key)}.`);
     levelUp(s, c, now, ctx, effects);
+  } else if (item === 'buildDisc') {
+    const c = s.champions[key];
+    const why = buildLock(c); if (why) throw new RuleError(why);
+    if (!build?.items?.length && !build?.runes) throw new RuleError('Aucun build trouvé pour ce champion.');
+    c.build = build; c.buildFirstGameDone = false;
+    log(s, now, 'item', `Capsule Technique : ${nameOf(ctx, key)} apprend un build${build.from ? ` (${build.from})` : ''}.`, { key });
   } else throw new RuleError(`${ITEMS[item].name} s'utilise automatiquement.`);
   s.bag[item]--;
   effects.unshift({ type: 'item', item });
@@ -1060,6 +1072,8 @@ export function normalize(state) {
   for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.skins ||= []; c.skin ??= null; c.skinTickets ??= 0; c.ticketsEarned ??= 0; c.nickPending ??= false; c.legendary ??= LEGENDARIES.includes(c.key); c.corrupted ??= false; c.fragment ??= false; }
   s.trainerClaimed ||= [];
   s.casuDone ||= [];
+  // la Capsule Technique est arrivée en cours de run : ceux qui ont déjà passé son palier la reçoivent une fois
+  if (!s.discStep) { s.discStep = true; if (s.trainerClaimed.includes(10)) s.bag.buildDisc = (s.bag.buildDisc || 0) + 1; }
   s.arena ??= null;
   s.world ??= null;
   s.blade ??= false;
