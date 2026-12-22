@@ -2,6 +2,7 @@
 // LoL doit être en mode « Fenêtre sans bordure » (Paramètres > Vidéo) pour que l'overlay s'affiche par-dessus.
 const { app, BrowserWindow, globalShortcut, Tray, Menu, nativeImage, screen } = require('electron');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const URL = process.env.NUZLOL_URL || `http://localhost:${process.env.PORT || 3456}/ingame?sound=1`;
@@ -12,6 +13,10 @@ let follow = null;        // dernier état de la fenêtre au premier plan (Windo
 let need = null;          // place demandée par la page : { w, h }, 'full' (tout l'écran) ou 'none' (rien à montrer)
 let lolRunning = false;
 
+// L'overlay ne redessine presque jamais : le processeur suffit. Sans carte graphique, Windows n'a plus de surface
+// 3D transparente à superposer au client LoL à chaque image, et la carte reste entière pour le jeu.
+app.disableHardwareAcceleration();
+try { os.setPriority(process.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* droits insuffisants */ }
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 // NuzLoL relancé alors que l'overlay tourne déjà : on le recharge simplement
@@ -142,7 +147,7 @@ function onForeground(line) {
   if (rect.width < 200 || rect.height < 150) return;
   try { rect = screen.screenToDipRect(null, rect); } catch { /* pas de mise à l'échelle */ }
   rect = { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
-  follow = { lol: true, rect };
+  follow = { lol: true, game: name === 'League of Legends', rect };
   apply();
 }
 
@@ -157,8 +162,8 @@ app.whenReady().then(() => {
   create();
   globalShortcut.register('CommandOrControl+Shift+O', toggle);
   globalShortcut.register('CommandOrControl+Shift+P', nextDisplay);
-  // l'overlay repasse au premier plan régulièrement (certains jeux/launchers le recouvrent)
-  setInterval(() => { if (win && win.isVisible()) win.setAlwaysOnTop(true, 'screen-saver'); }, 15000);
+  // en partie, l'overlay repasse au premier plan régulièrement (le jeu peut le recouvrir) ; dans le client, c'est inutile et ça le fait saccader
+  setInterval(() => { if (win && win.isVisible() && (!follow || follow.game)) win.setAlwaysOnTop(true, 'screen-saver'); }, 15000);
   startFollow();
   setInterval(checkAlive, 5000);
   const icon = nativeImage.createFromDataURL('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAZklEQVR4nGNgoDYQERH5jw8TpfmRjQ1WjNcQfBqxGUSSzQRdgkszPoMJGgAS+/DhAxjjkscb8jDNyIbgjBGqGIBNAzY2shheA5BtxSWH4QVsCvEZjJEWSDEAb1ImyWZchpCVmcgBAB6zlTzfL5nlAAAAAElFTkSuQmCC');

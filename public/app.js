@@ -89,6 +89,20 @@ async function boot() {
   es.addEventListener('error', () => { $('#lolStatus').innerHTML = '<span class="dot warn"></span>App déconnectée…'; });
 }
 
+// ---------- économie : LoL passe avant les décors ----------
+// LoL est ouvert et le joueur n'est pas sur NuzLoL (ni clavier, ni souris) : les décors tournent au ralenti et les
+// animations en boucle se figent. Tout repart dès qu'il revient. Les cinématiques, elles, ne sont pas touchées.
+let seenAt = Date.now(); const paused = new Set();
+const isEco = () => !!S?.lol.connected && !document.hasFocus() && Date.now() - seenAt > 3000;
+function eco() {
+  const on = isEco(); document.body.classList.toggle('eco', on);
+  if (on) { for (const a of document.getAnimations()) if (a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity && !a.effect.target?.closest?.('.cine, .wheelmodal')) { a.pause(); paused.add(a); } }
+  else if (paused.size) { for (const a of paused) if (a.playState === 'paused') a.play(); paused.clear(); }
+}
+const back = () => { seenAt = Date.now(); if (document.body.classList.contains('eco')) eco(); };
+for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'focus']) addEventListener(ev, back, { passive: true });
+setInterval(eco, 1500);
+
 // ---------- Bilan de la soirée (quand LoL se ferme) ----------
 let bootSnap = null;
 function sessSnap() {

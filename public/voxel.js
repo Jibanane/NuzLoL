@@ -897,7 +897,7 @@ export function createVoxelMountain() {
   function loop(t) {
     raf = requestAnimationFrame(loop);
     // 30 images par seconde au plus, et 4 pendant une partie : le jeu passe avant la montagne
-    if (!wrap.isConnected || t - last < (document.body.classList.contains('lol-live') ? 250 : 32)) return;
+    if (!wrap.isConnected || t - last < (document.body.classList.contains('lol-live') || (document.body.classList.contains('eco') && !climb && !drag) ? 250 : 32)) return;
     fs = last ? Math.min(3, (t - last) / 40) : 1; last = t; fit();
     if (aim != null && !drag) { let d = aim - angle; d = Math.atan2(Math.sin(d), Math.cos(d)); angle += d * ease(0.12); if (Math.abs(d) < 0.01) aim = null; }
     else if (!drag && !reduce.matches) angle += vel * 2.4 * fs * (zoom > 1.3 ? 0.35 : 1);

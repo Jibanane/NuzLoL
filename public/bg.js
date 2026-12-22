@@ -132,7 +132,7 @@ function draw(now) {
 
 function loop(now) {
   raf = requestAnimationFrame(loop);
-  if (now - last < (document.body.classList.contains('lol-live') ? 500 : 33)) return; // ~30 i/s suffisent pour un fond
+  if (now - last < (document.body.matches('.lol-live, .eco') ? 500 : 33)) return; // ~30 i/s suffisent pour un fond
   last = now; draw(now);
 }
 function start() { cancelAnimationFrame(raf); if (reduce.matches || document.hidden) { draw(performance.now()); return; } raf = requestAnimationFrame(loop); }
