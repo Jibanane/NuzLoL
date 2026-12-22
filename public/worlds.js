@@ -54,9 +54,8 @@ export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S 
     return `<section class="panel mistpanel we ${skinOf(w.type)}" style="${vars(w.type)}">${edge(w.type)}${FOG}<div class="mhead"><div class="mtitle"><h2>${label(w.type)}</h2><p>${esc(I.name)}</p></div>
         <div class="wside"><span>${esc(chief(w.type))}</span><button class="mhelp" data-action="worldTuto" data-type="${w.type}" aria-label="Revoir l'explication du World Event" title="Comment ça marche ?">?</button></div></div>
       ${hasStage(w.type) ? stage(w.type, { w, view, cname, img, esc }) : trail(w, view)}
-      <div class="mstory"><p>${esc(st.title)}</p><p>${esc(st.text)}</p>${w.phase === 'wait' ? '<p>Tes 3 parties sont jouées. Ta run continue normalement en attendant les autres.</p>' : ''}</div>
-      ${ask ? `<div class="wcall"><div><b>${esc(ask.title)}</b><span>Sans réponse avant ta prochaine partie, le choix se fera sans toi.</span></div><button class="wt-b main" data-action="worldAsk">Décider</button></div>` : ''}
-      <div class="wfacts">${factsLeft(w.type, view.facts).map((f) => fact(f, w)).join('')}</div>${trophies(w.type)}</section>`;
+      <div class="mfoot"><div class="mstory"><p>${esc(st.title)}</p><p>${esc(st.text)}</p>${w.phase === 'wait' ? '<p>Tes 3 parties sont jouées. Ta run continue normalement en attendant les autres.</p>' : ''}</div>
+      <div class="mside">${ask ? `<div class="wcall"><div><b>${esc(ask.title === st.title ? 'Une décision t\'attend' : ask.title)}</b><span>Sinon, choix automatique à ta prochaine partie</span></div><button class="wt-b main" data-action="worldAsk">Décider</button></div>` : ''}<div class="wfacts">${factsLeft(w.type, view.facts).map((f) => fact(f, w)).join('')}</div>${trophies(w.type)}</div></div></section>`;
   }
 
   // ---------- tutoriel ----------
@@ -78,10 +77,9 @@ export function createWorlds({ esc, img, cname, cine, sfx, burst, toast, api, S 
     const m = document.createElement('div'); m.id = 'weAsk'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-label', a.title); m.style.cssText = vars(w.type);
     const snd = own(w.type); const picked = new Set(a.keys.length === a.n && a.keys.length ? a.keys : []);
     const lvl = (k) => run.champions[k]; const where = { pc: 'PC', pension: 'Pension', dead: 'mort' };
-    m.innerHTML = `<div tabindex="-1" class="wa-box ${skinOf(w.type)} ${a.danger ? 'danger' : ''}">${edge(w.type)}${FOG}<button class="wa-x" data-wa="close" aria-label="Fermer, décider plus tard">${ico('close')}</button>${bossSvg(w.type)}<h3>${esc(a.title)}</h3><p>${esc(a.text)}</p>
+    m.innerHTML = `<div tabindex="-1" class="wa-box ${skinOf(w.type)} ${a.danger ? 'danger' : ''}">${edge(w.type)}${FOG}<button class="wa-x" data-wa="close" aria-label="Fermer, décider plus tard">${ico('close')}</button><div class="wa-head">${bossSvg(w.type)}<div><h3>${esc(a.title)}</h3><p>${esc(a.text)}</p></div></div>
       ${a.keys.length ? `<div class="wa-picks n${Math.min(6, a.keys.length)}">${a.keys.map((k) => { const c = lvl(k); return `<button data-wk="${esc(k)}" aria-pressed="false"><img src="${img(k)}" alt=""><b>${esc(c?.nickname || cname(k))}</b><small>${esc([c ? `niv. ${c.level}` : '', a.notes?.[k] || where[c?.status] || ''].filter(Boolean).join(' · '))}</small></button>`; }).join('')}</div>` : ''}
-      <div class="wa-act">${a.ops ? a.ops.map((o, i) => `<button class="wt-b ${i ? '' : 'main'}" data-wo="${o.op}">${esc(o.label)}</button>`).join('') : `${a.skip ? `<button class="wt-b" data-wa="skip">${esc(a.skip)}</button>` : ''}<button class="wt-b main" data-wa="ok">${esc(a.ok || 'Valider')}</button>`}</div>
-      ${a.n > 1 ? `<div class="wa-n"></div>` : ''}</div>`;
+      <div class="wa-act">${a.n > 1 ? '<div class="wa-n"></div>' : ''}${a.ops ? a.ops.map((o, i) => `<button class="wt-b ${i ? '' : 'main'}" data-wo="${o.op}">${esc(o.label)}</button>`).join('') : `${a.skip ? `<button class="wt-b" data-wa="skip">${esc(a.skip)}</button>` : ''}<button class="wt-b main" data-wa="ok">${esc(a.ok || 'Valider')}</button>`}</div></div>`;
     const sync = () => { m.querySelectorAll('[data-wk]').forEach((b) => { const on = picked.has(b.dataset.wk); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); const ok = m.querySelector('[data-wa="ok"]'); if (ok) ok.disabled = picked.size !== a.n; const n = m.querySelector('.wa-n'); if (n) n.textContent = `${picked.size} sur ${a.n} choisis`; };
     let sent = false;
     const close = () => { removeEventListener('keydown', key); m.classList.add('out'); setTimeout(() => m.remove(), 260); };

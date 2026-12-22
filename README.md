@@ -81,7 +81,7 @@ Ces cinq-là ne sont **pas encore en jeu** (`draft: true` dans `src/engine/world
 | L'Heure brisée | Zilean | 3 parties suspendues, une à effacer | Sablier brisé, un légendaire |
 | La Conquête de Noxus | Swain | tout le salon, seuls les amis libèrent les prisonniers | Étendard de Noxus, un légendaire |
 
-Où les trouver dans le code : textes et tutoriels dans `src/engine/worlds-info.js`, règles dans `src/engine/worlds.js`, sprites et couleurs dans `public/bosses.js`, panneau et console dans `public/worlds.js`, scènes et bordures dans `public/stages.js` et `public/stages.css`, remix dans `public/music.js` (`REMIX`), sons dans `public/fx.js` (`WE_SFX`). Tout se teste dans la console (F2) sur la sauvegarde admin.
+Où les trouver dans le code : textes et tutoriels dans `src/engine/worlds-info.js`, règles dans `src/engine/worlds.js`, sprites et couleurs dans `public/bosses.js`, panneau et console dans `public/worlds.js`, scènes et bordures dans `public/stages.js` et `public/stages.css`, objets donnés à la souris dans `public/useitem.js`, remix dans `public/music.js` (`REMIX`), sons dans `public/fx.js` (`WE_SFX`). Tout se teste dans la console (F2) sur la sauvegarde admin.
 
 #### La Brume noire en détail
 

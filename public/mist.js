@@ -146,11 +146,12 @@ export function createMist({ trophies, busy, esc, img, cname, cine, sfx, burst, 
     const bad = Object.values(run.champions).filter((c) => c.status === 'team' && c.corrupted).sort((a, b) => a.link - b.link);
     if (compact) return `<button class="mistbar" data-action="goTab" data-t="mountain">${FOG}<b>World Event</b><span>${w.phase === 'viego' ? 'Viego, le World Boss, t\'attend au sommet' : 'La Brume noire recouvre la montagne'}</span>${gaugeTube(w.gauge, w.gauge)}</button>`;
     const g = gaugeNow(w);
+    const tale = story(run, bad);
     const must = w.phase === 'viego' && ['duel', 'forced'].includes(w.choice.mode) ? w.choice.keys : [];
     return `<section class="panel mistpanel ph-${w.phase}">${FOG}<div class="mhead"><div class="mtitle"><h2>World Event</h2><p>La Brume noire</p></div>
         <div class="mgauge g${Math.min(3, g.to)}"><div class="mgl"><span>Jauge de brume</span><b>${g.to}</b><button class="mhelp" data-action="mistTuto" aria-label="Revoir l'explication du World Event" title="Comment ça marche ?">?</button></div>${gaugeTube(g.from, g.to)}</div></div>
       ${trail(w)}
-      <div class="mstory">${story(run, bad).map((x) => `<p>${x}</p>`).join('')}${must.length ? `<div class="mpics">${must.map((k) => pic(k, 'bad')).join('')}</div>` : ''}</div>${trophies('mist')}</section>`;
+      <div class="mfoot"><div class="mstory"><p>${tale[0]}</p><p>${tale.slice(1).join(' ')}</p></div><div class="mside">${must.length ? `<div class="mpics">${must.map((k) => pic(k, 'bad')).join('')}</div>` : ''}${trophies('mist')}</div></div></section>`;
   }
 
   // ---------- tutoriel ----------

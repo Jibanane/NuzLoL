@@ -6,6 +6,7 @@ import { ico, itemIco } from '/icons.js';
 import { spriteUrl } from '/sprites.js';
 import { createMist, CORRUPT_TIP, FRAG_TIP } from '/mist.js';
 import { createWorlds, isWorld } from '/worlds.js';
+import { createItemUse } from '/useitem.js';
 import { THEMES as WORLD_THEMES, bossSvg } from '/bosses.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -496,6 +497,7 @@ function moveButtons(c) {
 const byStatus = (st) => Object.values(S.run.champions).filter((c) => (Array.isArray(st) ? st.includes(c.status) : c.status === st)).sort((a, b) => a.link - b.link);
 
 function teamView() {
+  if (itemUse.active()) return itemUse.view(); // un objet en main : on choisit qui le reçoit
   const team = byStatus(['team', 'kidnapped']); const back = byStatus('revenant');
   const size = S.run.rules.team.size;
   return `<div class="panel teampanel"><h2>Équipe <span class="count">${team.length}/${size}</span> <span class="grow"></span><button class="small" data-action="recap" title="Télécharger une image de ta run">📸 Récap</button></h2>
@@ -717,27 +719,27 @@ function deadView() {
 function bagView() {
   const run = S.run;
   const shownItems = Object.entries(S.items).filter(([k, it]) => !it.world || run.bag[k] > 0 || k === 'ruinedBlade'); // les objets des World Events se découvrent
-  const alive = byStatus(['team', 'pc', 'pension']), dead = byStatus('dead').filter((c) => !c.exiled);
-  const pickOf = (id, list) => `<select data-w="${id}">${list.map((c) => `<option value="${esc(c.key)}">${esc(cname(c.key))} (niv. ${c.level})</option>`).join('') || '<option value="">Personne</option>'}</select>`;
+  // objet à donner à un champion : il passe au bout de la souris (useitem.js)
+  const hand = (k, label = 'Utiliser') => `<button class="small" data-action="handItem" data-item="${k}" ${run.bag[k] && run.status === 'active' && itemUse.possible(k) ? '' : 'disabled'}>${label}</button>`;
   const use = (k, label, on = true) => `<button class="small" data-action="useWorld" data-item="${k}" ${run.bag[k] && on ? '' : 'disabled'}>${label}</button>`;
   const friends = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view?.status === 'active');
   const WORLD_ACT = {
-    trueIce: () => pickOf('w-key', alive.filter((c) => !(c.ice > 0))) + use('trueIce', 'Geler', alive.length),
-    lambMask: () => pickOf('w-key', dead) + use('lambMask', 'Ramener à la vie', dead.length),
-    deathMace: () => `<label class="small">Ramener ${pickOf('w-key', dead)}</label><label class="small">contre l'âme de ${pickOf('w-key2', alive)}</label>${use('deathMace', 'Échanger les âmes', dead.length && alive.length)}`,
+    trueIce: () => hand('trueIce'),
+    lambMask: () => hand('lambMask'),
+    deathMace: () => hand('deathMace'),
     goldCoin: () => `<select data-w="w-choice">${Object.entries(S.items).filter(([, x]) => !x.legendary).map(([i, x]) => `<option value="${i}">${esc(x.name)}</option>`).join('')}</select>${use('goldCoin', 'Échanger')}`,
     drownedList: () => `<select data-w="w-key">${Object.values(champs).filter((c) => !run.champions[c.key] && !run.drowned?.includes(c.key)).sort((a, b) => a.name.localeCompare(b.name)).map((c) => `<option value="${esc(c.key)}">${esc(c.name)}</option>`).join('')}</select>${use('drownedList', 'Écrire son nom')}`,
     solarShard: () => use('solarShard', run.boost?.solar ? 'Actif' : 'Utiliser', !run.boost?.solar),
     hourglass: () => use('hourglass', 'Annuler ma dernière partie', S.canRewind),
-    banner: () => (friends.length ? `${pickOf('w-key', alive)}<select data-w="w-to">${friends.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>` : '<span class="muted small">Rejoins un salon pour prêter un champion</span>') + (friends.length ? use('banner', 'Prêter', alive.length) : ''),
+    banner: () => (friends.length ? `<select data-w="w-to" aria-label="Ami à qui prêter">${friends.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>${hand('banner', 'Prêter')}` : '<span class="muted small">Rejoins un salon pour prêter un champion</span>'),
   };
   return `<div class="panel bagpanel"><h2><span class="hico2 bagico">${ico('backpack')}</span>Sac</h2>
     <div class="bag">${shownItems.map(([k, it]) => {
       const act = WORLD_ACT[k] ? (run.bag[k] ? WORLD_ACT[k]() : '') : k === 'superBall' ? `<button class="small" data-action="useItem" data-item="superBall" ${run.bag[k] && !run.boost?.superBall ? '' : 'disabled'}>Utiliser</button>`
-        : k === 'candy' ? `<select id="candyTarget">${byStatus(['team', 'pc', 'pension']).filter((c) => c.level < capOf(c) && !(c.ice > 0)).map((c) => `<option value="${esc(c.key)}">${esc(cname(c.key))} (niv. ${c.level})</option>`).join('')}</select><button class="small" data-action="useCandy" ${run.bag[k] ? '' : 'disabled'}>Donner</button>`
+        : k === 'candy' ? hand('candy')
         : k === 'ruinedBlade' ? `<button class="small" data-action="useItem" data-item="ruinedBlade" ${run.bag[k] && !run.blade ? '' : 'disabled'}>${run.blade ? 'Active' : 'Activer'}</button>`
         : k === 'honorBall' || k === 'repel' || it.auto ? '<span class="muted small">Automatique</span>'
-        : it.held ? `<select id="held-${k}">${byStatus(['team', 'pc', 'pension']).map((c) => `<option value="${esc(c.key)}">${esc(cname(c.key))}${c.held ? ` (tient ${esc(S.items[c.held].name)})` : ''}</option>`).join('')}</select><button class="small" data-action="equipSel" data-item="${k}" ${run.bag[k] ? '' : 'disabled'}>Équiper</button>` : '';
+        : it.held ? hand(k, 'Équiper') : '';
       return `<div class="itemcard ${run.bag[k] ? '' : 'empty-item'}"><div class="ico">${itemIco(k, it.icon)}</div><div class="grow">
         <div class="ihead"><b>${esc(it.name)}</b><span class="count">×${run.bag[k] || 0}</span></div>
         ${it.rarity || it.held ? `<div class="itags">${it.rarity ? `<span class="tag rar-${it.legendary ? 'l' : it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(cap(it.rarity))}</span>` : ''}${it.held ? '<span class="tag">Tenu</span>' : ''}</div>` : ''}
@@ -1844,6 +1846,7 @@ async function fragmentAnim(key) {
   await overlayCine(`<div class="reveal"><div class="sash"><img src="${img(key)}" alt=""><span class="fragico">${ico('fragment')}</span></div><div class="txt">${esc(cname(key))} est sauvé !</div><div class="muted">Son fragment d'Isolde a disparu à sa place.</div></div>`, 'evolution', 2600);
 }
 const mist = createMist({ trophies: (t) => worlds.trophies(t), busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
+const itemUse = createItemUse({ S: () => S, esc, cname, capOf, card, byStatus, api, sfx, toast, go: (t) => { tab = t; location.hash = t; render(); } });
 const worlds = createWorlds({ esc, img, cname, cine: overlayCine, sfx, burst, toast, api, S: () => S });
 async function sashAnim(key) {
   sfx.shake();
@@ -1902,6 +1905,7 @@ addEventListener('resize', () => placeTabGlass(tabHover, true));
 let firstTabPlace = true;
 let lastCentered = null;
 function afterRender() {
+  itemUse.paint();
   placeTabGlass(tabHover, firstTabPlace); firstTabPlace = false;
   if (glideEl && !glideEl.isConnected) { glider.classList.remove('on'); glideEl = null; }
   const fr = $('.frise'); if (fr && !fr._scrolled) { fr.scrollLeft = fr.scrollWidth; fr._scrolled = true; }
@@ -1971,7 +1975,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'dexClose') { sfx.close(); $('#dexModal')?.remove(); }
     else if (a === 'tabsMode') { localStorage.setItem('nuzlol-tabs', el.dataset.m); applyDisplay(); displayPop(); lastCentered = null; wheelTabs(); render(); placeTabGlass(null, true); }
     else if (a === 'equip') await api('/api/run/item', { item: el.dataset.item, key });
-    else if (a === 'equipSel') await api('/api/run/item', { item: el.dataset.item, key: devVal(`held-${el.dataset.item}`) });
+    else if (a === 'handItem') itemUse.start(el.dataset.item, { to: el.closest('.itemcard')?.querySelector('[data-w="w-to"]')?.value, x: ev.clientX || undefined, y: ev.clientY || undefined });
     else if (a === 'unequip') await api('/api/run/item', { item: 'unequip', key });
     else if (a === 'tradeAnswer') await api('/api/trade/answer', { id: el.dataset.id, accept: el.dataset.ok === '1' });
     else if (a === 'rivalPick') rivalPicker();
@@ -1992,7 +1996,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'worldGame') await api('/api/dev/game', { win: el.dataset.win === '1', who: el.dataset.who, kills: Number(devVal('devKills')) || 0, ...(el.dataset.contract != null ? { contract: el.dataset.contract === '1' } : {}) });
     else if (a === 'worldAsk') worlds.open(true);
     else if (a === 'worldTuto') { sfx.open(); await worlds.tuto(el.dataset.type); }
-    else if (a === 'useWorld') { const item = el.dataset.item; const val = (n) => el.closest('.itemcard')?.querySelector(`[data-w="${n}"]`)?.value; await api('/api/run/item', { item, key: val('w-key'), key2: val('w-key2'), choice: val('w-choice'), to: val('w-to') }); if (!['lambMask', 'deathMace', 'hourglass'].includes(item)) { sfx.item(); toast(S.items[item].name, null, 'gold', { trueIce: 'La glace se referme doucement sur lui.', goldCoin: 'Marché conclu : l\'objet est dans ton sac.', drownedList: 'L\'encre sèche déjà.', solarShard: 'Prochaine partie : XP pour toute l\'équipe.', banner: 'Ton ami peut le jouer pour sa prochaine partie.' }[item]); } }
+    else if (a === 'useWorld') { const item = el.dataset.item; const val = (n) => el.closest('.itemcard')?.querySelector(`[data-w="${n}"]`)?.value; await api('/api/run/item', { item, key: val('w-key'), choice: val('w-choice') }); if (item !== 'hourglass') { sfx.item(); toast(S.items[item].name, null, 'gold', { goldCoin: 'Marché conclu : l\'objet est dans ton sac.', drownedList: 'L\'encre sèche déjà.', solarShard: 'Prochaine partie : XP pour toute l\'équipe.', }[item]); } }
     else if (a === 'mistTuto') { sfx.open(); await mist.tuto(S.run); }
     else if (a === 'mistGame') await api('/api/dev/game', { win: el.dataset.win === '1', who: el.dataset.who, kills: Number(devVal('devKills')) || 0 });
     else if (a === 'devSession') showSession(JSON.parse(localStorage.getItem('nuzlol-session') || 'null') || bootSnap || sessSnap(), true);
@@ -2010,7 +2014,6 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'tutoNext') showTuto(Number(el.dataset.i));
     else if (a === 'tutoEnd') showTuto(TUTO.length);
     else if (a === 'devRival') await api('/api/dev', { action: 'rival', lp: Number(el.dataset.lp) });
-    else if (a === 'useCandy') await api('/api/run/item', { item: 'candy', key: devVal('candyTarget') });
     else if (a === 'candyOn') await api('/api/run/item', { item: 'candy', key });
     else if (a === 'nick') { const v = prompt(`Surnom pour ${cname(key)} :`, S.run.champions[key].nickname || ''); if (v != null) await api('/api/run/text', { key, field: 'nickname', value: v }); }
     else if (a === 'epitaph') { const v = prompt(`Épitaphe pour ${cname(key)} :`, S.run.champions[key].epitaph || ''); if (v != null) await api('/api/run/text', { key, field: 'epitaph', value: v }); }
