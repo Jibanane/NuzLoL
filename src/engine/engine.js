@@ -33,7 +33,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     log: [],
     trainerClaimed: [],
     arena: null,
-    world: null, // événement mondial en cours (Brume noire)
+    world: null, // World Event en cours (Brume noire)
     blade: false, // Lame du roi déchu activée
     rival: null,
     friendRivals: [],
@@ -46,7 +46,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
 
 function offerStarters(s, champions, excluded) {
   const ex = new Set(excluded);
-  const pool = champions.filter((c) => !ex.has(c.key)).map((c) => c.key);
+  const pool = champions.filter((c) => !ex.has(c.key) && !(s.rules.legendary.enabled && LEGENDARIES.includes(c.key))).map((c) => c.key);
   return sample(s, pool, s.rules.starter.choices);
 }
 
@@ -120,12 +120,6 @@ function checkOver(s, now, effects) {
 
 const clone = (s) => structuredClone(s);
 const tagsOf = (ctx, k) => ctx.champions?.find((c) => c.key === k)?.tags || [];
-export function legendaryOpen(s, now = Date.now()) {
-  const L = s.rules.legendary;
-  if (!L.enabled) return true;
-  const season = s.rules.seasons.enabled ? seasonAt(now) : null;
-  return s.badges.length >= L.badgesRequired + (season?.legendaryBadges || 0);
-}
 export function effectiveKills(myTags, kills, ctx) {
   const beats = new Set(myTags.flatMap((t) => CLASS_BEATS[t] || []));
   let n = 0;
@@ -311,8 +305,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
 
   const owned = new Set(Object.keys(s.champions));
   const excluded = new Set([...(r.multiplayer.exclusive ? ctx.excluded || [] : [])]);
-  const legOk = legendaryOpen(s, now);
-  const catchable = (k) => !owned.has(k) && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k)) && (legOk || !LEGENDARIES.includes(k));
+  const catchable = (k) => !owned.has(k) && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k)) && !(r.legendary.enabled && LEGENDARIES.includes(k));
   const maxLevel = r.levels.enabled && me.level >= r.levels.max;
   const season = r.seasons.enabled ? seasonAt(now) : null;
   const shinyChance = r.shiny.chance * (maxLevel ? r.levels.maxLevelShinyMultiplier : 1) * (season?.shinyMult || 1);
@@ -336,8 +329,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
     const flat = (ev?.type === 'tallGrass' ? 0.03 : 0) + (season?.dropFlat || 0) + (me.held === 'scopeLens' ? 0.02 : 0);
     for (const [k, nk] of Object.entries(game.kills || {})) {
       if (!nk || !catchable(k)) continue;
-      const legF = LEGENDARIES.includes(k) ? r.legendary.dropFactor : 1;
-      const p = Math.min(r.drops.max, (r.drops.base + (nk - 1) * r.drops.perExtraKill + flat + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult * legF);
+      const p = Math.min(r.drops.max, (r.drops.base + (nk - 1) * r.drops.perExtraKill + flat + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult);
       const roll = rand(s);
       effects.push({ type: 'dropRoll', key: k, chance: p, roll, success: roll < p });
       if (roll < p) {
@@ -494,7 +486,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {} } = {}) {
 
   // --- nouvel event ---
   if (s.status === 'active' && r.events.enabled && !s.world && !frozen && mistRolls(s, season)) mistStart(s, now, ctx, effects);
-  // pendant un événement mondial, aucun autre event ne tombe
+  // pendant un World Event, aucun autre event ne tombe
   else if (s.status === 'active' && !s.world && !frozen && r.events.enabled && r.events.pool.length && rand(s) < r.events.chance * (season?.eventMult || 1)) rollEvent(s, now, ctx, effects);
 
   return { state: s, effects };

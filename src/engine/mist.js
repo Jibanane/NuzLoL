@@ -1,11 +1,11 @@
-// Brume noire : événement mondial en plusieurs parties, mené par Viego.
+// Brume noire : World Event en plusieurs parties, mené par Viego, le World Boss.
 //
-//   horizon  la brume approche derrière la montagne, le PC est ouvert pour une partie
+//   horizon  la brume se devine au loin, sans annonce ; le PC est ouvert pour une partie
 //   mist     elle recouvre la montagne : 2 champions corrompus, puis 2 parties à jouer
 //   viego    il débarque : selon la jauge, il impose qui joue la 3e partie, puis repart
 //
 // La jauge de brume décide de tout : elle ne monte que sur les défaites et les esquives.
-import { LEGENDARIES, ITEMS } from './rules.js';
+import { LEGENDARIES, ITEMS, EVENTS } from './rules.js';
 import { RuleError, rand, pick, sample, log, team, nameOf, isAlive, kill } from './core.js';
 import { addChampion } from './engine.js';
 
@@ -35,15 +35,16 @@ export function mistRolls(s, season) {
   const m = s.rules.mist;
   if (!m.enabled || season?.noNegative || team(s).length < m.minTeam) return false;
   if (s.counters.counted - (s.counters.mistLast || 0) < m.cooldown) return false;
-  return rand(s) < m.chance;
+  return rand(s) < m.chance * (season?.worldMult || 1);
 }
 
 export function mistStart(s, now, ctx, effects) {
   s.world = { type: 'mist', phase: 'horizon', game: 0, gauge: 0, choice: null, turns: [], since: s.counters.counted };
   s.counters.mistLast = s.counters.counted;
   s.pcOpen = true;
-  s.event = { type: 'pc', name: 'Centre Pokémon', text: 'La Brume noire approche : dernière occasion d\'aller au PC avant son départ.', mist: true };
-  log(s, now, 'event', 'Une brume noire se lève derrière la montagne. Le PC est ouvert jusqu\'à la prochaine partie, puis il sera inaccessible.');
+  // rien n'annonce la brume : le joueur voit un Centre Pokémon ordinaire, et doit remarquer ce qui se lève au loin
+  s.event = { type: 'pc', name: EVENTS.pc.name, text: EVENTS.pc.text(), mist: true };
+  log(s, now, 'event', `${EVENTS.pc.name} : ${EVENTS.pc.text()}`);
   effects.push({ type: 'mist', step: 'horizon' });
 }
 

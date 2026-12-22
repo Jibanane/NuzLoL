@@ -228,3 +228,19 @@ test('ancienne sauvegarde : les nouveaux champs sont ajoutés', () => {
   const n = E.normalize(s);
   assert.equal(n.world, null); assert.equal(n.rules.mist.enabled, true); assert.equal(n.champions.Ahri.fragment, false);
 });
+
+test('brume : l\'approche reste silencieuse, seul un Centre Pokémon ordinaire est annoncé', () => {
+  const r = dev(six(), 'start');
+  assert.equal(r.state.event.name, 'Centre Pokémon');
+  assert.ok(![r.state.event.text, ...r.state.log.filter((l) => l.type !== 'dev').map((l) => l.msg)].some((t) => /brume|viego/i.test(t)));
+});
+
+test('légendaires : ni drop ni roue, seulement les World Events (sauf règle désactivée)', () => {
+  const rules = { ...base, drops: { enabled: true, base: 1, max: 1 }, capture: { wheelPool: 'all' } };
+  const kills = { Bard: 3, Zed: 1 };
+  let s = play(six(rules, 3, 3), 'Ahri', true, { kills }).state;
+  assert.ok(s.champions.Zed); assert.ok(!s.champions.Bard);
+  assert.ok(s.pending.wheels.every((w) => w.candidates.every((c) => !LEGENDARIES.includes(c.key))));
+  s = play(six({ ...rules, legendary: { enabled: false } }, 3, 3), 'Ahri', true, { kills }).state;
+  assert.ok(s.champions.Bard);
+});

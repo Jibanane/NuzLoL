@@ -117,8 +117,8 @@ export function createVoxelMountain() {
   const FH = 3; // hauteur du point visé en vue globale (centre la montagne)
   let zoom = 1, zTarget = 1, focus = [0, 0, FH];
   let state = { camps: [], markers: [], divisions: [], event: null, graves: [] };
-  // Brume noire : intensités qui glissent vers leur cible (mur à l'horizon, brouillard sur la montagne, Viego au sommet)
-  const fog = { wall: 0, over: 0, king: 0, ready: false };
+  // Brume noire : intensités qui glissent vers leur cible (banc au loin, mur, brouillard sur la montagne, Viego au sommet)
+  const fog = { far: 0, wall: 0, over: 0, king: 0, ready: false };
   const puffs = Array.from({ length: 58 }, (_, i) => { const h = MAXH * (0.02 + 0.75 * ((i * 0.618) % 1)); const q = Math.abs(Math.sin(i * 127.1 + 3) * 43758.5) % 1; return { a: q * Math.PI * 2, r: 6 + (N / 2) * (1 - h / MAXH) * 1.05, h, w: 34 + (i * 7) % 30, v: 0.5 + ((i * 5) % 7) / 8, n: i % 3 }; });
   let climb = null; // { from, to, start, dur, down, meters, onEnd }
   const snow = Array.from({ length: 80 }, () => ({ x: Math.random() * LW, y: Math.random() * LH, s: 0.2 + Math.random() * 0.5 }));
@@ -369,6 +369,18 @@ export function createVoxelMountain() {
     return c;
   });
   const drawPuff = (n, X, Y, w, a) => { if (a <= 0.01) return; g.globalAlpha = a; g.imageSmoothingEnabled = false; g.drawImage(puffSprites[n], Math.round(X - w / 2), Math.round(Y - w * 0.2), Math.round(w), Math.round(w * 0.36)); g.globalAlpha = 1; };
+  // la brume qui approche : un banc sombre posé derrière l'île, dans une seule direction. On ne le voit
+  // que lorsque la montagne est tournée de façon à l'avoir juste derrière elle.
+  const farPuffs = Array.from({ length: 16 }, (_, i) => ({ da: (((i * 0.618) % 1) - 0.5) * 1.3, r: 21 + (i % 4) * 2, h: ((i * 5) % 7) * 1.3 - 5, w: 80 + ((i * 29) % 50), n: i % 3 }));
+  function farMist(t) {
+    if (fog.far < 0.01) return;
+    const dir = state.mist?.dir ?? fog.dir ?? 0; fog.dir = dir;
+    const facing = -project(Math.cos(dir), Math.sin(dir), 0)[2] / Math.SQRT2; // 1 : pile derrière la montagne
+    const v = Math.max(0, Math.min(1, (facing - 0.72) / 0.24)); const a = v * v * (3 - 2 * v) * fog.far;
+    if (a < 0.01) return;
+    const drift = reduce.matches ? 0 : Math.sin(t / 6000) * 0.03;
+    for (const p of farPuffs) { const [X, Y] = project(Math.cos(dir + p.da + drift) * p.r, Math.sin(dir + p.da + drift) * p.r, p.h); drawPuff(p.n, X, Y, p.w * zoom, a * 0.34); }
+  }
   // le mur de brume, loin derrière la montagne : il roule lentement, des yeux s'y allument
   function mistWall(t) {
     const k = fog.wall; if (k < 0.01) return;
@@ -414,7 +426,7 @@ export function createVoxelMountain() {
     sprite(X + 2 * k, Y, k, VIEGO, VIEGO_PAL);
     if (!reduce.matches) for (let q = 0; q < 6; q++) { const e = (t / 1300 + q / 6) % 1; g.fillStyle = `rgba(167,243,208,${0.8 * (1 - e) * f})`; R(X + Math.sin(q * 2.1 + e * 3) * 8 * k, Y - e * 26 * k, k * 0.8, k * 0.8); }
     g.globalAlpha = 1;
-    return { x: X + k, y: Y - 20 * k, text: 'Viego', color: '#34d399', id: 'viego', bold: true };
+    return { x: X + k, y: Y - 20 * k, text: 'World Boss · Viego', color: '#34d399', id: 'viego', bold: true };
   }
 
   // ---- décors d'event ----
@@ -501,8 +513,8 @@ export function createVoxelMountain() {
     const cl = clouds.map((c) => { if (!reduce.matches) c.a += 0.0012 * fs; const p = project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h); return { c, p }; });
     const cloud = ({ c, p }, alpha) => { const w = c.w * zoom * 0.8, X = p[0] - w / 2, Y = p[1]; g.fillStyle = `rgba(226,232,255,${alpha})`; R(X, Y, w, 3 * zoom); R(X + w * 0.15, Y - 2 * zoom, w * 0.6, 2 * zoom); R(X + w * 0.3, Y - 4 * zoom, w * 0.3, 2 * zoom); };
     const mist = state.mist; const slide = (key, to) => { fog[key] += (to - fog[key]) * (reduce.matches ? 1 : ease(key === 'king' ? 0.06 : 0.025)); if (Math.abs(to - fog[key]) < 0.004) fog[key] = to; };
-    slide('wall', mist ? (mist.phase === 'horizon' ? 0.62 : 1) : 0); slide('over', mist && mist.phase !== 'horizon' ? 1 : 0); slide('king', mist?.phase === 'viego' ? 1 : 0);
-    mistWall(t);
+    slide('far', mist?.phase === 'horizon' ? 1 : 0); slide('wall', mist && mist.phase !== 'horizon' ? 1 : 0); slide('over', mist && mist.phase !== 'horizon' ? 1 : 0); slide('king', mist?.phase === 'viego' ? 1 : 0);
+    farMist(t); mistWall(t);
     for (const x of cl) if (x.p[2] < 0) cloud(x, 0.16);
     const pf2 = fog.over > 0.01 ? puffs.map((c) => { if (!reduce.matches) c.a += 0.0022 * c.v * fs; return { c, p: project(Math.cos(c.a) * c.r, Math.sin(c.a) * c.r, c.h) }; }) : [];
     const puff = ({ c, p }, a) => drawPuff(c.n, p[0], p[1], c.w * zoom * 1.35, a * fog.over);
@@ -539,7 +551,6 @@ export function createVoxelMountain() {
     }
     if (fog.king > 0.01) labels.push(drawViego(t));
     for (const x of ghosts) if (x.p[2] >= 0) drawSpectre(x, t);
-    if (mist?.phase === 'horizon' && zoom < 1.5) labels.push({ x: LW * 0.2, y: LH * 0.62, text: 'La brume approche…', color: '#34d399' });
     for (const w of walkers) if (w.kind === 'captive' && w.pos) labels.push({ x: w.pos[0], y: w.pos[1] - 19 * Math.max(1, zoom), text: w.label, color: '#34d399', id: w.id, soft: true });
     if (zoom >= 1.3) for (const x of ghosts) if (x.p[2] >= 0) labels.push({ x: x.p[0], y: x.p[1] - 11 * Math.max(1, zoom), text: x.w.label, color: '#6ee7b7', soft: true });
     if (ev === 'superBall') labels.push(floatingBall(t));
@@ -620,7 +631,7 @@ export function createVoxelMountain() {
       const down = to < from; focusId = null; aim = null; zTarget = Math.max(zTarget, 2.5);
       climb = { from, to, start: performance.now() + 500, dur: down ? 1100 : Math.min(3600, 1400 + Math.abs(to - from) * 9000), down, meters, onEnd: () => { if (tierUp) { zTarget = 3.4; setTimeout(() => { zTarget = 2.6; }, 1600); } onEnd?.(); } };
     },
-    update(s) { state = { camps: [], markers: [], divisions: [], event: null, graves: [], walkers: [], mist: null, ...s }; if (!fog.ready) { fog.ready = true; const m = state.mist; fog.wall = m ? (m.phase === 'horizon' ? 0.62 : 1) : 0; fog.over = m && m.phase !== 'horizon' ? 1 : 0; fog.king = m?.phase === 'viego' ? 1 : 0; } if (reduce.matches) draw(performance.now()); },
+    update(s) { state = { camps: [], markers: [], divisions: [], event: null, graves: [], walkers: [], mist: null, ...s }; if (!fog.ready) { fog.ready = true; const m = state.mist; fog.far = m?.phase === 'horizon' ? 1 : 0; fog.wall = fog.over = m && m.phase !== 'horizon' ? 1 : 0; fog.king = m?.phase === 'viego' ? 1 : 0; } if (reduce.matches) draw(performance.now()); },
   };
   return api;
 }

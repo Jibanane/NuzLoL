@@ -78,7 +78,7 @@ export const DEFAULT_RULES = {
     pool: ['teamRocket', 'pc', 'role', 'superBall', 'candy', 'gift', 'tallGrass', 'rival'],
   },
   mist: {
-    enabled: true,         // événement mondial « Brume noire » : Viego attaque la montagne sur plusieurs parties
+    enabled: true,         // World Event « Brume noire » : Viego attaque la montagne sur plusieurs parties
     chance: 0.03,          // probabilité qu'elle se lève après une partie comptée
     minTeam: 4,            // il faut au moins autant de champions dans l'équipe
     cooldown: 20,          // parties minimum entre deux brumes (et avant la première)
@@ -88,9 +88,7 @@ export const DEFAULT_RULES = {
     soulLink: false,       // lien d'âme : le n-ième champion de chacun est lié ; si l'un meurt, les autres aussi
   },
   legendary: {
-    enabled: true,
-    badgesRequired: 3,     // capturables seulement après ce nombre de badges
-    dropFactor: 0.5,       // chances de drop divisées par 2
+    enabled: true,         // réservés aux World Events : ni starter, ni drop, ni roue, ni œuf
   },
   classes: {
     enabled: true,         // faiblesses de classe : bonus d'XP pour chaque kill « super efficace »
@@ -156,7 +154,7 @@ export const CLASS_BEATS = {
 };
 export const CLASS_FR = { Fighter: 'Combattant', Tank: 'Tank', Mage: 'Mage', Assassin: 'Assassin', Marksman: 'Tireur', Support: 'Support' };
 
-// Champions légendaires : rares, réservés aux dresseurs badgés.
+// Champions légendaires : on les obtient en réussissant un World Event.
 export const LEGENDARIES = ['AurelionSol', 'Belveth', 'Kindred', 'Bard', 'Ryze', 'Zoe', 'Hwei', 'Aurora', 'Ambessa', 'Mel'];
 
 // Saisons : un bonus différent chaque semaine (numéro de semaine).
@@ -164,7 +162,7 @@ export const SEASONS = [
   { id: 'shiny', name: 'Semaine scintillante', icon: '✨', text: 'Shiny 3 fois plus fréquents.', shinyMult: 3 },
   { id: 'grass', name: 'Semaine des hautes herbes', icon: '🌿', text: '+2 % de chance de drop sur chaque kill.', dropFlat: 0.02 },
   { id: 'xp', name: 'Semaine d\'entraînement', icon: '💪', text: 'XP ×1,5 pour tous les champions.', xpMult: 1.5 },
-  { id: 'legend', name: 'Semaine des Légendes', icon: '🌟', text: 'Les légendaires sont capturables avec un badge de moins.', legendaryBadges: -1 },
+  { id: 'legend', name: 'Semaine des Légendes', icon: '🌟', text: 'Les World Events arrivent deux fois plus souvent.', worldMult: 2 },
   { id: 'rocket', name: 'Semaine Team One', icon: '⛓', text: 'Events deux fois plus fréquents… et la Team One rôde.', eventMult: 2 },
   { id: 'calm', name: 'Semaine tranquille', icon: '☕', text: 'Pas d\'event négatif cette semaine.', noNegative: true },
 ];

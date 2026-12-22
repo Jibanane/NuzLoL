@@ -4,8 +4,10 @@
 import { ac, bus, noiseBuffer, midi } from '/audio.js';
 import { isMuted } from '/fx.js';
 
-const BPM = 76;
-const STEP = 60 / BPM / 4;     // double-croche
+// ambiances : la musique de base, et son remix sombre pour les World Events (plus lent, en mineur), qui se tend face au World Boss
+const MOODS = { calm: { bpm: 76, lp: 3200, wind: 0 }, mist: { bpm: 58, lp: 1900, wind: 0.05 }, boss: { bpm: 66, lp: 2600, wind: 0.07 } };
+let mood = 'calm', wanted = 'calm', wind = null, tone = null;
+let STEP = 60 / MOODS.calm.bpm / 4; // double-croche
 const SWING = 0.18;            // décalage des contretemps
 // progressions (degrés en notes MIDI, voicings 7e/9e)
 const PROGS = [
@@ -40,7 +42,7 @@ function chain() {
   if (out) return out;
   out = c.createGain(); out.gain.value = 0;
   const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200; lp.Q.value = 0.4; // son « cassette »
-  out.connect(lp).connect(bus('music'));
+  out.connect(lp).connect(bus('music')); tone = lp;
   // flottement de bande : LFO très lent sur le détune
   wobble = c.createOscillator(); wobble.frequency.value = 0.35;
   const wg = c.createGain(); wg.gain.value = 7; wobble.connect(wg); wobble.start();
@@ -50,6 +52,12 @@ function chain() {
   const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1500;
   const cg = c.createGain(); cg.gain.value = 0.05;
   s.connect(hp).connect(cg).connect(out); s.start(); crackleSrc = s;
+  // vent du remix : bruit filtré dont la hauteur va et vient
+  const w = c.createBufferSource(); w.buffer = noiseBuffer(); w.loop = true;
+  const wf = c.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 380; wf.Q.value = 1.6;
+  const wl = c.createOscillator(); wl.frequency.value = 0.07; const wlg = c.createGain(); wlg.gain.value = 190; wl.connect(wlg).connect(wf.frequency); wl.start();
+  wind = c.createGain(); wind.gain.value = 0; w.connect(wf).connect(wind).connect(out); w.start();
+  applyMood();
   return out;
 }
 function crackleBuffer(c) {
@@ -96,7 +104,47 @@ function drum(t, type) {
   s.connect(f).connect(g).connect(out); s.start(t, Math.random()); s.stop(t + 0.25);
 }
 
+// ---------- remix « World Event » ----------
+// Mêmes accords et même motif que la musique de base, passés de do majeur à do mineur.
+const FLAT = { 4: 3, 6: 5, 9: 8, 11: 10 };
+const dark = (n) => { const pc = n % 12; return n - pc + (FLAT[pc] ?? pc); };
+function applyMood() {
+  mood = wanted; const m = MOODS[mood]; STEP = 60 / m.bpm / 4;
+  if (!tone) return;
+  const now = ac().currentTime; tone.frequency.setTargetAtTime(m.lp, now, 0.8); wind.gain.setTargetAtTime(m.wind, now, 1.5);
+}
+// change d'ambiance à la fin de la mesure en cours
+export function setMood(m) { wanted = MOODS[m] ? m : 'calm'; if (!playing) applyMood(); }
+// cloche lointaine, légèrement fausse
+function toll(t, n, vol) { [[0, 1], [12.3, 0.5], [18.9, 0.35], [27.6, 0.18]].forEach(([d, k]) => voice(t, n + d, STEP * 14 * (0.5 + k / 2), { kind: 'sine', vol: vol * k, cutoff: 3000, attack: 0.004 })); }
+function scheduleDark(i, t) {
+  const inBar = i % 16; const boss = mood === 'boss';
+  const chord = prog[bar % 4].map(dark); const root = chord[0] - 24 < 26 ? chord[0] - 12 : chord[0] - 24;
+  if (inBar === 0) {
+    // chœur grave : deux voix désaccordées par note, attaque lente
+    for (const n of chord) for (const d of [-0.07, 0.07]) voice(t, n - 12 + d, STEP * 16, { kind: 'sawtooth', vol: 0.014, cutoff: boss ? 900 : 620, attack: STEP * 4 });
+    voice(t, root, STEP * 15, { kind: 'sawtooth', vol: 0.075, cutoff: 210, attack: 0.2 });
+    voice(t, root + 12, STEP * 15, { kind: 'triangle', vol: 0.07, cutoff: 500, attack: 0.08 });
+    if (bar % 2 === 0) toll(t, 48 + (chord[0] % 12), 0.05);
+  }
+  // demi-ton qui frotte en fin de phrase
+  if (bar % 4 === 3 && inBar === 8) { voice(t, 61, STEP * 5, { kind: 'pulse', vol: 0.016, cutoff: 1100, attack: 0.3 }); voice(t + STEP * 5, 60, STEP * 4, { kind: 'pulse', vol: 0.014, cutoff: 1000, attack: 0.1 }); }
+  // battement de cœur, puis tambours quand le World Boss est là
+  if (inBar === 0 || inBar === 3) drum(t, 'kick');
+  if (boss && (inBar === 8 || inBar === 11 || inBar === 14)) drum(t, 'kick');
+  if (inBar === 12) drum(t, 'snare');
+  if (boss && inBar % 4 === 2) voice(t, root + 12, STEP * 1.4, { kind: 'sawtooth', vol: 0.05, cutoff: 420, attack: 0.005 });
+  // le motif de base, une octave plus bas, en gamme sombre, avec un écho
+  const mi = (bar % 2) * 16 + inBar;
+  for (const n of motif) if (n.i === mi && (n.i % 4 === 0 || n.len > 1)) {
+    const note = dark(degToNote(n.deg)) - 12;
+    voice(t, note, STEP * n.len * 2, { kind: 'pulse', vol: 0.034, cutoff: 1300, attack: 0.03, vib: 18 });
+    voice(t + STEP * 3, note, STEP * n.len * 1.6, { kind: 'triangle', vol: 0.014, cutoff: 900, attack: 0.05 });
+  }
+}
+
 function schedule(i, t) {
+  if (mood !== 'calm') return scheduleDark(i, t);
   const inBar = i % 16;
   const chord = prog[bar % 4];
   // accords : un « rhodes » doux au premier temps, rappel léger au 3e
@@ -119,11 +167,11 @@ function tick() {
   const c = ac();
   if (nextTime < c.currentTime - 0.2) nextTime = c.currentTime + 0.05; // rattrapage après une pause
   while (nextTime < c.currentTime + 0.25) {
-    const swing = step % 2 ? STEP * SWING : 0;
+    const swing = step % 2 && mood === 'calm' ? STEP * SWING : 0;
     schedule(step, nextTime + swing);
     nextTime += STEP; step++;
     if (step % 16 === 0) {
-      bar++;
+      bar++; if (wanted !== mood) applyMood();
       if (bar % 8 === 0) { prog = PROGS[Math.floor(rnd() * PROGS.length)]; motif = makeMotif(); }
       else if (bar % 4 === 0 && rnd() < 0.5) motif = makeMotif();
     }
@@ -132,7 +180,7 @@ function tick() {
 
 export function startMusic() {
   if (playing) return;
-  const c = ac(); chain();
+  const c = ac(); chain(); applyMood();
   playing = true;
   out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(1, c.currentTime, 1.2); // fondu d'entrée
   if (!motif.length) motif = makeMotif();

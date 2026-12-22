@@ -194,11 +194,20 @@ es.addEventListener('fx', (e) => {
   setTimeout(() => handleFx(list), Math.max(0, closedAt + 3000 - Date.now()));
 });
 const cineQ = []; let cineBusy = false;
-function bigCine(cls, big, key, sub) { cineQ.push({ cls, big, key, sub }); if (!cineBusy) nextBig(); }
+// le World Event passe toujours après le reste, et attend la roue lancée toute seule
+function enqueue(it) { const i = it.world ? -1 : cineQ.findIndex((x) => x.world); if (i < 0) cineQ.push(it); else cineQ.splice(i, 0, it); if (!cineBusy) nextBig(); }
+const bigCine = (cls, big, key, sub) => enqueue({ cls, big, key, sub, world: cls === 'mist' });
+const spinning = () => { const r = S?.run; return r?.status === 'active' && r.rules.auto.spinWheel && r.pending.wheels.length && !(r.bag.honorBall > 0); };
+let held4wheel = 0;
+// petite alerte dans la même file : la suite attend qu'elle soit lue
+const queueAlert = (f, world = false) => enqueue({ alert: f, world });
 function nextBig() {
-  const c = cineQ.shift(); const el = $('cine');
+  const el = $('cine');
+  if (cineQ[0]?.world && held4wheel < 30 && (!held4wheel || spinning())) { held4wheel++; cineBusy = true; setTimeout(nextBig, 250); return; }
+  held4wheel = 0; const c = cineQ.shift();
   if (!c) { cineBusy = false; return; }
   cineBusy = true;
+  if (c.alert) { handleOne(c.alert); setTimeout(nextBig, cineQ[0]?.alert ? 1200 : 4400); return; }
   el.className = `on ${c.cls}`;
   el.innerHTML = `<div class="cbox"><div class="cbig">${esc(c.big)}</div>${c.key ? `<img src="${img(c.key)}">` : ''}<div class="cname">${esc(names[c.key] || '')}</div>${c.sub ? `<div class="csub">${esc(c.sub)}</div>` : ''}</div>`;
   if (c.cls === 'win') { play('win'); if (SOUND) burst({ n: 140, star: true }); } else if (c.cls === 'death') play('death');
@@ -245,28 +254,29 @@ function jokerWheel(f) {
   };
   requestAnimationFrame(step);
 }
+const SHOWN = new Set(['capture', 'levelUp', 'fragmentBreak', 'evolution', 'badge', 'void', 'runOver', 'event']); // types qui ont une alerte
 function handleFx(list) {
   for (const f of list) if (f.type === 'joker') jokerWheel(f);
   const res = list.find((f) => f.type === 'result');
   if (res) bigCine(res.win ? 'win' : 'loss', res.win ? 'VICTOIRE' : 'DÉFAITE', res.key, `${res.kills} kill${res.kills > 1 ? 's' : ''}`);
-  const rest = [];
+  // d'abord la partie, puis les petites alertes, et le World Event en dernier
+  const rest = [], world = [];
   for (const f of list) {
-    if (f.type === 'mist') { mistBig(f); continue; }
+    if (f.type === 'mist' || f.source === 'mist' || (f.type === 'rescued' && f.from === 'viego')) { world.push(f); continue; }
     if (f.type === 'death') bigCine('death', 'MORT', f.key, f.reason ? `Cause : ${f.reason}` : 'Il ne reviendra pas.');
-    else rest.push(f);
+    else if (SHOWN.has(f.type)) rest.push(f);
   }
-  // les petites alertes passent après les grands écrans
-  setTimeout(() => rest.forEach(handleOne), cineQ.length * 3600 + (cineBusy ? 3600 : 0));
+  rest.forEach((f) => queueAlert(f));
+  for (const f of world) if (f.type === 'mist') mistBig(f); else queueAlert(f, true);
 }
 // Brume noire : les étapes de l'événement passent en grand
 const list = (ks) => { const n = (ks || []).map((k) => names[k] || k); return n.length > 1 ? `${n.slice(0, -1).join(', ')} et ${n.at(-1)}` : n[0] || ''; };
 function mistBig(f) {
-  if (f.step === 'horizon') bigCine('mist', 'BRUME NOIRE', null, 'Elle approche. Le PC est ouvert jusqu\'à la prochaine partie.');
-  else if (f.step === 'arrive') bigCine('mist', 'LA BRUME EST LÀ', f.keys[0], `Corrompus : ${list(f.keys)}`);
+  if (f.step === 'arrive') bigCine('mist', 'LA BRUME EST LÀ', f.keys[0], `Corrompus : ${list(f.keys)}`);
   else if (f.step === 'turn') {
     if (f.healed) bigCine('mist', 'GUÉRI', f.key, 'Il obtient un fragment d\'Isolde.');
     if (f.gain || f.corrupted.length) bigCine('mist', f.gain ? `JAUGE +${f.gain}` : `JAUGE ${f.gauge}`, f.corrupted[0], f.corrupted.length ? `Nouveaux corrompus : ${list(f.corrupted)}` : '');
-  } else if (f.step === 'viego') bigCine('mist', 'VIEGO', f.mode === 'forced' || f.mode === 'duel' ? f.keys[0] : null, { free: 'Joue qui tu veux pour la dernière partie.', corrupted: 'Tu dois jouer un champion corrompu.', duel: `Tu dois jouer ${list(f.keys).replace(' et ', ' ou ')}.`, forced: `Il t'impose ${list(f.keys)}.` }[f.mode]);
+  } else if (f.step === 'viego') bigCine('mist', 'WORLD BOSS : VIEGO', f.mode === 'forced' || f.mode === 'duel' ? f.keys[0] : null, { free: 'Joue qui tu veux pour la dernière partie.', corrupted: 'Tu dois jouer un champion corrompu.', duel: `Tu dois jouer ${list(f.keys).replace(' et ', ' ou ')}.`, forced: `Il t'impose ${list(f.keys)}.` }[f.mode]);
   else if (f.step === 'redraw') bigCine('mist', 'NOUVEAU TIRAGE', f.keys[0], `Viego désigne ${list(f.keys).replace(' et ', ' ou ')}.`);
   else if (f.step === 'end') bigCine('mist', f.gauge <= 1 ? 'VIEGO REPOUSSÉ' : 'VIEGO L\'EMPORTE', f.kidnapped[0] || null, [f.kidnapped.length ? `${list(f.kidnapped)} : captif${f.kidnapped.length > 1 ? 's' : ''} pour ${f.games} partie${f.games > 1 ? 's' : ''}` : '', f.blade ? 'Lame du roi déchu obtenue' : ''].filter(Boolean).join(' · '));
 }
@@ -354,10 +364,10 @@ function render() {
   const capTxt = run.pending.wheels.length ? 'Roue disponible !' : placement ? 'Gagne cette partie : roue disponible à la clé' : winsCap ? 'Gagne cette partie : roue disponible à la clé' : '';
   $('capture').style.display = capTxt && inGame ? 'flex' : 'none';
   $('captureTxt').textContent = capTxt;
-  const w = run.world;
+  const w = run.world?.phase === 'horizon' ? null : run.world; // l'approche reste silencieuse
   $('event').classList.toggle('mist', !!w);
   $('event').style.display = run.event || w ? 'block' : 'none';
-  $('event').textContent = w ? `Brume noire : ${w.phase === 'horizon' ? 'elle arrive après cette partie' : `${w.phase === 'viego' ? 'dernière partie contre Viego' : `partie ${w.game + 1} sur 3`} · jauge ${w.gauge}`}` : run.event ? `${run.event.name} : ${run.event.text}` : '';
+  $('event').textContent = w ? `Brume noire : ${w.phase === 'viego' ? 'World Boss Viego, dernière partie' : `partie ${w.game + 1} sur 3`} · jauge ${w.gauge}` : run.event ? `${run.event.name} : ${run.event.text}` : '';
   $('hint').style.display = !inGame && S.lol.pickHint && !S.lol.pickWarning ? 'block' : 'none';
   $('hint').textContent = S.lol.pickHint || '';
   $('admin').style.display = S.profile === 'admin' && !S.lol.fake && ['ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase) ? 'block' : 'none';
