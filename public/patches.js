@@ -21,7 +21,11 @@ export const PATCHES = [
       'En classée aussi, ce sont les victoires qui comptent. Le palier de 100 LP peut se remettre dans les Règles.',
       'Les objets sont bloqués pendant une partie, jusqu\'à ce que son résultat soit compté.',
     ],
-    better: ['Le préréglage Splinter garde son rythme d\'origine.'],
+    better: [
+      'Une fois un petit event passé, chaque partie a 20 % de chances d\'amener un World Event, au lieu de 40 %.',
+      'Les World Events demandent 4 champions vivants, PC compris. Tahm Kench peut venir n\'importe quand.',
+      'Le préréglage Splinter garde son rythme d\'origine.',
+    ],
     fixes: ['Une roue restée en attente à la fermeture de NuzLoL tourne toute seule au lancement suivant.'],
   },
   {

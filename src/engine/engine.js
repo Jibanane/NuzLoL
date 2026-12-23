@@ -41,6 +41,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     discStep: true, // le palier de dresseur 10 donne déjà la Capsule Technique
     arena: null,
     world: null, // World Event en cours (voir worlds.js)
+    worldPace: true, // le rythme 2.5 des World Events aussi
     wheelPace: true, // le rythme 2.5 de la roulette est déjà dans ses règles
     swiftplay: true, // la file 480 est déjà dans ses règles
     smallSince: false, // un petit event est tombé depuis le dernier World Event
@@ -1133,6 +1134,8 @@ export function normalize(state) {
     s.wheelPace = true; const c = s.rules.capture;
     if (c.lostOnDefeat && c.winsStep === 3 && c.lpStep === 100) { Object.assign(c, { lostOnDefeat: false, winsStep: 2, lpStep: 0 }); s.counters.captureMilestone = null; }
   }
+  // 2.5 : les World Events passent de 40 à 20 %, aussi pour les runs déjà commencées (sauf réglage personnalisé)
+  if (!s.worldPace) { s.worldPace = true; if (s.rules.world.chance === 0.4) s.rules.world.chance = DEFAULT_RULES.world.chance; }
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
   // v5.3 : nerf de l'XP pour les runs déjà commencées (gains par kill réduits)

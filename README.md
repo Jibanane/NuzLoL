@@ -67,7 +67,7 @@ Le bouton de version, en haut à droite, ouvre le patchnote. L'historique est da
 
 Les champions **légendaires** ne tombent plus sur la roue, en drop ou dans un œuf : on les obtient en réussissant un World Event (réglable dans l'onglet Règles). Pendant un World Event, aucun autre event ne tombe, et la fatigue et la négligence sont en pause.
 
-**Quand il arrive** : 40 % de chances après chaque partie comptée, dès que l'équipe compte au moins 4 champions, qu'aucun World Event n'est en cours et qu'un petit event est tombé depuis le précédent. Deux World Events ne se suivent donc jamais. Si le petit event se fait attendre, il est garanti au bout de 4 parties. Les events possibles ont la même chance, et un event déjà vu laisse passer les autres. Kindred demande en plus 6 champions vivants, Mordekaiser 3 morts. Tout cela se lit et se règle dans l'onglet Règles.
+**Quand il arrive** : 20 % de chances après chaque partie comptée, dès que tu as au moins 4 champions vivants, qu'aucun World Event n'est en cours et qu'un petit event est tombé depuis le précédent. Deux World Events ne se suivent donc jamais. Si le petit event se fait attendre, il est garanti au bout de 4 parties. Les events possibles ont la même chance, et un event déjà vu laisse passer les autres. Kindred demande en plus 6 champions vivants, Mordekaiser 3 morts. Tout cela se lit et se règle dans l'onglet Règles.
 
 L'approche est silencieuse : un Centre Pokémon ouvre pour une partie, et quelque chose se devine au loin quand la montagne est tournée du bon côté. Puis le World Boss arrive, avec un tutoriel que le bouton « ? » du panneau rouvre à tout moment. Une décision laissée sans réponse se règle toute seule à la partie suivante, de la façon la plus douce.
 
@@ -79,7 +79,7 @@ L'approche est silencieuse : un Centre Pokémon ouvre pour une partie, et quelqu
 | Le Royaume des Morts | Mordekaiser | 3 parties avec tes morts : ils reviennent ou sont exilés | Masse du Royaume spirituel, Mordekaiser |
 | Le Marché | Tahm Kench | jusqu'à 3 tours de roue offerts | Pièce d'or, Tahm Kench |
 
-Le Marché est un **petit event** : il est tiré avec les events ordinaires. Son bateau apparaît au loin, puis accoste après la partie suivante.
+Le Marché est un **petit event** : il est tiré avec les events ordinaires, sans aucune condition. Son bateau apparaît au loin, puis accoste après la partie suivante.
 
 Ces cinq-là ne sont **pas encore en jeu** (`draft: true` dans `src/engine/worlds-info.js`) et se testent seulement dans la console. Pour en activer un, enlève son `draft` et ajoute-le à `world.pool` dans `src/engine/rules.js`.
 

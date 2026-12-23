@@ -501,7 +501,7 @@ export function worldOdds(s, season = null, ctx = {}) {
   if (!r.enabled || !s.rules.events.enabled) missing.push('Les World Events sont désactivés.');
   if (season?.noNegative) missing.push('C\'est la Semaine tranquille.');
   if (s.world) missing.push(`${WORLDS[s.world.type].name} est en cours.`);
-  if (team(s).length < r.minTeam) missing.push(`Il faut ${r.minTeam} champions dans l'équipe.`);
+  if (reserve(s).length < r.minTeam) missing.push(`Il faut ${r.minTeam} champions vivants.`);
   if (needsSmall(s)) missing.push('Un petit event doit tomber avant le prochain World Event.');
   const can = (t) => t === 'mist' || !EV[t].eligible || EV[t].eligible(s, ctx);
   const pool = r.pool.filter((t) => LIVE_WORLDS.includes(t) && can(t));
@@ -533,9 +533,9 @@ export function worldStart(s, type, now, ctx, effects, extra = {}) {
   s.event = { type: 'pc', name: EVENTS.pc.name, text: EVENTS.pc.text(), world: true };
   log(s, now, 'event', `${EVENTS.pc.name} : ${EVENTS.pc.text()}`);
 }
-// Le Marché est un petit event : le bateau apparaît au loin, et accoste après la partie suivante.
+// Le Marché est un petit event, sans aucune condition : le bateau apparaît au loin, et accoste après la partie suivante.
 export function marketStart(s, c) {
-  if (s.world || team(s).length < s.rules.world.minTeam) return false;
+  if (s.world) return false;
   worldStart(s, 'market', c.now, c.ctx, c.effects);
   return true;
 }

@@ -306,11 +306,36 @@ test('rythme : jamais deux World Events sans petit event entre eux, et le March�
     }
   }
   const mean = gaps.reduce((a, b) => a + b) / gaps.length;
-  assert.ok(mean > 4.5 && mean < 6.5, String(mean)); assert.ok(markets > 50); assert.equal(drafts, 0);
+  assert.ok(mean > 6.3 && mean < 8.3, String(mean)); assert.ok(markets > 50); assert.equal(drafts, 0);
 });
 test('conditions du tirage : expliquées une par une', () => {
-  const on = { ...base, events: { enabled: true } }; let s = six(1, 3, on); let o = E.worldOdds(s); assert.equal(o.missing.length, 2); assert.equal(o.chance, 0.4);
+  const on = { ...base, events: { enabled: true } }; let s = six(1, 3, on); let o = E.worldOdds(s); assert.equal(o.missing.length, 2); assert.equal(o.chance, 0.2);
   s = six(1, 6, on); s.smallSince = true; o = E.worldOdds(s); assert.deepEqual(o.missing, []); assert.deepEqual(o.types, ['mist', 'ice', 'masks']);
+  for (const k of ['Garen', 'Lux', 'Ahri', 'Jinx'].filter((x) => s.champions[x]).slice(0, 3)) s.champions[k].status = 'pc'; // le PC compte : ils sont vivants
+  assert.deepEqual(E.worldOdds(s).missing, []);
+  s = six(1, 4, on); s.smallSince = true; assert.deepEqual(E.worldOdds(s).missing, []); assert.deepEqual(E.worldOdds(s).types, ['mist', 'ice']);
+  T(s)[0].status = 'dead'; assert.deepEqual(E.worldOdds(s).missing, ['Il faut 4 champions vivants.']);
+});
+test('Brume au loin : le dernier champion de l\'équipe meurt, le PC s\'ouvre pour refaire l\'équipe', () => {
+  let s = six(1, 4, { ...base, team: { pcAccess: 'event' } });
+  for (const k of TEAM.slice(1, 4)) s.champions[k].status = 'pc';
+  s = E.dev(s, 'mist', { op: 'start' }, { ctx }).state; assert.equal(s.world.phase, 'horizon'); for (const c of T(s)) if (c.key !== 'Ahri') c.status = 'pc';
+  s = play(s, 'Ahri', false).state;
+  assert.equal(s.world, null); assert.equal(s.status, 'active'); assert.equal(s.pcOpen, true);
+  s = E.move(s, 'Garen', 'team', { ctx }).state; assert.ok(free(s).includes('Garen'));
+});
+test('Marché : aucune condition, même avec un seul champion', () => {
+  let s = six(1, 1, { ...base, events: { enabled: true, chance: 1, pool: ['market'] }, world: { enabled: true, chance: 0 } });
+  s = play(s, 'Ahri', true).state; assert.equal(s.world.type, 'market');
+  s = play(s, 'Ahri', true).state; assert.equal(s.world.ask.id, 'market');
+  for (let i = 0; i < 3; i++) s = answer(s, { op: 'spin' }).state;
+  s = play(s, 'Ahri', true).state; if (s.world) s = answer(s, { keys: s.world.ask.keys.slice(0, s.world.ask.n) }).state;
+  assert.equal(s.world, null); assert.equal(s.status, 'active');
+});
+test('run commencée avec 40 % : passe à 20 % une seule fois, un réglage personnel est gardé', () => {
+  const old = (chance) => { const s = six(); delete s.worldPace; s.rules.world.chance = chance; return E.normalize(s); };
+  assert.equal(old(0.4).rules.world.chance, 0.2); assert.equal(old(0.7).rules.world.chance, 0.7);
+  const s = old(0.4); s.rules.world.chance = 0.4; assert.equal(E.normalize(s).rules.world.chance, 0.4);
 });
 test('ancienne run : le Marché rejoint les petits events, une seule fois', () => {
   const s = six(); delete s.smallSince; s.rules.events.pool = ['pc'];

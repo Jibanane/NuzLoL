@@ -250,7 +250,7 @@ test('légendaires : ni drop ni roue, seulement les World Events (sauf règle d�
 
 test('rythme : les runs restées sur l\'ancien réglage passent au nouveau, un réglage personnel est gardé', () => {
   const old = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, world: undefined, mist: { enabled: true, chance: 0.03, minTeam: 4, cooldown: 20 } } }));
-  assert.deepEqual([old.rules.world.chance, old.rules.world.minTeam], [0.4, 4]);
+  assert.deepEqual([old.rules.world.chance, old.rules.world.minTeam], [0.2, 4]);
   const own = E.normalize(structuredClone({ ...six(), rules: { ...six().rules, world: undefined, mist: { enabled: true, chance: 0.1, minTeam: 4, cooldown: 20 } } }));
   assert.deepEqual([own.rules.world.chance, own.rules.world.minTeam], [0.1, 4]);
 });

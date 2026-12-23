@@ -1110,7 +1110,7 @@ const LABELS = {
   build: ['Build hérité', { inherit: 'Un champion capturé arrive avec le build de l\'adversaire', forcedFirstGame: '1re partie : objets imposés', bonusXp: 'Bonus d\'XP si respecté' }],
   pension: ['Pension', { enabled: 'Activée', slots: 'Places', levelEvery: '+1 niveau toutes les … parties', eggEvery: 'Œuf toutes les … parties (à deux)' }],
   events: ['Events aléatoires', { enabled: 'Activés', chance: 'Chance après chaque partie', pool: 'Events possibles' }],
-  world: ['World Events', { enabled: 'Activés', chance: 'Chance après chaque partie', minTeam: 'Champions nécessaires dans l\'équipe', smallWithin: 'Entre deux World Events : un petit event, garanti en … parties', pool: 'Events possibles' }],
+  world: ['World Events', { enabled: 'Activés', chance: 'Chance après chaque partie', minTeam: 'Champions vivants nécessaires', smallWithin: 'Entre deux World Events : un petit event, garanti en … parties', pool: 'Events possibles' }],
   multiplayer: ['Multijoueur', { exclusive: 'Captures exclusives (un champion par salon)', soulLink: 'Lien d\'âme' }],
   auto: ['Automatisation', { spinWheel: 'La roue tourne toute seule', spinDelay: 'Délai avant la roue (s)' }],
   hardcore: 'Mode Hardcore',
@@ -1178,10 +1178,10 @@ function worldRulesView(r) {
   const on = Object.entries(S.worlds).filter(([k, x]) => !x.draft && !x.small && w.pool.includes(k)); const sm = r.events.pool.length;
   return `<div class="panel wrules"><h2>Quand arrive un World Event ?</h2>
     <p><b>${pc(w.chance)} de chances après chaque partie</b>, dès que tout ceci est réuni :</p>
-    <ul><li>tu as au moins ${w.minTeam} champions dans l'équipe ;</li><li>aucun World Event n'est en cours ;</li><li>un petit event est tombé depuis le dernier World Event. S'il se fait attendre, il est garanti au bout de ${w.smallWithin} parties.</li></ul>
+    <ul><li>tu as au moins ${w.minTeam} champions vivants ;</li><li>aucun World Event n'est en cours ;</li><li>un petit event est tombé depuis le dernier World Event. S'il se fait attendre, il est garanti au bout de ${w.smallWithin} parties.</li></ul>
     <p>Les World Events possibles ont la même chance d'être tirés, et un event déjà vu laisse passer les autres d'abord.</p>
     <div class="wrl">${on.map(([k, x]) => `<div style="--wc:${WORLD_THEMES[k].color}">${bossSvg(k)}<div><b>${esc(x.name)}</b><span>${esc(x.boss)}. ${x.when ? `Demande ${esc(x.when)}.` : 'Sans autre condition.'}</span></div></div>`).join('')}</div>
-    <p>Petits events : ${pc(r.events.chance)} de chances après chaque partie, ${r.events.pool.includes('market') ? `dont le Marché de Tahm Kench (1 petit event sur ${sm}, avec ${w.minTeam} champions dans l'équipe)` : 'sans le Marché'}.</p></div>`;
+    <p>Petits events : ${pc(r.events.chance)} de chances après chaque partie, ${r.events.pool.includes('market') ? `dont le Marché de Tahm Kench (1 petit event sur ${sm}, sans condition)` : 'sans le Marché'}.</p></div>`;
 }
 function rulesView() {
   const R = S.room; const locked = R && R.host !== R.me; const u = S.update || {};

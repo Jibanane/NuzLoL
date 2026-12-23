@@ -79,8 +79,8 @@ export const DEFAULT_RULES = {
   },
   world: {
     enabled: true,         // World Events : un boss s'installe sur la montagne pendant plusieurs parties
-    chance: 0.4,           // probabilité qu'il en arrive un après une partie comptée, une fois les conditions réunies
-    minTeam: 4,            // il faut au moins autant de champions dans l'équipe
+    chance: 0.2,           // probabilité qu'il en arrive un après une partie comptée, une fois qu'un petit event est tombé
+    minTeam: 4,            // il faut au moins autant de champions vivants (équipe, PC et pension) ; ne vaut pas pour le Marché
     smallWithin: 4,        // deux World Events ne se suivent jamais : il faut un petit event entre eux, garanti au bout de tant de parties
     pool: ['mist', 'ice', 'masks', 'death'],
   },
