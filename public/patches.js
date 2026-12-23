@@ -30,7 +30,7 @@ export const PATCHES = [
       'La roulette attend que tu sois revenu sur NuzLoL pour tourner.',
       'Le préréglage Splinter garde son rythme d\'origine.',
     ],
-    fixes: ['Une roue restée en attente à la fermeture de NuzLoL tourne toute seule au lancement suivant.'],
+    fixes: ['L\'overlay ne devient plus minuscule en sélection quand tu relances NuzLoL avec le client ouvert.', 'Une roue restée en attente à la fermeture de NuzLoL tourne toute seule au lancement suivant.'],
   },
   {
     version: '2.4.0', date: '22 décembre 2026', name: 'Prêt au combat',

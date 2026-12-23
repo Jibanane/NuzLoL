@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>NuzLoL · Overlay en jeu</title>
+<script>
+  // La fenêtre envoie la taille du client LoL dès que la page est chargée, donc avant que le reste du code soit prêt.
+  // Sans elle, tout se calcule sur la petite fenêtre de l'overlay, qui rétrécit à chaque mesure.
+  window.nzFull = (w, h) => { document.documentElement.style.setProperty('--W', `${w}px`); document.documentElement.style.setProperty('--H', `${h}px`); window.nzMeasure?.(); };
+</script>
 <style>
   html, body { margin: 0; background: transparent; font: 600 15px system-ui, "Segoe UI", sans-serif; color: #fff; overflow: hidden; width: 100vw; height: 100vh; user-select: none; }
   .panel { background: linear-gradient(180deg, rgba(14,20,40,.86), rgba(11,16,32,.8)); border: 1px solid #c8aa6e55; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.45); }
@@ -185,7 +190,7 @@ if (SOUND) {
     // s'agrandir tout de suite, rétrécir après un court délai : pas de va-et-vient entre deux alertes
     if (!now || !fits(v, now)) send(v); else shrink = setTimeout(() => send(area()), 1500);
   };
-  window.nzFull = (w, h) => { document.documentElement.style.setProperty('--W', `${w}px`); document.documentElement.style.setProperty('--H', `${h}px`); measure(); };
+  window.nzMeasure = measure;
   new MutationObserver(() => { queued ||= setTimeout(measure, 30); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'data-burst'] });
 }
 
