@@ -41,6 +41,7 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     discStep: true, // le palier de dresseur 10 donne déjà la Capsule Technique
     arena: null,
     world: null, // World Event en cours (voir worlds.js)
+    dropKept: true, // captures gardées même en défaite : déjà dans ses règles
     worldPace: true, // le rythme 2.5 des World Events aussi
     wheelPace: true, // le rythme 2.5 de la roulette est déjà dans ses règles
     swiftplay: true, // la file 480 est déjà dans ses règles
@@ -244,6 +245,47 @@ export function checkPick(state, key, ctx) {
   return mistCheckPick(state, key, ctx);
 }
 
+// ---------- drops : un tirage par kill ----------
+const canCatch = (s, k, excluded, ctx, legendary = false) => !s.champions[k] && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k)) && (legendary || !(s.rules.legendary.enabled && LEGENDARIES.includes(k)));
+// chance du kill numéro i (0 : le premier) sur un même champion
+function killChance(s, me, i, { ev, boost, season }) {
+  const r = s.rules;
+  const mult = (ev?.type === 'superBall' ? 2 : 1) * (boost?.superBall ? 2 : 1);
+  const flat = (ev?.type === 'tallGrass' ? 0.03 : 0) + (season?.dropFlat || 0) + (me.held === 'scopeLens' ? 0.02 : 0) + (r.levels.enabled && me.level >= r.levels.max ? r.levels.maxLevelDropBonus : 0);
+  return Math.min(r.drops.max, (r.drops.base + i * r.drops.perExtraKill + flat) * mult);
+}
+/**
+ * Kills en direct : tire chaque nouveau kill tout de suite, pour annoncer une capture au moment où elle arrive.
+ * Les tirages déjà faits sont gardés dans s.live[gameId] : la fin de la partie les reprend tels quels, même si l'app a été relancée.
+ * Le champion ne rejoint la run qu'à la fin. Renvoie null s'il n'y a rien à tirer.
+ */
+export function liveKills(state, { gameId, queueId, champion, kills }, { now = Date.now(), ctx = {} } = {}) {
+  const r = state.rules; const id = String(gameId ?? '');
+  if (state.status !== 'active' || !gameId || !champion || state.processed.includes(id)) return null;
+  if (queueId != null && !r.queues.allowed.includes(queueId)) return null;
+  if (W.worldRecords(state) || checkPick(state, champion, ctx)) return null; // partie mise en suspens, ou à vide
+  const done = state.live?.[id] || { rolled: {}, caught: {} };
+  const todo = Object.entries(kills || {}).filter(([k, n]) => n > (done.rolled[k] || 0));
+  if (!todo.length) return null;
+  const s = clone(state); const effects = [];
+  const old = Object.keys(s.live || {}).filter((x) => x !== id).slice(-4); // d'autres parties peuvent attendre leur saisie
+  s.live = { ...Object.fromEntries(old.map((x) => [x, s.live[x]])), [id]: structuredClone(done) };
+  const { rolled, caught } = s.live[id];
+  const excluded = new Set(r.multiplayer.exclusive ? ctx.excluded || [] : []);
+  const how = { ev: s.event, boost: s.boost, season: r.seasons.enabled ? seasonAt(now) : null };
+  const me = s.champions[champion] || { level: 1 };
+  const got = (key, source) => { caught[key] = source; effects.push({ type: 'liveCatch', key, source, sure: source !== 'drop' || r.drops.onDefeat }); };
+  for (const [k, n] of todo) {
+    const from = rolled[k] || 0; rolled[k] = n;
+    if (caught[k] || s.champions[k]) continue;
+    if (s.blade && !Object.values(caught).includes('blade') && canCatch(s, k, excluded, ctx, true)) { got(k, 'blade'); continue; }
+    if (s.drowned?.includes(k) && !excluded.has(k)) { got(k, 'list'); continue; }
+    if (!r.drops.enabled || !canCatch(s, k, excluded, ctx)) continue;
+    for (let i = from; i < n; i++) if (rand(s) < killChance(s, me, i, how)) { got(k, 'drop'); break; }
+  }
+  return { state: s, effects };
+}
+
 /**
  * Traite une partie terminée.
  * game = { gameId, queueId, champion, win, duration, kills: {champKey: n}, builds: {champKey: {items, runes}},
@@ -261,6 +303,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
     s.processed.push(String(game.gameId));
   }
   if (s.processed.length > 300) s.processed.shift();
+  const live = s.live?.[game.gameId] || { rolled: {}, caught: {} }; // tirages déjà faits pendant la partie
+  if (s.live) { delete s.live[game.gameId]; if (!Object.keys(s.live).length) delete s.live; }
   const champName = nameOf(ctx, game.champion);
 
   if (game.duration != null && game.duration < r.remakeSeconds) {
@@ -356,7 +400,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
   }
 
   const owned = new Set(Object.keys(s.champions));
-  const catchable = (k) => !owned.has(k) && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k)) && !(r.legendary.enabled && LEGENDARIES.includes(k));
+  const catchable = (k) => !owned.has(k) && canCatch(s, k, excluded, ctx);
   const maxLevel = r.levels.enabled && me.level >= r.levels.max;
   const season = r.seasons.enabled ? seasonAt(now) : null;
   const shinyChance = r.shiny.chance * (maxLevel ? r.levels.maxLevelShinyMultiplier : 1) * (season?.shinyMult || 1);
@@ -387,17 +431,20 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
 
   // --- drops ---
   if (r.drops.enabled && (winCounts || r.drops.onDefeat)) {
-    const mult = (ev?.type === 'superBall' ? 2 : 1) * (boost.superBall ? 2 : 1);
-    const flat = (ev?.type === 'tallGrass' ? 0.03 : 0) + (season?.dropFlat || 0) + (me.held === 'scopeLens' ? 0.02 : 0);
-    for (const [k, nk] of Object.entries(game.kills || {})) {
-      if (!nk || !catchable(k)) continue;
-      // un tirage par kill, chacun un peu meilleur que le précédent ; résumés en un seul : la chance qu'au moins un réussisse
+    const how = { ev, boost, season };
+    const drops = Object.keys(live.caught).filter((k) => live.caught[k] === 'drop');
+    for (const k of new Set([...Object.keys(game.kills || {}), ...drops])) {
+      const nk = game.kills?.[k] || 0; let hit = drops.includes(k);
+      if ((!nk && !hit) || !catchable(k)) continue;
+      // un tirage par kill, chacun un peu meilleur que le précédent ; ceux faits pendant la partie ne se refont pas
       let miss = 1;
-      for (let i = 0; i < nk; i++) miss *= 1 - Math.min(r.drops.max, (r.drops.base + i * r.drops.perExtraKill + flat + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult);
-      const p = 1 - miss;
-      const roll = rand(s);
-      effects.push({ type: 'dropRoll', key: k, chance: p, roll, success: roll < p });
-      if (roll < p) {
+      for (let i = 0; i < nk; i++) {
+        const p = killChance(s, me, i, how); miss *= 1 - p;
+        if (!hit && i >= (live.rolled[k] || 0)) hit = rand(s) < p;
+      }
+      const p = 1 - miss; // chance totale sur la partie
+      effects.push({ type: 'dropRoll', key: k, chance: p, success: hit });
+      if (hit) {
         const shiny = rand(s) < shinyChance;
         const c = addChampion(s, k, { source: 'drop', shiny, build: r.build.inherit ? game.builds?.[k] || null : null, now });
         owned.add(k);
@@ -405,6 +452,9 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
         effects.push({ type: 'capture', key: k, source: 'drop', shiny, link: c.link });
       }
     }
+  } else {
+    const lost = Object.keys(live.caught).filter((k) => live.caught[k] === 'drop' && catchable(k));
+    if (r.drops.enabled && lost.length) log(s, now, 'void', `Sans victoire, ${lost.map((k) => nameOf(ctx, k)).join(' et ')} ${lost.length > 1 ? 's\'échappent' : 's\'échappe'}.`);
   }
 
   // --- roue de capture ---
@@ -1139,6 +1189,8 @@ export function normalize(state) {
   }
   // 2.5 : les World Events passent de 40 à 20 %, aussi pour les runs déjà commencées (sauf réglage personnalisé)
   if (!s.worldPace) { s.worldPace = true; if (s.rules.world.chance === 0.4) s.rules.world.chance = DEFAULT_RULES.world.chance; }
+  // 2.5 : un champion capturé par un kill est gardé même en défaite, aussi pour les runs déjà commencées
+  if (!s.dropKept) { s.dropKept = true; s.rules.drops.onDefeat = true; }
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
   // v5.3 : nerf de l'XP pour les runs déjà commencées (gains par kill réduits)

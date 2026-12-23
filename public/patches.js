@@ -23,6 +23,8 @@ export const PATCHES = [
     ],
     better: [
       'Chaque kill peut capturer le champion tué : 2 % au premier, 3 % au deuxième, 4 % au troisième, et ainsi de suite.',
+      'Un petit bandeau t\'annonce la capture en pleine partie. Le champion est gardé, même si tu perds.',
+      'En mode Casu, ton rang LoL ne s\'affiche plus sur l\'overlay en partie.',
       'Une fois un petit event passé, chaque partie a 20 % de chances d\'amener un World Event, au lieu de 40 %.',
       'Les World Events demandent 4 champions vivants, PC compris. Tahm Kench peut venir n\'importe quand.',
       'Le préréglage Splinter garde son rythme d\'origine.',

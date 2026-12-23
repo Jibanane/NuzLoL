@@ -166,10 +166,10 @@ export class Watcher extends EventEmitter {
     } else if (phase === 'InProgress' || phase === 'GameStart' || phase === 'Reconnect') {
       if (!this.game || this.game.stage === 'done') this.game = { events: new Map() };
       this.game.stage = 'live';
-      if (!this.game.queueId) {
+      if (!this.game.queueId || !this.game.gameId) { // la file est parfois déjà connue depuis la sélection, pas le numéro de la partie
         const sess = await this.lcu.session().catch(() => null);
-        this.game.queueId = sess?.gameData?.queue?.id ?? null;
-        this.game.gameId = sess?.gameData?.gameId ?? null;
+        this.game.queueId ||= sess?.gameData?.queue?.id ?? null;
+        this.game.gameId = sess?.gameData?.gameId || null;
       }
       if (!this.game.ranked) this.game.ranked = await this.lcu.ranked().catch(() => null);
       const snap = await live.all().catch(() => null);
@@ -182,7 +182,7 @@ export class Watcher extends EventEmitter {
         this.game.liveKills = k?.kills || null;
         this.game.takedowns = k?.takedowns || null;
         this.game.enemies = enemies;
-        if (JSON.stringify([this.game.liveKills, enemies, this.game.takedowns]) !== prev) this.emit('live', { kills: this.game.liveKills, takedowns: this.game.takedowns, enemies });
+        if (JSON.stringify([this.game.liveKills, enemies, this.game.takedowns]) !== prev) this.emit('live', { kills: this.game.liveKills, takedowns: this.game.takedowns, enemies, champion: rawToKey(k?.me?.rawChampionName), gameId: this.game.gameId, queueId: this.game.queueId });
       }
     } else if (phase === 'PreEndOfGame' || phase === 'WaitingForStats' || phase === 'EndOfGame') {
       await this.finish();

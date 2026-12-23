@@ -29,6 +29,11 @@
   .k { animation: alin .35s cubic-bezier(.2,.9,.3,1.3); } .k.bye { animation: alout .45s forwards; }
   #capture { position: fixed; top: 14px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 8px 18px; font-size: 16px; display: none; align-items: center; gap: 10px; border-color: #ef4444; box-shadow: 0 0 16px rgba(239,68,68,.55); }
   #event { position: fixed; top: 62px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); padding: 6px 14px; font-size: 14px; display: none; border-color: #7c3aed; }
+  /* capture en pleine partie : un petit bandeau en haut au centre, à la place de l'ancien bandeau d'event */
+  #caught { position: fixed; top: 62px; left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+  .ct { display: flex; gap: 9px; align-items: center; padding: 5px 14px 5px 6px; border-color: #34d39988; font: 700 14px/1.2 'Fredoka', system-ui, sans-serif; white-space: nowrap; animation: ctin .4s ease-out; } .ct.out { animation: ctout .5s ease-in forwards; }
+  .ct img { width: 32px; height: 32px; border-radius: 7px; border: 1px solid #34d399; } .ct small { display: block; font-size: 12px; font-weight: 500; color: #cbd5e1; }
+  @keyframes ctin { from { opacity: 0; transform: translateY(-10px); } } @keyframes ctout { to { opacity: 0; transform: translateY(-8px); } }
   #warn { position: fixed; top: calc(var(--H, 100vh) * .3); left: calc(var(--W, 100vw) / 2); transform: translateX(-50%); background: #9a3412ee; padding: 14px 22px; border-radius: 12px; font-size: 20px; display: none; border: 2px solid #fb923c; }
   #alert { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
   .al { display: flex; gap: 10px; align-items: center; padding: 8px 14px 8px 8px; min-width: 210px; font-size: 16px; font-weight: 800; animation: alin .45s cubic-bezier(.2,.9,.3,1.3); text-shadow: 0 2px 6px #000; }
@@ -133,6 +138,7 @@ body.off #team, body.off #info, body.off #capture, body.off #event, body.off #hi
 <div class="panel" id="info"></div>
 <div class="panel" id="capture"><span class="ball" style="width:22px;height:22px"></span><span id="captureTxt"></span></div>
 <div class="panel" id="event"></div>
+<div id="caught"></div>
 <div id="warn"></div>
 <div class="panel" id="hint"></div>
 <div class="panel" id="pick"></div>
@@ -233,7 +239,7 @@ let wasInGame = false; let closedAt = 0; let held = [];
 function phaseTick() {
   const now = playing();
   if (now && !wasInGame) document.querySelectorAll('#cine.we, #cine.mist, .al.we, .al.mist, .al.rocket').forEach((x) => { if (x.id !== 'cine') x.remove(); else { x.className = ''; x.innerHTML = ''; } }); // la partie se lance : ce qui était à l'écran s'efface
-  if (wasInGame && !now) { closedAt = Date.now(); }
+  if (wasInGame && !now) { closedAt = Date.now(); $('caught').innerHTML = ''; }
   wasInGame = now;
   if (!now && held.length) { const list = held; held = []; setTimeout(() => handleFx(list), Math.max(0, closedAt + 3000 - Date.now())); }
 }
@@ -247,9 +253,18 @@ es.addEventListener('fx', (e) => {
   // le contrat de Pyke se lit avant la partie, jamais pendant
   for (const f of list) if (f.type === 'world' && f.step === 'target' && !playing()) { weAlert(f, f.title, f.keys[0], f.text); play('corrupt'); }
   list = list.filter((f) => !(f.type === 'world' && f.step === 'target')); if (!list.length) return;
+  for (const f of list) if (f.type === 'liveCatch' && playing()) caughtBanner(f);
+  list = list.filter((f) => f.type !== 'liveCatch'); if (!list.length) return;
   if (playing()) { held.push(...list); return; }
   setTimeout(() => handleFx(list), Math.max(0, closedAt + 3000 - Date.now()));
 });
+// Un kill vient de capturer un champion : il rejoindra la run à la fin de la partie.
+function caughtBanner(f) {
+  const d = document.createElement('div'); d.className = 'panel ct';
+  d.innerHTML = `<img src="${img(f.key)}"><div>${esc(names[f.key] || f.key)} capturé<small>${f.sure ? 'Il te rejoint après la partie' : 'Gagne la partie pour le garder'}</small></div>`;
+  $('caught').append(d); play('click3');
+  setTimeout(() => d.classList.add('out'), 6000); setTimeout(() => d.remove(), 6500);
+}
 const cineQ = []; let cineBusy = false;
 // le World Event passe toujours après le reste, et attend la roue lancée toute seule
 function enqueue(it) { const i = it.world ? -1 : cineQ.findIndex((x) => x.world); if (i < 0) cineQ.push(it); else cineQ.splice(i, 0, it); if (!cineBusy) nextBig(); }
@@ -377,6 +392,7 @@ function alert(cls, text, key, sub, rocket, color = null) {
 }
 
 function pct(run, key, n) {
+  if (Object.values(run.live || {}).some((g) => g.caught[key])) return 'capturé';
   if (run.champions[key]) return 'possédé';
   if (run.drowned?.includes(key)) return 'Carnet !';
   if (run.blade && Object.keys(S.lol.liveKills || {}).find((k) => S.lol.liveKills[k] > 0 && !run.champions[k]) === key) return 'Lame !';
@@ -418,7 +434,7 @@ function render() {
   put('team', '<span class="ball"></span>' + team.map((c) => `<div class="c ${c.key === S.lol.pick ? 'played' : ''} ${c.shiny ? 'shiny' : ''} st${c.stage} ${c.mood === 'angry' ? 'angry' : ''} ${c.resting ? 'resting' : ''} ${c.status === 'kidnapped' ? 'kid' : !inGame && c.frozen ? 'frozen' : inGame ? '' : c.key === must ? 'must' : c.corrupted ? 'corrupted' : c.fragment ? 'fragment' : ''}" title="${esc(names[c.key])}"><img src="${img(c.key)}"><div class="xp"><i style="width:${c.level >= capOf(c) ? 100 : Math.round(100 * c.xp / xpTo(c.level))}%"></i></div><span class="lv">${c.level}</span></div>`).join(''));
   const dead = Object.values(run.champions).filter((c) => c.status === 'dead').length;
   const using = [run.boost?.superBall && 'superBall', run.blade && 'ruinedBlade', run.boost?.solar && 'solarShard', run.drowned?.length && 'drownedList'].filter(Boolean); // objets en cours d'utilisation
-  put('info', `<span class="w"><b>${run.counters.wins}</b>V</span><span class="l"><b>${run.counters.losses}</b>D</span><span class="d">${ico('grave')}<b>${dead}</b></span>${run.lastRank ? `<span class="rk">${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${using.length ? `<span title="Objets en cours">${using.map((k) => itemIco(k)).join(' ')}</span>` : ''}`);
+  put('info', `<span class="w"><b>${run.counters.wins}</b>V</span><span class="l"><b>${run.counters.losses}</b>D</span><span class="d">${ico('grave')}<b>${dead}</b></span>${run.lastRank && !(inGame && run.climb !== 'ranked') ? `<span class="rk">${esc(S.tiers[run.lastRank.tier])} ${esc(run.lastRank.division || '')} ${run.lastRank.leaguePoints} LP</span>` : ''}${using.length ? `<span title="Objets en cours">${using.map((k) => itemIco(k)).join(' ')}</span>` : ''}`);
   // un champion tué apparaît 5 secondes avec sa chance de drop, puis s'efface
   const kills = S.lol.liveKills || {};
   if (lastKills) for (const [k, n] of Object.entries(kills)) if (n > (lastKills[k] || 0) && !run.champions[k]) {

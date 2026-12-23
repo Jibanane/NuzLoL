@@ -30,7 +30,7 @@ export const DEFAULT_RULES = {
     base: 0.02,            // chaque kill a son propre tirage : 2 % au premier kill sur un champion…
     perExtraKill: 0.01,    // … et +1 % à chaque nouveau kill sur lui dans la partie (3 % au 2e, 4 % au 3e…)
     max: 0.25,             // chance maximale d'un kill
-    onDefeat: false,       // drops possibles même en défaite
+    onDefeat: true,        // une capture est une capture : même en défaite
   },
   shiny: {
     chance: 0.01,          // 1 chance sur 100 à chaque capture (purement visuel)

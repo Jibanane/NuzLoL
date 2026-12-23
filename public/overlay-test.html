@@ -54,6 +54,7 @@
     <button class="g" data-do="liveOn">▶ Simuler une partie</button>
     <button data-do="liveOff">■ Arrêter</button>
     <button data-do="kill">🗡 Kill sur un ennemi</button>
+    <button data-do="caught">✦ Capture en partie</button>
     <button data-do="kill3">🗡×3 Triple kill</button>
     <button class="g" data-do="win">🏆 Fin : victoire</button>
     <button class="r" data-do="loss">💀 Fin : défaite</button>
@@ -157,6 +158,7 @@ const actions = {
   liveOn: () => api('/api/dev/live', { on: true }),
   liveOff: () => api('/api/dev/live', { on: false }),
   kill: () => api('/api/dev/live', { on: true, kill: true }),
+  caught: () => api('/api/dev/live', { on: true, catch: true }),
   kill3: async () => { for (let i = 0; i < 3; i++) await api('/api/dev/live', { on: true, kill: true }); },
   win: () => api('/api/dev/game', { win: true }),
   loss: () => api('/api/dev/game', { win: false }),

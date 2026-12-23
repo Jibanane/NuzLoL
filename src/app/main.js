@@ -88,6 +88,7 @@ function forgetPending() {
   lol.pickWarning = null;
 }
 // Les triches ne sont acceptées que sur la sauvegarde admin (ou en mode démo).
+const cheats = () => profile === 'admin' || DEMO;
 function cheat() {
   if (profile !== 'admin' && !DEMO) throw new E.RuleError('Les triches ne marchent que sur la sauvegarde admin : ta vraie run et ton Pokédex sont protégés.');
 }
@@ -145,7 +146,7 @@ function snapshot() {
     trainerLevel: store.run ? E.trainerLevel(store.run) : 0,
     trophies: store.trophies,
     profile,
-    cheats: profile === 'admin' || DEMO,
+    cheats: cheats(),
     dex: store.dex,
     dexResetAt: store.dexResetAt || 0,
     presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { name: v.name, text: v.text }])),
@@ -444,6 +445,15 @@ async function announceEnemies() {
   try { await apply(() => r); } finally { announcing = false; }
 }
 
+// Chaque kill tire sa capture tout de suite : l'overlay l'annonce au moment où elle arrive.
+async function rollKills(game) {
+  const r = store.run && E.liveKills(store.run, game, { ctx: ctx() });
+  if (!r) return;
+  store.run = r.state;
+  pushFx(r.effects);
+  await saveStore(); push();
+}
+
 // ---------- rang en direct ----------
 // La file suivie est celle de la dernière classée jouée (Solo/Duo par défaut, Flex si le joueur n'est classé que là).
 // La sauvegarde admin garde le rang qu'on lui donne dans la console.
@@ -522,7 +532,7 @@ if (!DEMO) {
   });
   watcher.on('rank', (ranks) => syncRank(ranks).then(() => { if (!lol.rankRead) { lol.rankRead = true; push(); } }).catch((e) => console.error(e)));
   watcher.on('select', (sel) => onSelect(sel).catch((e) => console.error(e)));
-  watcher.on('live', ({ kills, takedowns, enemies }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveTakedowns = takedowns; lol.liveEnemies = enemies; push(); announceEnemies().catch((e) => console.error(e)); } });
+  watcher.on('live', ({ kills, takedowns, enemies, ...g }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveTakedowns = takedowns; lol.liveEnemies = enemies; push(); announceEnemies().catch((e) => console.error(e)); rollKills({ ...g, kills }).catch((e) => console.error(e)); } });
   watcher.on('game', (g) => { if (!tracking()) { awaiting = false; untracked(g).catch((e) => console.error(e)); return; } lol.liveKills = lol.liveTakedowns = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).finally(() => { awaiting = false; push(); }).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
   watcher.start();
 }
@@ -552,12 +562,13 @@ function randomGame(body) {
     const n = body.kills ?? Math.floor(Math.random() * 9);
     for (let i = 0; i < n; i++) { const k = enemies[Math.floor(Math.random() * enemies.length)]; kills[k] = (kills[k] || 0) + 1; }
   }
-  if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, phase: null });
+  const gameId = (lol.fake && lol.fakeId) || `test-${Date.now()}`;
+  if (lol.fake) Object.assign(lol, { fake: false, fakeId: null, liveKills: null, liveTakedowns: null, liveEnemies: null, phase: null });
   const takedowns = { ...kills }; // kills et assistances
   for (const [k, n] of Object.entries(body.takedowns || {})) takedowns[k] = Math.max(takedowns[k] || 0, n);
   const itemIds = Object.entries(catalog.items).filter(([, i]) => i.legendary).map(([id]) => Number(id));
   const builds = Object.fromEntries(enemies.map((k) => [k, { items: [...itemIds].sort(() => Math.random() - 0.5).slice(0, 4).map((id) => ({ id })), runes: null, from: 'Adversaire' }]));
-  return { kda: { k: Math.floor(Math.random() * 12), d: Math.floor(Math.random() * 9), a: Math.floor(Math.random() * 15) }, gameId: 'test-' + Date.now(), queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, takedowns, enemies, builds, items: [], spells: [4, 14] };
+  return { kda: { k: Math.floor(Math.random() * 12), d: Math.floor(Math.random() * 9), a: Math.floor(Math.random() * 15) }, gameId, queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, takedowns, enemies, builds, items: [], spells: [4, 14] };
 }
 
 // World Event : quel champion joue la partie simulée
@@ -692,13 +703,17 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/dev/live': {
       // Simule une partie en cours pour tester l'overlay sans lancer LoL.
-      if (b.on === false) { Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, pick: null, pickWarning: null }); if (DEMO || !lol.connected) lol.phase = null; push(); break; }
+      if (b.on === false) { Object.assign(lol, { fake: false, fakeId: null, liveKills: null, liveTakedowns: null, liveEnemies: null, pick: null, pickWarning: null }); if (DEMO || !lol.connected) lol.phase = null; push(); break; }
       lol.fake = true;
       lol.phase = 'InProgress';
       if (!lol.liveEnemies) lol.liveEnemies = [...catalog.champions].sort(() => Math.random() - 0.5).slice(0, 5).map((x) => x.key);
       if (b.loading) lol.liveKills = null; else lol.liveKills ||= {};
       if (b.kill) { const k = lol.liveEnemies[Math.floor(Math.random() * lol.liveEnemies.length)]; lol.liveKills[k] = (lol.liveKills[k] || 0) + 1; lol.liveTakedowns = { ...lol.liveTakedowns, [k]: (lol.liveTakedowns?.[k] || 0) + 1 }; }
       await announceEnemies();
+      if (b.catch) { // montre le bandeau, sans rien changer à la run
+        const free = catalog.champions.filter((x) => !store.run?.champions[x.key]); const k = free[Math.floor(Math.random() * free.length)].key;
+        pushFx([{ type: 'liveCatch', key: k, source: 'drop', sure: false }]);
+      } else if (cheats()) await rollKills({ gameId: lol.fakeId ||= `test-${Date.now()}`, champion: lol.pick || E.playable(store.run, c)[0], kills: lol.liveKills });
       if (b.assist) { const k = store.run?.world?.target || lol.liveEnemies[0]; lol.liveTakedowns = { ...lol.liveTakedowns, [k]: (lol.liveTakedowns?.[k] || 0) + 1 }; }
       push();
       break;

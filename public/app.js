@@ -479,7 +479,9 @@ function banners() {
   return out.join('');
 }
 
+const liveCaught = (run, key) => Object.values(run.live || {}).some((g) => g.caught[key]);
 function dropPct(run, key, n) {
+  if (liveCaught(run, key)) return 'capturé';
   if (run.champions[key]) return 'possédé';
   if (run.drowned?.includes(key)) return 'Carnet !';
   if (run.blade && Object.keys(S.lol.liveKills || {}).find((k) => S.lol.liveKills[k] > 0 && !run.champions[k]) === key) return 'Lame !';
@@ -1352,7 +1354,7 @@ function renderDev() {
     <section><h4>Partie</h4><div class="row">
       <button data-action="devGame" data-win="1">🏆 Victoire</button><button data-action="devGame" data-win="0">💀 Défaite</button>
       <label class="small">Kills <input id="devKills" type="number" min="0" max="30" value="${esc(kills)}" style="width:60px"></label></div>
-      <div class="row"><button class="small" data-action="devLive">🔴 Simuler « en partie »</button><button class="small" data-action="devLiveKill">⚔ Kill en direct</button><button class="small" data-action="devLiveOff">Fin de simu</button></div>
+      <div class="row"><button class="small" data-action="devLive">🔴 Simuler « en partie »</button><button class="small" data-action="devLiveKill">⚔ Kill en direct</button><button class="small" data-action="devLiveCatch">Bandeau de capture</button><button class="small" data-action="devLiveOff">Fin de simu</button></div>
       <div class="muted small">Après une simu « en partie », Victoire ou Défaite reprend les kills faits en direct.</div></section>
     <section><h4>Champion</h4><select id="devChamp">${mine.map((c) => `<option value="${esc(c.key)}" ${c.key === sel ? 'selected' : ''}>${esc(cname(c.key))} · ${esc(STATUS_FR[c.status])} · niv. ${c.level}</option>`).join('')}</select>
       <div class="row"><button class="small" data-action="devC" data-a="kill">☠ Tuer</button><button class="small" data-action="devC" data-a="revive">✚ Ressusciter</button><button class="small" data-action="devC" data-a="levelUp">⬆ +1 niveau</button><button class="small" data-action="devC" data-a="xp" data-n="60">+60 XP</button>
@@ -2197,6 +2199,7 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'devD') await api('/api/dev', { action: el.dataset.a });
     else if (a === 'devLive') await api('/api/dev/live', {});
     else if (a === 'devLiveKill') await api('/api/dev/live', { kill: true });
+    else if (a === 'devLiveCatch') await api('/api/dev/live', { catch: true });
     else if (a === 'devLiveOff') await api('/api/dev/live', { on: false });
     else if (a === 'devPick') await api('/api/dev/pick', { champion: devVal('devChamp') });
   } catch { /* déjà signalé */ }
