@@ -83,7 +83,6 @@ async function switchProfile(to) {
 // rien de ce qui était en attente sur une sauvegarde ne doit tomber sur l'autre
 function forgetPending() {
   lastUndo = null; trades = { incoming: [], outgoing: [] };
-  clearTimeout(spinTimer); spinTimer = null;
   if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, phase: null, pick: null });
   lol.pickWarning = null;
 }
@@ -197,20 +196,13 @@ async function apply(fn) {
   push();
   shareEffects(effects);
   publishView();
-  scheduleAutoSpin();
   scheduleItemSets();
   return effects;
 }
 
-let spinTimer = null;
-function scheduleAutoSpin() {
-  const s = store.run;
-  if (spinTimer || !s || s.status !== 'active' || !s.pending.wheels.length || !s.rules.auto.spinWheel || s.bag.honorBall > 0) return;
-  spinTimer = setTimeout(async () => {
-    spinTimer = null;
-    try { await apply((st) => E.spinWheel(st, { ctx: ctx() })); } catch (e) { if (!(e instanceof E.RuleError)) console.error(e); }
-  }, Math.max(0, s.rules.auto.spinDelay) * 1000);
-}
+// La roue ne tourne toute seule que sous les yeux du joueur : c'est la page qui la lance, une fois NuzLoL au premier plan (voir autoSpin dans app.js).
+// Ici, on vérifie seulement qu'elle peut partir. Une roue en attente est sauvegardée avec la run : elle n'est jamais perdue.
+const wheelWaits = (s) => s?.status === 'active' && s.pending.wheels.length > 0 && s.rules.auto.spinWheel && !(s.bag.honorBall > 0);
 
 // ---------- multijoueur ----------
 const playerName = () => store.run?.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur';
@@ -598,7 +590,6 @@ async function route(req, res, url) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write(`event: state\ndata: ${JSON.stringify(snapshot())}\n\n`);
     uiClients.add(res);
-    scheduleAutoSpin(); // une roue restée en attente à la fermeture de l'app
     // l'overlay en jeu se signale : l'appli peut alors vérifier que LoL est bien en « sans bordure »
     const isOverlay = url.searchParams.get('overlay') === '1';
     if (isOverlay) { overlayClients.add(res); if (!lol.overlay) { lol.overlay = true; push(); } }
@@ -638,7 +629,7 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/run/starter': await apply((s) => E.chooseStarter(s, b.key, { ctx: c, skin: Number.isInteger(b.skin) ? b.skin : null })); break;
     case '/api/run/reroll': await apply((s) => E.rerollStarters(s, { champions: catalog.champions, excluded: c.excluded })); break;
-    case '/api/run/wheel': if (b.choose) needItems(); clearTimeout(spinTimer); spinTimer = null; await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
+    case '/api/run/wheel': if (b.auto && !wheelWaits(store.run)) break; if (b.choose) needItems(); await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
     case '/api/run/item': {
       needItems();
       if (b.item === 'banner') { // prêté à un ami du salon

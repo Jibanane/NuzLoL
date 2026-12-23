@@ -101,8 +101,8 @@ export const DEFAULT_RULES = {
   trainer: { enabled: true },  // progression de dresseur : niveau total de tes champions
   casu: { enabled: false },    // mode Casu : objectifs pendant la montée au niveau 30 d'un nouveau compte
   auto: {
-    spinWheel: true,       // la roue tourne toute seule à la fin d'une partie de capture (sauf si tu as une Honor Ball)
-    spinDelay: 4,          // secondes avant que la roue tourne
+    spinWheel: true,       // après une partie de capture, la roue tourne toute seule quand le joueur revient sur NuzLoL (sauf si tu as une Honor Ball)
+    spinDelay: 4,          // secondes au premier plan avant que la roue tourne
   },
 };
 

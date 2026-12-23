@@ -109,6 +109,21 @@ const back = () => { seenAt = Date.now(); if (document.body.classList.contains('
 for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'focus']) addEventListener(ev, back, { passive: true });
 setInterval(eco, 1500);
 
+// ---------- la roue toute seule ----------
+// Elle attend que le joueur soit revenu sur NuzLoL : fenêtre au premier plan, sans interruption pendant le délai réglé.
+// Une fenêtre seulement visible (deuxième écran) ne suffit pas.
+const here = () => !document.hidden && document.hasFocus();
+const wheelWaits = () => { const r = S?.run; return r?.status === 'active' && r.rules.auto.spinWheel && r.pending.wheels.length > 0 && !(r.bag.honorBall > 0); };
+let hereSince = 0; let spinSent = false;
+async function autoSpin() {
+  if (spinSent || wheelOpen || !here() || !wheelWaits()) { hereSince = 0; return; }
+  hereSince ||= Date.now();
+  if (Date.now() - hereSince < Math.max(0, S.run.rules.auto.spinDelay) * 1000) return;
+  hereSince = 0; spinSent = true;
+  try { await api('/api/run/wheel', { auto: true }); } catch { /* déjà affiché */ } finally { spinSent = false; }
+}
+setInterval(autoSpin, 250);
+
 // ---------- Bilan de la soirée (quand LoL se ferme) ----------
 let bootSnap = null;
 function sessSnap() {
@@ -243,12 +258,11 @@ async function nextCine() {
   if (!cine.length) { cineBusy = false; onScreen = null; checkNick(); worldAsk(); return; }
   cineBusy = true;
   // un event n'arrive et ne part que sous les yeux du joueur : on attend qu'il revienne sur NuzLoL et ferme sa fenêtre
-  while (cine[0].stage && (document.hidden || !document.hasFocus() || $('.modal'))) await wait(250);
-  // la roue lancée toute seule arrive un peu après la fin de partie : le World Event l'attend
+  while (cine[0].stage && (!here() || $('.modal'))) await wait(250);
+  // la roue lancée toute seule arrive un peu après le retour du joueur : le World Event l'attend
   if (cine[0].rank >= RANK.world) {
     await wait(150);
-    const spinning = () => { const r = S?.run; return r?.status === 'active' && r.rules.auto.spinWheel && r.pending.wheels.length && !(r.bag.honorBall > 0); };
-    for (let n = 0; n < 40 && cine[0].rank >= RANK.world && spinning(); n++) await wait(200);
+    for (let n = 0; n < 40 && cine[0].rank >= RANK.world && wheelWaits(); n += here() ? 1 : 0) await wait(200);
   }
   const it = onScreen = cine.shift();
   if (!it.isToast) document.querySelectorAll('#toasts .toast').forEach((t) => t.classList.add('out'));
@@ -1114,7 +1128,7 @@ const LABELS = {
   events: ['Events aléatoires', { enabled: 'Activés', chance: 'Chance après chaque partie', pool: 'Events possibles' }],
   world: ['World Events', { enabled: 'Activés', chance: 'Chance après chaque partie', minTeam: 'Champions vivants nécessaires', smallWithin: 'Entre deux World Events : un petit event, garanti en … parties', pool: 'Events possibles' }],
   multiplayer: ['Multijoueur', { exclusive: 'Captures exclusives (un champion par salon)', soulLink: 'Lien d\'âme' }],
-  auto: ['Automatisation', { spinWheel: 'La roue tourne toute seule', spinDelay: 'Délai avant la roue (s)' }],
+  auto: ['Automatisation', { spinWheel: 'La roue tourne toute seule', spinDelay: 'Délai une fois revenu sur NuzLoL (s)' }],
   hardcore: 'Mode Hardcore',
   legendary: ['Légendaires', { enabled: 'Réservés aux World Events' }],
   classes: ['Faiblesses de classe', { enabled: 'Activées', xpPerEffectiveKill: 'XP par kill super efficace' }],
@@ -1971,7 +1985,7 @@ const BUSY = '#intro, #weStage, #tuto, #weTuto, #weAsk, #useBar, .modal, .catch,
 const patchnote = createPatchnote({ esc, sfx, S: () => S, onClose: () => checkNick(), calm: () => {
   const run = S?.run; if (!run || run.status === 'starter' || !localStorage.getItem('nuzlol-intro') || !localStorage.getItem('nuzlol-tuto2')) return false;
   if (cineBusy || cine.length || wheelOpen || askReady || pointerHeld || document.hidden || ['ReadyCheck', 'ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase)) return false;
-  if (run.status === 'active' && run.rules.auto.spinWheel && run.pending.wheels.length && !(run.bag.honorBall > 0)) return false; // une roue va tourner toute seule
+  if (wheelWaits()) return false; // une roue va tourner toute seule
   return !document.querySelector(BUSY) && !document.activeElement?.matches('input, textarea, select');
 } });
 async function sashAnim(key) {

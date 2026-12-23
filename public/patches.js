@@ -27,6 +27,7 @@ export const PATCHES = [
       'En mode Casu, ton rang LoL ne s\'affiche plus sur l\'overlay en partie.',
       'Une fois un petit event passé, chaque partie a 20 % de chances d\'amener un World Event, au lieu de 40 %.',
       'Les World Events demandent 4 champions vivants, PC compris. Tahm Kench peut venir n\'importe quand.',
+      'La roulette attend que tu sois revenu sur NuzLoL pour tourner.',
       'Le préréglage Splinter garde son rythme d\'origine.',
     ],
     fixes: ['Une roue restée en attente à la fermeture de NuzLoL tourne toute seule au lancement suivant.'],
