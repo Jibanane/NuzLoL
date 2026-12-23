@@ -1044,7 +1044,7 @@ export function createVoxelMountain() {
     for (const c of state.camps) { const [X, Y, dz] = at(c.t); if (dz < -1) continue; chip(X + 4 * k, Y - 17 * k, c.label, c.color, { dim: !c.reached && !c.next, bold: c.next, size: zoom > 1.6 ? 13 : 11, fade: Math.min(1, (dz + 1) / 4), key: 'c:' + c.label }); }
     for (const m of state.markers) { if (!m.label) continue; const [X, Y, dz] = at(m.t); if (!m.me && m.id !== focusId && dz < -1) continue; const av = m.me || m.avatar; chip(X + 3, Y - (av ? 21 : 20) * Math.max(1, zoom * (av ? 1.1 : 0.9)), m.label, m.color, { bold: m.me || (focusId && m.id === focusId), size: m.me || m.id === focusId ? 13 : 11, id: m.id }); }
     if (zoom >= 1.9) for (const gr of state.graves) { if (!gr.cell) continue; const [X, Y, dz] = project(gr.cell[0] - cx, gr.cell[1] - cx, H[gr.cell[0]][gr.cell[1]]); if (dz < 0) continue; chip(X, Y - 9 * zoom, `✝ ${gr.label}`, '#94a3b8', { size: 10, dim: true, key: 'g:' + gr.label }); }
-    if (climb && me) { const [X, Y] = at(me.t); const p = climb.p || 0; chip(X + 24 * zoom * 0.4, Y - 30 * zoom - p * 14, `${climb.meters > 0 ? '+' : '−'}${Math.abs(climb.meters).toLocaleString('fr-FR')} m`, climb.down ? '#ef4444' : '#34d399', { bold: true, size: 15, text: climb.down ? '#fecaca' : '#bbf7d0', key: 'alt' }); }
+    if (climb && me) { const [X, Y] = at(me.t); const p = climb.p || 0; chip(X + 24 * zoom * 0.4, Y - 30 * zoom - p * 14, climb.label || `${climb.meters > 0 ? '+' : '−'}${Math.abs(climb.meters).toLocaleString('fr-FR')} m`, climb.down ? '#ef4444' : '#34d399', { bold: true, size: 15, text: climb.down ? '#fecaca' : '#bbf7d0', key: 'alt' }); }
     for (const l of extra) chip(l.x, l.y, l.text, l.color, { bold: !l.soft, size: l.soft ? 11 : 12, id: l.id });
     // étiquettes qui viennent de disparaître : petite animation de sortie (180 ms) à leur dernière place
     for (const key of appear.keys()) if (!shown.has(key)) { appear.delete(key); if (lastLbl.has(key) && !reduce.matches) leaving.set(key, now); }
@@ -1055,6 +1055,13 @@ export function createVoxelMountain() {
     }
   }
 
+  // position d'un perso à l'écran (en pixels de la fenêtre), pour y accrocher une bulle : null s'il n'est pas là
+  function where(id) {
+    const m = show || curtain ? null : spot(id); const w = over.clientWidth, h = over.clientHeight; if (!m || !w) return null;
+    const [X, Y] = at(m.t); const s = Math.min(w / LW, h / LH), up = 21 * Math.max(1, zoom * 1.1);
+    return { x: (w - LW * s) / 2 + (X + 3) * s, top: (h - LH * s) / 2 + (Y - up) * s - 24, w, h }; // top : au-dessus de son étiquette
+  }
+
   function loop(t) {
     raf = requestAnimationFrame(loop);
     // 30 images par seconde au plus, et 4 pendant une partie : le jeu passe avant la montagne
@@ -1062,13 +1069,14 @@ export function createVoxelMountain() {
     fs = last ? Math.min(3, (t - last) / 40) : 1; last = t; fit();
     if (aim != null && !drag) { let d = aim - angle; d = Math.atan2(Math.sin(d), Math.cos(d)); angle += d * ease(0.12); if (Math.abs(d) < 0.01) aim = null; }
     else if (!drag && !reduce.matches) angle += vel * 2.4 * fs * (zoom > 1.3 ? 0.35 : 1);
-    draw(t);
+    draw(t); api.onFrame?.();
   }
   raf = requestAnimationFrame(loop);
   const api = {
     canvas: wrap,
     zoomMe() { focusId = null; zTarget = 2.8; },
     focus(id) { focusOn(id); },
+    where,
     // joue l'arrivée ou le départ d'un event, vu de loin ; la promesse se résout à la fin. finish() saute à la fin.
     stage(type, kind, dur) {
       const dir = state.mist?.dir ?? fog.dir ?? 0; fog.dir = dir; fog.ready = true; focusId = null; aim = null; zTarget = zoom = type === 'mist' && kind === 'arrive' ? 0.68 : WIDE; focus = [0, 0, FH];
@@ -1080,10 +1088,10 @@ export function createVoxelMountain() {
     finish() { if (show) show.start = -1e9; },
     curtain(on) { curtain = on; if (!on) zTarget = 1; }, // plus aucune étiquette tant que la scène est ouverte
     // fait marcher l'avatar (montée) ou glisser (descente) ; tierUp : zoom sur le nouveau camp à l'arrivée
-    climb(from, to, { meters = 0, tierUp = false, onEnd } = {}) {
+    climb(from, to, { meters = 0, tierUp = false, label = null, onEnd } = {}) {
       if (reduce.matches || from === to) { onEnd?.(); return; }
       const down = to < from; focusId = null; aim = null; zTarget = Math.max(zTarget, 2.5);
-      climb = { from, to, start: performance.now() + 500, dur: down ? 1100 : Math.min(3600, 1400 + Math.abs(to - from) * 9000), down, meters, onEnd: () => { if (tierUp) { zTarget = 3.4; setTimeout(() => { zTarget = 2.6; }, 1600); } onEnd?.(); } };
+      climb = { from, to, start: performance.now() + 500, dur: down ? 1100 : Math.min(3600, 1400 + Math.abs(to - from) * 9000), down, meters, label, onEnd: () => { if (tierUp) { zTarget = 3.4; setTimeout(() => { zTarget = 2.6; }, 1600); } onEnd?.(); } };
     },
     update(s) { state = { camps: [], markers: [], divisions: [], event: null, graves: [], walkers: [], mist: null, ...s }; if (!fog.ready) { fog.ready = true; const m = state.mist; fog.far = m?.phase === 'horizon' ? 1 : 0; fog.wall = fog.over = m && m.phase !== 'horizon' ? 1 : 0; fog.king = bossHere(m) ? 1 : 0; if (m) { fog.type = m.type; fog.dir = m.dir; } } if (reduce.matches) draw(performance.now()); },
   };

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newRun, chooseStarter, processGame, spinWheel, move, linkedDeath, checkPick, RuleError } from '../src/engine/engine.js';
+import { newRun, chooseStarter, processGame, liveKills, spinWheel, move, linkedDeath, checkPick, RuleError } from '../src/engine/engine.js';
 import { ladder } from '../src/engine/rules.js';
 
 const champions = ['Ahri', 'Garen', 'Lux', 'Jinx', 'Thresh', 'LeeSin', 'Darius', 'Sona', 'Riven', 'Rumble', 'Nami', 'Yasuo']
@@ -25,7 +25,7 @@ test('starter : 3 choix, un seul gardé', () => {
 });
 
 test('défaite : le champion meurt et la run se termine', () => {
-  const s = started();
+  const s = started({ ...noEvents, capture: { placementGames: 0 } });
   const { state, effects } = processGame(s, game(s, { win: false }), { ctx });
   assert.equal(state.status, 'over');
   assert.ok(effects.some((e) => e.type === 'death'));
@@ -74,11 +74,53 @@ test('partie déjà traitée refusée', () => {
   assert.throws(() => processGame(r.state, g, { ctx }), RuleError);
 });
 
-test('drops : 2 % + 1 % par kill supplémentaire', () => {
+test('drops en direct : tirés au moment du kill, repris tels quels à la fin de la partie', () => {
+  for (const kept of [true, false]) {
+  const rules = { ...noEvents, drops: { base: 0.5, perExtraKill: 0, max: 1, onDefeat: kept }, capture: { placementGames: 0, winsStep: 99, wheelPool: 'kills' }, shiny: { chance: 0 } };
+  let hits = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const s0 = started(rules, seed); const g = game(s0); const [a, b] = champions.map((c) => c.key).filter((k) => !s0.champions[k]);
+    const at = (s, kills) => liveKills(s, { ...g, kills }, { ctx });
+    let s = at(s0, { [a]: 1 }).state;
+    assert.equal(at(s, { [a]: 1 }), null); // le même kill ne se tire jamais deux fois
+    s = normalize(JSON.parse(JSON.stringify(s))); // app relancée en pleine partie
+    const r = at(s, { [a]: 1, [b]: 2 }); s = r.state;
+    const caught = Object.keys(s.live[g.gameId].caught); hits += caught.length;
+    assert.ok(!s.champions[a] && !s.champions[b]); // il ne rejoint la run qu'à la fin
+    const win = processGame(s, { ...g, kills: { [a]: 1, [b]: 2 } }, { ctx }).state;
+    assert.deepEqual([a, b].filter((k) => win.champions[k]), [a, b].filter((k) => caught.includes(k))); assert.equal(win.live, undefined);
+    const loss = processGame(s, { ...g, win: false, kills: { [a]: 1, [b]: 2 } }, { ctx }).state;
+    if (kept) { // gardé même en défaite : il sauve la run quand le dernier champion meurt
+      assert.deepEqual([a, b].filter((k) => loss.champions[k]), caught); assert.equal(loss.status, caught.length ? 'active' : 'over');
+      if (caught.length) { assert.equal(loss.champions[caught[0]].status, 'team'); assert.equal(Object.values(loss.champions).filter((c) => c.status === 'dead').length, 1); }
+    } else { assert.ok(!loss.champions[a] && !loss.champions[b]); assert.equal(loss.log.some((l) => /Sans victoire/.test(l.msg)), caught.length > 0); }
+  }
+  assert.ok(hits > 35 && hits < 65, String(hits)); // 0,5 + 0,75 par partie
+  }
+});
+test('run commencée : les captures y sont aussi gardées en défaite, puis le réglage reste au joueur', () => {
+  let s = started(); s.rules.drops.onDefeat = false; delete s.dropKept; s = normalize(s); assert.equal(s.rules.drops.onDefeat, true);
+  s.rules.drops.onDefeat = false; assert.equal(normalize(s).rules.drops.onDefeat, false);
+});
+test('drops en direct : rien pour une file non comptée, un champion interdit ou sans numéro de partie', () => {
+  const s = started(); const g = game(s, { kills: { Zed: 1 } });
+  assert.equal(liveKills(s, { ...g, queueId: 450000 }, { ctx }), null); assert.equal(liveKills(s, { ...g, gameId: null }, { ctx }), null);
+  assert.equal(liveKills(s, { ...g, champion: champions.find((c) => !s.champions[c.key]).key }, { ctx }), null);
+});
+test('Lame du roi déchu en direct : le premier tué est capturé, même en défaite', () => {
+  const s0 = started({ ...noEvents, drops: { enabled: false } }); s0.blade = true; const g = game(s0); const k = champions.find((c) => !s0.champions[c.key]).key;
+  const r = liveKills(s0, { ...g, kills: { [k]: 1 } }, { ctx }); assert.deepEqual(r.effects, [{ type: 'liveCatch', key: k, source: 'blade', sure: true }]);
+  s0.champions.Zoe = { ...Object.values(s0.champions)[0], key: 'Zoe' };
+  assert.ok(processGame(r.state, { ...g, win: false, kills: { [k]: 1 } }, { ctx }).state.champions[k]);
+});
+
+test('drops : un tirage par kill, 2 % puis 1 % de plus à chaque nouveau kill', () => {
   const s = started({ ...noEvents, capture: { placementGames: 0, winsStep: 99, wheelPool: 'kills' } });
   const r = processGame(s, game(s, { kills: { Garen: 4 } }), { ctx });
   const roll = r.effects.find((e) => e.type === 'dropRoll');
-  assert.ok(Math.abs(roll.chance - 0.05) < 1e-9);
+  assert.ok(Math.abs(roll.chance - (1 - 0.98 * 0.97 * 0.96 * 0.95)) < 1e-9);
+  const one = processGame(s, game(s, { kills: { Garen: 1 } }), { ctx }).effects.find((e) => e.type === 'dropRoll');
+  assert.ok(Math.abs(one.chance - 0.02) < 1e-9);
 });
 
 test('obéissance : 5 parties d’affilée puis refus', () => {
@@ -108,7 +150,7 @@ test('négligence : mécontent à 6, part à 10', () => {
 });
 
 test('captures classées tous les 100 LP', () => {
-  let s = started({ ...noEvents, capture: { placementGames: 0, wheelPool: 'kills' } });
+  let s = started({ ...noEvents, capture: { placementGames: 0, lpStep: 100, wheelPool: 'kills' } });
   const rk = (lp) => ({ tier: 'GOLD', division: 'IV', leaguePoints: lp });
   let r = processGame(s, game(s, { queueId: 420, rankAfter: rk(20), kills: { Garen: 1 } }), { ctx });
   assert.equal(r.state.pending.wheels.length, 0); // fixe le prochain palier (Or III)
@@ -185,7 +227,7 @@ test('Repousse bloque la Team Rocket', () => {
 });
 
 test('console : rank up donne un badge, kill termine la run', () => {
-  let s = started();
+  let s = started(); s.climb = 'ranked';
   s = dev(s, 'rank', { lp: 0 }, { ctx }).state; // Or IV
   const r = dev(s, 'rank', { lp: 400 }, { ctx });
   assert.equal(r.state.lastRank.tier, 'PLATINUM');

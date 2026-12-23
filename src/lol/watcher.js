@@ -1,10 +1,11 @@
 // Surveille le client LoL et produit des événements :
-//  'status' {connected, phase, summoner}  'pick' {champion}  'game' {...partie terminée}
+//  'status' {connected, phase, summoner}  'pick' {champion}  'lock' {champion verrouillé, file, poste}  'game' {...partie terminée}
 // Le suivi des kills se fait en direct via Live Client Data (événements ChampionKill),
 // le résultat, les objets et la file via l'écran de fin de partie du client (LCU).
 
 import { EventEmitter } from 'node:events';
 import { findClient, Lcu, live } from './lcu.js';
+import { runesFromStats } from './loadout.js';
 
 const QUEUE_TYPES = { RANKED_SOLO_5x5: 420, RANKED_FLEX_SR: 440 };
 const RANK_QUEUE = { 420: 'RANKED_SOLO_5x5', 440: 'RANKED_FLEX_SR' };
@@ -54,6 +55,7 @@ export function runesFromLive(snap) {
     if (key && p.runes) out[key] = {
       keystone: p.runes.keystone?.displayName, keystoneId: p.runes.keystone?.id,
       primary: p.runes.primaryRuneTree?.displayName, secondary: p.runes.secondaryRuneTree?.displayName,
+      primaryId: p.runes.primaryRuneTree?.id, subId: p.runes.secondaryRuneTree?.id,
     };
   }
   return out;
@@ -153,15 +155,21 @@ export class Watcher extends EventEmitter {
         const sel = { selId: this.game.selId, position: me.assignedPosition || '', bans: [...new Set(bans)], taken: [...new Set(taken)], locked: acts.some((x) => x.type === 'pick' && x.actorCellId === cs.localPlayerCellId) };
         const sig = JSON.stringify(sel);
         if (sig !== this.lastSel) { this.lastSel = sig; this.emit('select', sel); }
+        // champion verrouillé, ou échangé avec un allié ensuite : une seule annonce par champion et par sélection
+        if (sel.locked && me.championId && this.game.lockedId !== me.championId) {
+          this.game.queueId ??= (await this.lcu.session().catch(() => null))?.gameData?.queue?.id ?? null;
+          this.game.lockedId = me.championId;
+          this.emit('lock', { champion: this.idToKey(me.championId), queueId: this.game.queueId, position: sel.position });
+        }
       }
       if (!this.game.ranked) this.game.ranked = await this.lcu.ranked().catch(() => null);
     } else if (phase === 'InProgress' || phase === 'GameStart' || phase === 'Reconnect') {
       if (!this.game || this.game.stage === 'done') this.game = { events: new Map() };
       this.game.stage = 'live';
-      if (!this.game.queueId) {
+      if (!this.game.queueId || !this.game.gameId) { // la file est parfois déjà connue depuis la sélection, pas le numéro de la partie
         const sess = await this.lcu.session().catch(() => null);
-        this.game.queueId = sess?.gameData?.queue?.id ?? null;
-        this.game.gameId = sess?.gameData?.gameId ?? null;
+        this.game.queueId ||= sess?.gameData?.queue?.id ?? null;
+        this.game.gameId = sess?.gameData?.gameId || null;
       }
       if (!this.game.ranked) this.game.ranked = await this.lcu.ranked().catch(() => null);
       const snap = await live.all().catch(() => null);
@@ -174,7 +182,7 @@ export class Watcher extends EventEmitter {
         this.game.liveKills = k?.kills || null;
         this.game.takedowns = k?.takedowns || null;
         this.game.enemies = enemies;
-        if (JSON.stringify([this.game.liveKills, enemies, this.game.takedowns]) !== prev) this.emit('live', { kills: this.game.liveKills, takedowns: this.game.takedowns, enemies });
+        if (JSON.stringify([this.game.liveKills, enemies, this.game.takedowns]) !== prev) this.emit('live', { kills: this.game.liveKills, takedowns: this.game.takedowns, enemies, champion: rawToKey(k?.me?.rawChampionName), gameId: this.game.gameId, queueId: this.game.queueId });
       }
     } else if (phase === 'PreEndOfGame' || phase === 'WaitingForStats' || phase === 'EndOfGame') {
       await this.finish();
@@ -223,7 +231,7 @@ export class Watcher extends EventEmitter {
     const builds = {};
     for (const p of enemies) {
       const key = this.idToKey(p.championId);
-      if (key) builds[key] = { items: itemsOf(p).map((id) => ({ id })), runes: runes[key] || null, from: p.riotIdGameName || p.summonerName || null };
+      if (key) builds[key] = { items: itemsOf(p).map((id) => ({ id })), runes: runes[key] || runesFromStats(p.stats) ? { ...runes[key], ...runesFromStats(p.stats) } : null, from: p.riotIdGameName || p.summonerName || null };
     }
     const live = g.snap ? killsFromLive(g.snap) : null;
     let rankAfter = null;

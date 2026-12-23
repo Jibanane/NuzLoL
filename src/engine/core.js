@@ -43,7 +43,8 @@ export function kill(s, c, now, ctx, effects, reason) {
   c.status = 'dead';
   c.diedAt = now;
   c.diedGame = s.counters.counted;
-  c.diedLadder = ladder(s.lastRank) ?? 0; // pour sa tombe sur la montagne
+  c.diedLadder = ladder(s.lastRank) ?? 0; // pour sa tombe sur la montagne, selon la façon de grimper
+  c.diedWins = s.counters.wins;
   c.deathReason = reason;
   // l'event pendant lequel il est tombé donne son allure à sa tombe (Tahm Kench ne compte que s'il l'a dévoré)
   const w = s.world && !['horizon', 'wait'].includes(s.world.phase) ? s.world.type : null;

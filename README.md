@@ -28,8 +28,10 @@ Le bouton de version, en haut à droite, ouvre le patchnote. L'historique est da
 
 - **Mises à jour automatiques** : à chaque lancement (puis toutes les 30 min), l'app vérifie le dépôt GitHub [Jibanane/NuzLoL](https://github.com/Jibanane/NuzLoL), télécharge la nouvelle version et redémarre toute seule. Tes runs (dossier `data/`) ne sont jamais touchées. Si le dépôt passe en privé, colle un jeton GitHub (accès « Contents : Read ») dans l'onglet Règles.
 - **Niveaux gratifiants** : chaque niveau donne un ruban et un objet (Super Ball, Super Bonbon, Repousse, Honor Ball), avec une animation dédiée ; évolutions aux niveaux 5 et 10, Médaille de Maître au 10.
+- **Import dans LoL** : au verrouillage, les runes du champion partent dans une page « NuzLoL », et la boutique affiche le build de chaque champion de l'équipe. Tes pages et ensembles d'objets ne sont jamais modifiés. Se coupe dans l'onglet Règles. En Partie rapide, il n'y a pas de sélection : importe les runes depuis la fiche avant la file. Code dans `src/lol/loadout.js`.
+- **Capsule Technique** : débloque un build pour un champion qui n'en a pas (starter, œuf…). Il vient d'un joueur croisé avec ce champion dans tes 40 dernières parties, sinon des objets conseillés par Riot (via CommunityDragon), sinon d'un champion du même genre.
 - **Sac** : les objets gagnés s'utilisent depuis l'onglet Sac (Super Bonbon = +1 niveau, Super Ball = drops ×2 la partie suivante ; Honor Ball = tu choisis ta capture sur la roue ; Repousse bloque le prochain event négatif).
-- **Montagne des rangs** : ton ascension de Fer à Challenger, avec les autres joueurs du salon dessus.
+- **Montagne** : ton ascension de Fer à Maître et plus, avec les autres joueurs du salon dessus. Par défaut (Casu), ce sont les victoires de ta run qui te font grimper : 5, 10, 20, 30, 40, 50, 60 et 80. Le slider de l'Aventure la branche sur ton rang LoL (Ranked).
 - **Événements aléatoires** : Team Rocket, Centre Pokémon, Rôle imposé, Éblouissement, Super Ball, Super Bonbon, Cadeau du Prof, Hautes herbes, Rival (XP ×2).
 - **Tout est automatique** : morts, XP, level up et roue de capture (qui tourne seule après 4 s).
 - **Fiches champion** : clique sur un champion pour voir son niveau, ses stats, ses rubans, son build hérité et ses récompenses à venir.
@@ -46,9 +48,10 @@ Le bouton de version, en haut à droite, ouvre le patchnote. L'historique est da
 | Starter | 3 champions au hasard, tu en gardes un, sans relance |
 | Une vie | Défaite = le champion joué meurt (cimetière, épitaphe possible). Plus aucun champion en vie = run terminée |
 | Équipe et PC | 6 champions dans l'équipe, seuls jouables. Les captures en trop vont au PC, accessible seulement pendant l'event « Centre Pokémon » (ou toujours, au choix) |
-| Parties de capture | Pendant les 5 premières parties, chaque victoire. Ensuite, en classée, chaque nouveau palier de 100 LP ; hors classée, toutes les 3 victoires |
+| Parties de capture | Les 5 premières parties donnent chacune une roulette, gagnées ou perdues : la roue tourne avant la mort du champion, donc une défaite ne termine pas la run. Ensuite, une roulette toutes les 2 victoires, classée comprise. Le tout se règle en haut de l'onglet Règles (en classée, un palier de LP peut remplacer les victoires) |
+| Objets | Bloqués du chargement de la partie jusqu'à ce que son résultat soit compté |
 | Roue de capture | Seulement les champions tués pendant la partie, pondérés par tes kills sur eux. Partie de capture perdue = pas de capture |
-| Drops | 2 % de chance de capturer un champion dès le premier kill sur lui, +1 % par kill supplémentaire |
+| Drops | Chaque kill peut capturer le champion tué : 2 % au premier kill sur lui, puis 1 % de plus à chaque nouveau kill dans la partie. Un petit bandeau l'annonce en jeu, et il est gardé même si la partie est perdue |
 | Partie à vide | Jouer un champion hors équipe (ban, mort, PC…) : la partie ne compte pas |
 | Négligence | Pas joué depuis 6 parties : mécontent. Depuis 10 : il s'en va |
 | Obéissance | Joué 5 parties d'affilée : il refuse la partie suivante |
@@ -64,7 +67,7 @@ Le bouton de version, en haut à droite, ouvre le patchnote. L'historique est da
 
 Les champions **légendaires** ne tombent plus sur la roue, en drop ou dans un œuf : on les obtient en réussissant un World Event (réglable dans l'onglet Règles). Pendant un World Event, aucun autre event ne tombe, et la fatigue et la négligence sont en pause.
 
-**Quand il arrive** : 40 % de chances après chaque partie comptée, dès que l'équipe compte au moins 4 champions, qu'aucun World Event n'est en cours et qu'un petit event est tombé depuis le précédent. Deux World Events ne se suivent donc jamais. Si le petit event se fait attendre, il est garanti au bout de 4 parties. Les events possibles ont la même chance, et un event déjà vu laisse passer les autres. Kindred demande en plus 6 champions vivants, Mordekaiser 3 morts. Tout cela se lit et se règle dans l'onglet Règles.
+**Quand il arrive** : 20 % de chances après chaque partie comptée, dès que tu as au moins 4 champions vivants, qu'aucun World Event n'est en cours et qu'un petit event est tombé depuis le précédent. Deux World Events ne se suivent donc jamais. Si le petit event se fait attendre, il est garanti au bout de 4 parties. Les events possibles ont la même chance, et un event déjà vu laisse passer les autres. Kindred demande en plus 6 champions vivants, Mordekaiser 3 morts. Tout cela se lit et se règle dans l'onglet Règles.
 
 L'approche est silencieuse : un Centre Pokémon ouvre pour une partie, et quelque chose se devine au loin quand la montagne est tournée du bon côté. Puis le World Boss arrive, avec un tutoriel que le bouton « ? » du panneau rouvre à tout moment. Une décision laissée sans réponse se règle toute seule à la partie suivante, de la façon la plus douce.
 
@@ -76,7 +79,7 @@ L'approche est silencieuse : un Centre Pokémon ouvre pour une partie, et quelqu
 | Le Royaume des Morts | Mordekaiser | 3 parties avec tes morts : ils reviennent ou sont exilés | Masse du Royaume spirituel, Mordekaiser |
 | Le Marché | Tahm Kench | jusqu'à 3 tours de roue offerts | Pièce d'or, Tahm Kench |
 
-Le Marché est un **petit event** : il est tiré avec les events ordinaires. Son bateau apparaît au loin, puis accoste après la partie suivante.
+Le Marché est un **petit event** : il est tiré avec les events ordinaires, sans aucune condition. Son bateau apparaît au loin, puis accoste après la partie suivante.
 
 Ces cinq-là ne sont **pas encore en jeu** (`draft: true` dans `src/engine/worlds-info.js`) et se testent seulement dans la console. Pour en activer un, enlève son `draft` et ajoute-le à `world.pool` dans `src/engine/rules.js`.
 
@@ -111,12 +114,16 @@ Cas particuliers : si tous tes corrompus sont bannis ou pris, jouer un autre cha
 
 ## Jouer à plusieurs
 
-Chaque joueur lance l'app sur son PC : elle suit son propre client LoL. Il faut aussi **un serveur de salon** :
+Chaque joueur lance l'app sur son PC : elle suit son propre client LoL. Dans l'onglet **Multijoueur** :
 
-- **Le plus simple** : l'un de vous double-clique sur `Lancer_Serveur.bat` (port 8787) et donne son adresse aux autres, par exemple `http://192.168.1.20:8787` sur le même réseau. À distance, utilise un VPN comme Tailscale ou ZeroTier, ou ouvre le port 8787 sur ta box.
-- **En ligne** : `src/sync/relay.js` tourne sur n'importe quel hébergeur Node (Render, Railway, Fly.io, un VPS…) avec la commande `npm run serveur`. Il écoute sur la variable `PORT`.
+1. L'un de vous clique sur **Créer mon salon**. NuzLoL l'ouvre sur son PC (port 8787), et il reste ouvert tant que l'app tourne.
+2. Il copie l'invitation (`CODE@adresse`) et l'envoie. Les autres la collent dans **Rejoindre un ami**.
 
-Ensuite, onglet **Multijoueur** : l'un crée le salon et partage le code, les autres le rejoignent. L'hôte fixe les règles pour tout le monde. On voit en direct l'équipe, le rang, les morts et les events de chacun, et un fil commun raconte la session.
+À distance, il faut un réseau commun comme Tailscale, Hamachi ou Radmin VPN : l'invitation propose alors l'adresse de ce réseau. Pour un salon toujours allumé, `src/sync/relay.js` tourne aussi sur n'importe quel hébergeur Node (`npm run serveur`, variable `PORT`), ou avec `Lancer_Serveur.bat`.
+
+L'hôte fixe les règles pour tout le monde. Un clic sur la carte d'un joueur ouvre son profil. Le tien se modifie dans l'onglet **Dresseur** : photo (champion favori) et fond (un de tes skins). On voit en direct l'équipe, le rang, les morts et les events de chacun, et un fil commun raconte la session.
+
+Un clic sur un rival (liste de l'Aventure ou montagne) ouvre sa fiche : équipe, niveaux, victoires, défaites et numéro de run, avec surnoms et skins au survol. Un ami LoL est relié au joueur du salon par son compte, ou par son nom si le compte n'est pas connu. S'il n'est pas dans le salon, seul son rang s'affiche.
 
 Règles multijoueur (onglet Règles) :
 - **Captures exclusives** (par défaut) : un champion déjà possédé par un autre joueur du salon ne peut pas être capturé.
@@ -144,7 +151,7 @@ npm run serveur   # serveur de salon
 ```
 src/engine/   règles du jeu (fonctions pures, testées)
 src/lol/      connexion au client LoL (LCU, Live Client Data)
-src/sync/     serveur de salon et client multijoueur
+src/sync/     serveur de salon, invitations et client multijoueur
 src/app/      app locale (serveur HTTP + API)
 public/       interface et overlay
 ```

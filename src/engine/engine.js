@@ -2,6 +2,7 @@
 // { state, effects }. L'aléatoire vient d'une graine stockée dans l'état (rejouable).
 
 import { DEFAULT_RULES, EVENTS, ROLES, TIERS, ITEMS, LEVEL_REWARDS, NEGATIVE_EVENTS, mergeRules, ladder, fromLadder, TRAINER_REWARDS, CASU_STEPS, CLASS_BEATS, CLASS_FR, LEGENDARIES, seasonAt, TIER_FR } from './rules.js';
+import { winHeight, winTier } from '../../public/climb.js';
 import { RuleError, rand, pick, sample, weighted, log, isAlive, team, slotsUsed, nameOf, kill } from './core.js';
 import { mistCheckPick, mistBlocksPc, mistDev } from './mist.js';
 import * as W from './worlds.js';
@@ -12,7 +13,7 @@ export { worldHint, worldSelect, worldLive, worldShare, worldRoom, worldView, wo
 export { WORLDS, LIVE_WORLDS } from './worlds-info.js';
 
 // ---------- état ----------
-export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), champions, now = Date.now(), excluded = [] }) {
+export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), champions, now = Date.now(), excluded = [], climb = 'wins' }) {
   const s = {
     version: 1,
     trainer,
@@ -30,20 +31,26 @@ export function newRun({ trainer = 'Dresseur', rules = {}, seed = Date.now(), ch
     bag: { superBall: 0, honorBall: 0, repel: 0, candy: 0 },
     boost: {},
     badges: [],
+    climb: climb === 'ranked' ? 'ranked' : 'wins', // la montagne se grimpe aux victoires (Casu) ou au rang
+    campBest: -1, // plus haut camp atteint aux victoires
     bestTier: null,
     lastRank: null,
     processed: [],
     log: [],
     trainerClaimed: [],
+    discStep: true, // le palier de dresseur 10 donne déjà la Capsule Technique
     arena: null,
     world: null, // World Event en cours (voir worlds.js)
+    dropKept: true, // captures gardées même en défaite : déjà dans ses règles
+    worldPace: true, // le rythme 2.5 des World Events aussi
+    wheelPace: true, // le rythme 2.5 de la roulette est déjà dans ses règles
     swiftplay: true, // la file 480 est déjà dans ses règles
     smallSince: false, // un petit event est tombé depuis le dernier World Event
     blade: false, // Lame du roi déchu activée
     rival: null,
     friendRivals: [],
   };
-  if (s.rules.rival.enabled) s.rival = { name: ['Kaï', 'Nova', 'Ryo', 'Lysa', 'Sven', 'Mira'][Math.floor(rand(s) * 6)], ladder: 900 };
+  if (s.rules.rival.enabled) s.rival = { name: ['Kaï', 'Nova', 'Ryo', 'Lysa', 'Sven', 'Mira'][Math.floor(rand(s) * 6)], ladder: s.climb === 'wins' ? 200 : 900 };
   s.pending.starter = { choices: offerStarters(s, champions, excluded), rerollsLeft: s.rules.starter.rerolls };
   log(s, now, 'run', `Nouvelle run. Choisis ton starter parmi ${s.pending.starter.choices.length} champions.`);
   return s;
@@ -121,7 +128,9 @@ export function levelUp(s, c, now, ctx, effects) {
 
 function checkOver(s, now, effects, ctx = {}) {
   if (s.status !== 'active') return;
-  if (!Object.values(s.champions).some(isAlive) && s.bag.wolfMask > 0 && W.souls(s).length) {
+  const anyAlive = Object.values(s.champions).some(isAlive);
+  if (!anyAlive && s.pending.wheels.length) return; // une roue attend encore : elle peut sauver la run
+  if (!anyAlive && s.bag.wolfMask > 0 && W.souls(s).length) {
     s.bag.wolfMask--;
     const c = W.souls(s).sort((a, b) => (b.diedAt || 0) - (a.diedAt || 0) || (b.diedGame || 0) - (a.diedGame || 0) || b.link - a.link)[0];
     log(s, now, 'item', 'Le Masque de Loup se fend : ta run ne finit pas aujourd\'hui.');
@@ -236,6 +245,47 @@ export function checkPick(state, key, ctx) {
   return mistCheckPick(state, key, ctx);
 }
 
+// ---------- drops : un tirage par kill ----------
+const canCatch = (s, k, excluded, ctx, legendary = false) => !s.champions[k] && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k)) && (legendary || !(s.rules.legendary.enabled && LEGENDARIES.includes(k)));
+// chance du kill numéro i (0 : le premier) sur un même champion
+function killChance(s, me, i, { ev, boost, season }) {
+  const r = s.rules;
+  const mult = (ev?.type === 'superBall' ? 2 : 1) * (boost?.superBall ? 2 : 1);
+  const flat = (ev?.type === 'tallGrass' ? 0.03 : 0) + (season?.dropFlat || 0) + (me.held === 'scopeLens' ? 0.02 : 0) + (r.levels.enabled && me.level >= r.levels.max ? r.levels.maxLevelDropBonus : 0);
+  return Math.min(r.drops.max, (r.drops.base + i * r.drops.perExtraKill + flat) * mult);
+}
+/**
+ * Kills en direct : tire chaque nouveau kill tout de suite, pour annoncer une capture au moment où elle arrive.
+ * Les tirages déjà faits sont gardés dans s.live[gameId] : la fin de la partie les reprend tels quels, même si l'app a été relancée.
+ * Le champion ne rejoint la run qu'à la fin. Renvoie null s'il n'y a rien à tirer.
+ */
+export function liveKills(state, { gameId, queueId, champion, kills }, { now = Date.now(), ctx = {} } = {}) {
+  const r = state.rules; const id = String(gameId ?? '');
+  if (state.status !== 'active' || !gameId || !champion || state.processed.includes(id)) return null;
+  if (queueId != null && !r.queues.allowed.includes(queueId)) return null;
+  if (W.worldRecords(state) || checkPick(state, champion, ctx)) return null; // partie mise en suspens, ou à vide
+  const done = state.live?.[id] || { rolled: {}, caught: {} };
+  const todo = Object.entries(kills || {}).filter(([k, n]) => n > (done.rolled[k] || 0));
+  if (!todo.length) return null;
+  const s = clone(state); const effects = [];
+  const old = Object.keys(s.live || {}).filter((x) => x !== id).slice(-4); // d'autres parties peuvent attendre leur saisie
+  s.live = { ...Object.fromEntries(old.map((x) => [x, s.live[x]])), [id]: structuredClone(done) };
+  const { rolled, caught } = s.live[id];
+  const excluded = new Set(r.multiplayer.exclusive ? ctx.excluded || [] : []);
+  const how = { ev: s.event, boost: s.boost, season: r.seasons.enabled ? seasonAt(now) : null };
+  const me = s.champions[champion] || { level: 1 };
+  const got = (key, source) => { caught[key] = source; effects.push({ type: 'liveCatch', key, source, sure: source !== 'drop' || r.drops.onDefeat }); };
+  for (const [k, n] of todo) {
+    const from = rolled[k] || 0; rolled[k] = n;
+    if (caught[k] || s.champions[k]) continue;
+    if (s.blade && !Object.values(caught).includes('blade') && canCatch(s, k, excluded, ctx, true)) { got(k, 'blade'); continue; }
+    if (s.drowned?.includes(k) && !excluded.has(k)) { got(k, 'list'); continue; }
+    if (!r.drops.enabled || !canCatch(s, k, excluded, ctx)) continue;
+    for (let i = from; i < n; i++) if (rand(s) < killChance(s, me, i, how)) { got(k, 'drop'); break; }
+  }
+  return { state: s, effects };
+}
+
 /**
  * Traite une partie terminée.
  * game = { gameId, queueId, champion, win, duration, kills: {champKey: n}, builds: {champKey: {items, runes}},
@@ -253,6 +303,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
     s.processed.push(String(game.gameId));
   }
   if (s.processed.length > 300) s.processed.shift();
+  const live = s.live?.[game.gameId] || { rolled: {}, caught: {} }; // tirages déjà faits pendant la partie
+  if (s.live) { delete s.live[game.gameId]; if (!Object.keys(s.live).length) delete s.live; }
   const champName = nameOf(ctx, game.champion);
 
   if (game.duration != null && game.duration < r.remakeSeconds) {
@@ -335,7 +387,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
   // --- partie de capture ? ---
   let captureGame = false;
   if (n <= r.capture.placementGames) captureGame = true;
-  else if (game.rankAfter && ladder(game.rankAfter) != null && [420, 440].includes(game.queueId)) {
+  else if (r.capture.lpStep > 0 && game.rankAfter && ladder(game.rankAfter) != null && [420, 440].includes(game.queueId)) {
     const l = ladder(game.rankAfter);
     if (s.counters.captureMilestone == null) s.counters.captureMilestone = (Math.floor(l / r.capture.lpStep) + 1) * r.capture.lpStep;
     if (l >= s.counters.captureMilestone) {
@@ -348,7 +400,7 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
   }
 
   const owned = new Set(Object.keys(s.champions));
-  const catchable = (k) => !owned.has(k) && !excluded.has(k) && (!ctx.champions || ctx.champions.some((c) => c.key === k)) && !(r.legendary.enabled && LEGENDARIES.includes(k));
+  const catchable = (k) => !owned.has(k) && canCatch(s, k, excluded, ctx);
   const maxLevel = r.levels.enabled && me.level >= r.levels.max;
   const season = r.seasons.enabled ? seasonAt(now) : null;
   const shinyChance = r.shiny.chance * (maxLevel ? r.levels.maxLevelShinyMultiplier : 1) * (season?.shinyMult || 1);
@@ -379,14 +431,20 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
 
   // --- drops ---
   if (r.drops.enabled && (winCounts || r.drops.onDefeat)) {
-    const mult = (ev?.type === 'superBall' ? 2 : 1) * (boost.superBall ? 2 : 1);
-    const flat = (ev?.type === 'tallGrass' ? 0.03 : 0) + (season?.dropFlat || 0) + (me.held === 'scopeLens' ? 0.02 : 0);
-    for (const [k, nk] of Object.entries(game.kills || {})) {
-      if (!nk || !catchable(k)) continue;
-      const p = Math.min(r.drops.max, (r.drops.base + (nk - 1) * r.drops.perExtraKill + flat + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult);
-      const roll = rand(s);
-      effects.push({ type: 'dropRoll', key: k, chance: p, roll, success: roll < p });
-      if (roll < p) {
+    const how = { ev, boost, season };
+    const drops = Object.keys(live.caught).filter((k) => live.caught[k] === 'drop');
+    for (const k of new Set([...Object.keys(game.kills || {}), ...drops])) {
+      const nk = game.kills?.[k] || 0; let hit = drops.includes(k);
+      if ((!nk && !hit) || !catchable(k)) continue;
+      // un tirage par kill, chacun un peu meilleur que le précédent ; ceux faits pendant la partie ne se refont pas
+      let miss = 1;
+      for (let i = 0; i < nk; i++) {
+        const p = killChance(s, me, i, how); miss *= 1 - p;
+        if (!hit && i >= (live.rolled[k] || 0)) hit = rand(s) < p;
+      }
+      const p = 1 - miss; // chance totale sur la partie
+      effects.push({ type: 'dropRoll', key: k, chance: p, success: hit });
+      if (hit) {
         const shiny = rand(s) < shinyChance;
         const c = addChampion(s, k, { source: 'drop', shiny, build: r.build.inherit ? game.builds?.[k] || null : null, now });
         owned.add(k);
@@ -394,9 +452,13 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
         effects.push({ type: 'capture', key: k, source: 'drop', shiny, link: c.link });
       }
     }
+  } else {
+    const lost = Object.keys(live.caught).filter((k) => live.caught[k] === 'drop' && catchable(k));
+    if (r.drops.enabled && lost.length) log(s, now, 'void', `Sans victoire, ${lost.map((k) => nameOf(ctx, k)).join(' et ')} ${lost.length > 1 ? 's\'échappent' : 's\'échappe'}.`);
   }
 
   // --- roue de capture ---
+  let wheel = null;
   if (captureGame) {
     if (!winCounts && r.capture.lostOnDefeat) {
       log(s, now, 'capture', 'Défaite : pas de roue cette fois.');
@@ -417,7 +479,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
         }
       }
       if (candidates.length) {
-        s.pending.wheels.push({ gameId: game.gameId, candidates, shinyChance });
+        wheel = { gameId: game.gameId, candidates, shinyChance };
+        s.pending.wheels.push(wheel);
         log(s, now, 'capture', `Roue disponible ! (${candidates.length} champion${candidates.length > 1 ? 's' : ''}).`);
         effects.push({ type: 'wheelReady', candidates });
       } else {
@@ -455,6 +518,11 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
   if (me.build) me.buildFirstGameDone = true;
 
   // --- mort ---
+  // la partie donne aussi une roue : elle tourne d'abord, la mort ne s'annonce qu'après (voir settleFallen)
+  const fall = (c, reason) => {
+    kill(s, c, now, ctx, effects, reason);
+    if (wheel) wheel.fallen = { key: c.key, log: s.log.pop(), effect: effects.pop() };
+  };
   if (!win && r.death.onDefeat && joker) log(s, now, 'void', `${champName} n'était qu'un joker : personne ne meurt.`);
   else if (!win && r.death.onDefeat) {
     if (W.worldDeath(s, me, wc)) { /* le World Event a réglé la défaite à sa façon */ }
@@ -474,8 +542,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
       // un Darkin dévore son coéquipier le plus faible à sa place, une seule fois
       const prey = me.darkin ? team(s).filter((c) => c.key !== me.key && !c.frozen).sort((a, b) => a.level - b.level || a.kills - b.kills)[0] : null;
       if (me.darkin) me.darkin = false;
-      if (prey) { effects.push({ type: 'darkin', key: me.key, prey: prey.key }); kill(s, prey, now, ctx, effects, `dévoré par ${champName}, le Darkin`); }
-      else kill(s, me, now, ctx, effects, 'défaite');
+      if (prey) { effects.push({ type: 'darkin', key: me.key, prey: prey.key }); fall(prey, `dévoré par ${champName}, le Darkin`); }
+      else fall(me, 'défaite');
     }
   }
   W.revenantAfterGame(s, me, wc);
@@ -492,9 +560,11 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
     }
   }
 
+  reachCamp(s, now, effects);
+
   // --- rival fantôme ---
   if (s.rival) {
-    const mine = ladder(s.lastRank);
+    const mine = height(s);
     const before = s.rival.ladder;
     s.rival.ladder = Math.max(0, Math.round(before + rand(s) * 60 - 22 + (mine != null ? (mine - before) * 0.06 : 0)));
     if (mine != null && before <= mine && s.rival.ladder > mine) { log(s, now, 'event', `Ton rival ${s.rival.name} te dépasse sur la montagne !`); effects.push({ type: 'rival', ahead: true, name: s.rival.name }); }
@@ -654,6 +724,17 @@ export function spinJoker(state, { pool, position = '', selId = null, now = Date
   return { state: s, effects: [{ type: 'joker', key, candidates, position }] };
 }
 
+// un champion tombé attend que sa roue tourne pour que sa mort soit annoncée
+export const hasFallen = (s) => s.pending.wheels.some((w) => w.fallen);
+function settleFallen(s, w, now, effects, ctx) {
+  if (w.fallen && s.champions[w.fallen.key]?.status === 'dead') { // un objet a pu le ramener entre-temps
+    log(s, now, w.fallen.log.type, w.fallen.log.msg, w.fallen.log.data);
+    effects.push({ ...w.fallen.effect, afterWheel: true });
+  }
+  checkOver(s, now, effects, ctx);
+  return { state: s, effects };
+}
+
 export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } = {}) {
   const s = clone(state);
   const w = s.pending.wheels[0];
@@ -668,7 +749,7 @@ export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } =
   const cands = w.candidates.filter((c) => !owned.has(c.key) && !ex.has(c.key));
   if (!cands.length) {
     log(s, now, 'capture', 'Tous les champions de la roue ont été pris entre-temps.');
-    return { state: s, effects: [{ type: 'wheelEmpty' }] };
+    return settleFallen(s, w, now, [{ type: 'wheelEmpty' }], ctx);
   }
   let won = weighted(s, cands);
   if (choose != null) {
@@ -679,7 +760,7 @@ export function spinWheel(state, { now = Date.now(), ctx = {}, choose = null } =
   const shiny = rand(s) < (w.shinyChance ?? s.rules.shiny.chance);
   const c = addChampion(s, won.key, { source: 'wheel', shiny, build: s.rules.build.inherit ? won.build : null, now });
   log(s, now, 'capture', `La roue désigne ${nameOf(ctx, won.key)} : capturé et envoyé ${c.status === 'team' ? 'dans l\'équipe' : 'au PC'} !${shiny ? ' ✨ Shiny !' : ''}`, { key: won.key });
-  return { state: s, effects: [{ type: 'wheelSpun', candidates: cands, result: won.key, chosen: choose != null }, { type: 'capture', key: won.key, source: 'wheel', shiny, link: c.link }] };
+  return settleFallen(s, w, now, [{ type: 'wheelSpun', candidates: cands, result: won.key, chosen: choose != null }, { type: 'capture', key: won.key, source: 'wheel', shiny, link: c.link }], ctx);
 }
 
 // Lien d'âme : un champion d'un autre joueur est mort, le nôtre au même rang meurt aussi.
@@ -702,20 +783,49 @@ function trackRank(s, rank, now, effects, inGame = false) {
   if (t < 0) return;
   const best = s.bestTier == null ? -1 : TIERS.indexOf(s.bestTier);
   if (t > best) {
-    if (best >= 0) {
-      if (s.rules.arenas.enabled) {
-        if (s.arena) { s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier }); } // l'arène précédente est validée d'office
-        s.arena = { tier: rank.tier, since: s.counters.counted + (inGame ? 1 : 0), challenge: arenaChallenge(s, t) };
-        log(s, now, 'badge', `Arène ${rank.tier} : ${s.arena.challenge.text}`);
-        effects.push({ type: 'arena', tier: rank.tier, challenge: s.arena.challenge });
-      } else {
-        s.badges.push({ tier: rank.tier, at: now, game: s.counters.counted + 1 });
-        log(s, now, 'badge', `Nouveau badge : ${rank.tier} !`);
-        effects.push({ type: 'badge', tier: rank.tier });
-      }
-    }
+    if (best >= 0 && s.climb === 'ranked') openCamp(s, t, now, effects, s.counters.counted + (inGame ? 1 : 0));
     s.bestTier = rank.tier;
   }
+}
+
+// ---------- la montée : aux victoires (Casu) ou au rang ----------
+const height = (s) => (s.climb === 'ranked' ? ladder(s.lastRank) : winHeight(s.counters.wins));
+// Nouveau camp atteint : son arène s'ouvre, ou son badge tombe si les arènes sont coupées.
+// Un camp déjà fêté dans l'autre façon de grimper ne l'est pas deux fois.
+function openCamp(s, t, now, effects, since) {
+  const tier = TIERS[t]; const name = TIER_FR[tier];
+  if (s.arena?.tier === tier || s.badges.some((b) => b.tier === tier)) return;
+  if (s.rules.arenas.enabled) {
+    if (s.arena) { s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier }); } // l'arène précédente est validée d'office
+    s.arena = { tier, since, challenge: arenaChallenge(s, t) };
+    log(s, now, 'badge', `Arène ${name} : ${s.arena.challenge.text}`);
+    effects.push({ type: 'arena', tier, challenge: s.arena.challenge });
+  } else {
+    s.badges.push({ tier, at: now, game: since });
+    log(s, now, 'badge', `Nouveau badge : ${name} !`);
+    effects.push({ type: 'badge', tier });
+  }
+}
+// après une partie : les victoires ont-elles mené à un nouveau camp ?
+function reachCamp(s, now, effects) {
+  const t = winTier(s.counters.wins);
+  if (t <= s.campBest) return;
+  s.campBest = t;
+  if (s.climb === 'wins') openCamp(s, t, now, effects, s.counters.counted);
+}
+// Change la façon de grimper. Les camps déjà dépassés n'ouvrent pas d'arène, et le rival garde son écart avec toi.
+function switchClimb(s, mode) {
+  const was = height(s);
+  s.climb = mode;
+  s.campBest = Math.max(s.campBest ?? -1, winTier(s.counters.wins));
+  const mine = height(s);
+  if (s.rival && mine != null) s.rival.ladder = Math.max(0, Math.round(mine + (was == null ? 100 : Math.max(-300, Math.min(300, s.rival.ladder - was)))));
+}
+export function setClimb(state, mode) {
+  if (!['wins', 'ranked'].includes(mode)) throw new RuleError('Façon de grimper inconnue.');
+  const s = clone(state);
+  if (s.climb !== mode) switchClimb(s, mode);
+  return { state: s, effects: [] };
 }
 
 function arenaChallenge(s, tierIndex) {
@@ -750,6 +860,17 @@ export function setFavorite(state, key) {
   const s = clone(state);
   if (key != null && !s.champions[key]) throw new RuleError('Champion inconnu.');
   s.favorite = key == null || s.favorite === key ? null : key;
+  return { state: s, effects: [] };
+}
+// fond du profil : un splashart parmi les skins d'un de ses champions (null : suit le favori)
+export function setBackdrop(state, key, num) {
+  const s = clone(state);
+  if (key == null) { s.backdrop = null; return { state: s, effects: [] }; }
+  const c = s.champions[key];
+  if (!c || ['traded', 'gone'].includes(c.status)) throw new RuleError('Champion inconnu.');
+  // le skin d'évolution se calcule dans l'interface : un champion évolué peut donc en porter un hors de sa liste
+  if (!Number.isInteger(num) || num < 0 || num > 999 || (num !== 0 && !c.stage && c.skin !== num && !(c.skins || []).includes(num))) throw new RuleError('Skin non obtenu.');
+  s.backdrop = { key, num };
   return { state: s, effects: [] };
 }
 export function setSkin(state, key, num) {
@@ -808,7 +929,7 @@ export function setFriendRivals(state, list) {
 }
 export function updateFriendRanks(state, ranks, now = Date.now()) {
   const s = clone(state); const effects = [];
-  const mine = ladder(s.lastRank);
+  const mine = s.climb === 'ranked' ? ladder(s.lastRank) : null; // des victoires ne dépassent pas un rang
   for (const f of s.friendRivals || []) {
     if (!(f.puuid in (ranks || {}))) continue;
     const r = ranks[f.puuid]; const before = f.ladder; const after = r ? ladder(r) : null;
@@ -854,6 +975,9 @@ export function tradeSwap(state, outKey, incoming, { from = '?', now = Date.now(
 export function updateRules(state, patch) {
   const s = clone(state);
   s.rules = mergeRules(s.rules, patch);
+  const c = s.rules.capture; const whole = (v, min, max) => Math.max(min, Math.min(max, Math.round(v) || 0));
+  c.placementGames = whole(c.placementGames, 0, 50); c.winsStep = whole(c.winsStep, 1, 50); c.lpStep = whole(c.lpStep, 0, 1000);
+  if (!c.lpStep) s.counters.captureMilestone = null; // on compte de nouveau en victoires
   return { state: s, effects: [] };
 }
 
@@ -870,13 +994,20 @@ export function publicView(s) {
     world: W.publicWorld(s),
     conquest: s.conquest || null,
     favorite: s.favorite || null,
-    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted, fragment, kidnappedBy, exiled }) =>
-      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted: !!corrupted, fragment: !!fragment, kidnappedBy: kidnappedBy || null, exiled: !!exiled })),
+    backdrop: s.backdrop || null,
+    trainerLevel: trainerLevel(s),
+    champions: Object.values(s.champions).map(({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted, fragment, kidnappedBy, exiled, skin, skins, inARow, rescued, sinceLastPlayed, ascended }) =>
+      ({ key, status, level, stage, shiny, link, source, games, wins, kills, mood, nickname, epitaph, ribbons, corrupted: !!corrupted, fragment: !!fragment, kidnappedBy: kidnappedBy || null, exiled: !!exiled, skin: skin ?? null, skins: skins || [], inARow: inARow || 0, rescued: !!rescued, sinceLastPlayed: sinceLastPlayed || 0, ascended: !!ascended })),
   };
 }
 
 // ---------- sac ----------
-export function useItem(state, item, { key = null, key2 = null, choice = null, skins = null, now = Date.now(), ctx = {} } = {}) {
+// pourquoi la Capsule Technique ne marche pas sur ce champion (null si elle marche)
+export function buildLock(c) {
+  if (!c || !isAlive(c)) return 'Choisis un champion en vie.';
+  return c.build && (c.build.items?.length || c.build.runes) ? 'Ce champion a déjà un build.' : null;
+}
+export function useItem(state, item, { key = null, key2 = null, choice = null, skins = null, build = null, now = Date.now(), ctx = {} } = {}) {
   const s = clone(state);
   const effects = [];
   if (item === 'skinTicket') {
@@ -934,6 +1065,12 @@ export function useItem(state, item, { key = null, key2 = null, choice = null, s
     if (c.ice > 0) throw new RuleError('Ce champion est gelé dans la Glace pure : il ne peut pas gagner de niveau.');
     log(s, now, 'item', `Super Bonbon donné à ${nameOf(ctx, key)}.`);
     levelUp(s, c, now, ctx, effects);
+  } else if (item === 'buildDisc') {
+    const c = s.champions[key];
+    const why = buildLock(c); if (why) throw new RuleError(why);
+    if (!build?.items?.length && !build?.runes) throw new RuleError('Aucun build trouvé pour ce champion.');
+    c.build = build; c.buildFirstGameDone = false;
+    log(s, now, 'item', `Capsule Technique : ${nameOf(ctx, key)} apprend un build${build.from ? ` (${build.from})` : ''}.`, { key });
   } else throw new RuleError(`${ITEMS[item].name} s'utilise automatiquement.`);
   s.bag[item]--;
   effects.unshift({ type: 'item', item });
@@ -945,7 +1082,7 @@ function rewind(s, now) {
   if (!s.before) throw new RuleError('Aucune partie à annuler : il faut avoir joué au moins une partie avec le Sablier dans ton sac, sans échange depuis.');
   if (s.world?.type === 'conquest' || s.before.world?.type === 'conquest') throw new RuleError('Impossible pendant la Conquête de Noxus : tes amis en dépendent.');
   const { before } = s;
-  const back = { ...before, log: s.log, processed: s.processed, lastRank: s.lastRank, bestTier: s.bestTier, badges: s.badges, arena: s.arena, achievements: s.achievements, account: s.account, friendRivals: s.friendRivals, rules: s.rules, rng: s.rng };
+  const back = { ...before, log: s.log, processed: s.processed, lastRank: s.lastRank, bestTier: s.bestTier, climb: s.climb, campBest: s.campBest, badges: s.badges, arena: s.arena, achievements: s.achievements, account: s.account, friendRivals: s.friendRivals, rules: s.rules, rng: s.rng };
   back.bag.hourglass = Math.max(0, (back.bag.hourglass || 0) - 1);
   log(back, now, 'item', 'Le Sablier brisé se retourne : ta dernière partie n\'a jamais eu lieu.');
   return { state: back, effects: [{ type: 'item', item: 'hourglass' }, { type: 'rewind' }] };
@@ -979,6 +1116,7 @@ export function dev(state, action, p = {}, { now = Date.now(), ctx = {} } = {}) 
   switch (action) {
     case 'account': s.account = { level: Math.max(1, Math.min(500, Number(p.n) || 1)) }; break;
     case 'arenaWin': if (!s.arena) throw new RuleError('Aucune arène en cours.'); s.badges.push({ tier: s.arena.tier, at: now, game: s.counters.counted }); effects.push({ type: 'badge', tier: s.arena.tier, arena: true }); log(s, now, 'badge', `Arène ${s.arena.tier} validée (console).`); s.arena = null; break;
+    case 'wins': s.counters.wins = Math.max(0, s.counters.wins + (Number(p.n) || 1)); reachCamp(s, now, effects); break;
     case 'rival': if (s.rival) s.rival.ladder = Math.max(0, s.rival.ladder + (Number(p.lp) || 100)); break;
     case 'kill': if (!isAlive(need())) throw new RuleError('Déjà mort.'); kill(s, c, now, ctx, effects, 'console dev'); checkOver(s, now, effects, ctx); break;
     case 'revive': need().status = slotsUsed(s) < s.rules.team.size ? 'team' : 'pc'; c.diedAt = null; c.kidnappedBy = null; c.kidnapLeft = 0; c.corrupted = false; c.spectre = false; c.frozen = false; c.exiled = false; c.revenantLeft = 0; if (s.status === 'over') s.status = 'active'; log(s, now, 'dev', `${nameOf(ctx, c.key)} ressuscité (console).`); break;
@@ -1044,6 +1182,15 @@ export function normalize(state) {
   if (s.smallSince === undefined) { s.smallSince = false; const p = s.rules?.events?.pool; if (p?.length && !p.includes('market')) p.push('market'); }
   if (s.counters?.mistLast != null) { s.counters.worldLast ??= s.counters.mistLast; delete s.counters.mistLast; }
   s.rules = mergeRules(DEFAULT_RULES, s.rules);
+  // 2.5 : nouveau rythme de la roulette, aussi pour les runs déjà commencées (sauf réglages personnalisés)
+  if (!s.wheelPace) {
+    s.wheelPace = true; const c = s.rules.capture;
+    if (c.lostOnDefeat && c.winsStep === 3 && c.lpStep === 100) { Object.assign(c, { lostOnDefeat: false, winsStep: 2, lpStep: 0 }); s.counters.captureMilestone = null; }
+  }
+  // 2.5 : les World Events passent de 40 à 20 %, aussi pour les runs déjà commencées (sauf réglage personnalisé)
+  if (!s.worldPace) { s.worldPace = true; if (s.rules.world.chance === 0.4) s.rules.world.chance = DEFAULT_RULES.world.chance; }
+  // 2.5 : un champion capturé par un kill est gardé même en défaite, aussi pour les runs déjà commencées
+  if (!s.dropKept) { s.dropKept = true; s.rules.drops.onDefeat = true; }
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
   // v5.3 : nerf de l'XP pour les runs déjà commencées (gains par kill réduits)
@@ -1060,6 +1207,8 @@ export function normalize(state) {
   for (const c of Object.values(s.champions || {})) { c.ribbons ||= []; c.held ??= null; c.skins ||= []; c.skin ??= null; c.skinTickets ??= 0; c.ticketsEarned ??= 0; c.nickPending ??= false; c.legendary ??= LEGENDARIES.includes(c.key); c.corrupted ??= false; c.fragment ??= false; }
   s.trainerClaimed ||= [];
   s.casuDone ||= [];
+  // la Capsule Technique est arrivée en cours de run : ceux qui ont déjà passé son palier la reçoivent une fois
+  if (!s.discStep) { s.discStep = true; if (s.trainerClaimed.includes(10)) s.bag.buildDisc = (s.bag.buildDisc || 0) + 1; }
   s.arena ??= null;
   s.world ??= null;
   s.blade ??= false;
@@ -1069,5 +1218,11 @@ export function normalize(state) {
   if (!s.swiftplay) { s.swiftplay = true; const q = s.rules.queues.allowed; if (q.includes(490) && !q.includes(480)) q.push(480); }
   if (s.status === 'active') checkOver(s, Date.now(), []); // une run enregistrée avec une équipe vide retrouve une issue
   if (s.rival === undefined) s.rival = s.rules.rival.enabled ? { name: 'Kaï', ladder: Math.max(900, (ladder(s.lastRank) ?? 900) - 150) } : null;
+  // 2.3 : la montagne se grimpe aux victoires par défaut, aussi pour les runs déjà commencées
+  if (!s.climb) {
+    s.climb = 'ranked'; switchClimb(s, 'wins');
+    const won = (s.log || []).filter((l) => l.type === 'win').map((l) => l.t);
+    for (const c of Object.values(s.champions || {})) if (c.status === 'dead') c.diedWins ??= Math.max(0, s.counters.wins - won.filter((t) => t > (c.diedAt || 0)).length);
+  }
   return s;
 }

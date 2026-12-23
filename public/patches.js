@@ -9,6 +9,88 @@
 // stars : ce qui se tient sur la crête. { world } reprend un event (nom, texte et couleur), sinon { ico, name, text }.
 export const PATCHES = [
   {
+    version: '2.5.0', date: '22 décembre 2026', name: 'Un tour de plus',
+    theme: { sky: ['#0d1830', '#b4532a'], land: '#1b1a33', color: '#fdba74' },
+    stars: [
+      { ico: 'wheel', name: 'La roulette tourne plus souvent', text: 'Une roulette toutes les 2 victoires, et une à chacune de tes 5 premières parties, même perdues.' },
+      { ico: 'rules', name: 'À ton rythme', text: 'Le nombre de victoires et de premières parties se règle en haut de l\'onglet Règles.' },
+    ],
+    news: [
+      'Pendant les 5 premières parties, la roue tourne avant la mort du champion. Perdre ton dernier champion ne termine donc plus la run.',
+      'Les runs en cours passent au nouveau rythme, sauf si tu avais changé ces règles.',
+      'En classée aussi, ce sont les victoires qui comptent. Le palier de 100 LP peut se remettre dans les Règles.',
+      'Les objets sont bloqués pendant une partie, jusqu\'à ce que son résultat soit compté.',
+    ],
+    better: [
+      'Chaque kill peut capturer le champion tué : 2 % au premier, 3 % au deuxième, 4 % au troisième, et ainsi de suite.',
+      'Un petit bandeau t\'annonce la capture en pleine partie. Le champion est gardé, même si tu perds.',
+      'En mode Casu, ton rang LoL ne s\'affiche plus sur l\'overlay en partie.',
+      'Une fois un petit event passé, chaque partie a 20 % de chances d\'amener un World Event, au lieu de 40 %.',
+      'Les World Events demandent 4 champions vivants, PC compris. Tahm Kench peut venir n\'importe quand.',
+      'La roulette attend que tu sois revenu sur NuzLoL pour tourner.',
+      'Le préréglage Splinter garde son rythme d\'origine.',
+    ],
+    fixes: ['Une roue restée en attente à la fermeture de NuzLoL tourne toute seule au lancement suivant.'],
+  },
+  {
+    version: '2.4.0', date: '22 décembre 2026', name: 'Prêt au combat',
+    theme: { sky: ['#160f33', '#6d3fb8'], land: '#1d1540', color: '#c4b5fd' },
+    stars: [
+      { ico: 'shield', name: 'Ton build dans LoL', text: 'Verrouille ton champion : ses runes sont déjà prêtes, et son build t\'attend dans la boutique.' },
+      { ico: 'bag', name: 'La Capsule Technique', text: 'Un nouvel objet qui débloque un build pour un champion qui n\'en a pas, comme ton starter.' },
+    ],
+    news: [
+      'Les runes du champion s\'importent toutes seules quand tu le verrouilles, dans une page NuzLoL.',
+      'Le build de chaque champion de l\'équipe apparaît dans la boutique en partie.',
+      'La Capsule Technique trouve son build chez un joueur croisé dans tes dernières parties, sinon elle prend des objets conseillés.',
+      'Tu la reçois au palier 10 du dresseur, ou en Cadeau du Prof.',
+      'Un bouton « Importer dans LoL » sur la fiche de chaque champion.',
+    ],
+    better: [
+      'Les nouvelles captures gardent toutes les runes de l\'adversaire, pas seulement la rune clé.',
+      'Tes pages de runes et tes ensembles d\'objets à toi ne sont jamais modifiés. L\'import se coupe dans l\'onglet Règles.',
+    ],
+    fixes: ['La fiche entoure les bons objets à construire à la première partie : les bottes ne prennent plus une place.'],
+  },
+  {
+    version: '2.3.0', date: '22 décembre 2026', name: 'Une victoire, un pas',
+    theme: { sky: ['#0b1a33', '#2f7a6b'], land: '#12263a', color: '#86efac' },
+    stars: [
+      { ico: 'mountain', name: 'La montée Casu', text: 'Chaque victoire de ta run te fait grimper. Le camp Fer est à 5 victoires, le camp Maître à 80.' },
+      { ico: 'swords', name: 'Casu ou Ranked', text: 'Un slider en haut de l\'Aventure branche la montagne sur ton rang.' },
+    ],
+    news: [
+      'La montagne se grimpe maintenant aux victoires, même sans jouer en classée. Les camps sont à 5, 10, 20, 30, 40, 50, 60 et 80 victoires.',
+      'Le mode Casu est activé pour tout le monde, runs en cours comprises. Pour retrouver ton rang et tes LP, passe le slider sur Ranked : ton choix est gardé pour tes prochaines runs.',
+      'En Casu, les arènes s\'ouvrent quand tu atteins un camp avec tes victoires. Les camps que tu avais déjà dépassés n\'en ouvrent pas.',
+    ],
+    better: [
+      'Les joueurs du salon et ton rival fantôme se comparent à toi en victoires. Tes amis LoL restent placés selon leur rang.',
+      'L\'ancien « Mode Casu » de l\'onglet Dresseur s\'appelle maintenant « Montée au niveau 30 ».',
+      'Les succès Or, Diamant et Maître demandent toujours le vrai rang en classée.',
+    ],
+    fixes: [],
+  },
+  {
+    version: '2.2.0', date: '22 décembre 2026', name: 'Profils et salon',
+    theme: { sky: ['#10122b', '#7a2f4f'], land: '#1c1730', color: '#f9a8d4' },
+    stars: [
+      { ico: 'multi', name: 'Le salon en un clic', text: 'NuzLoL l\'ouvre sur ton PC. Tu copies l\'invitation, ton ami la colle, et vous vous voyez.' },
+      { ico: 'trainer', name: 'Ton profil', text: 'Ton champion favori en photo, un de tes skins en fond. Tu le modifies dans Dresseur.' },
+      { ico: 'swords', name: 'La fiche des rivaux', text: 'Clique sur un rival : son équipe et son bilan s\'affichent au-dessus de son personnage.' },
+    ],
+    news: [
+      'Dans Multijoueur, chaque joueur du salon a sa carte. Un clic ouvre son profil : ses stats, ses champions, leurs titres, leurs surnoms et leurs skins.',
+      'Plus besoin de Lancer_Serveur.bat : le salon tourne dans NuzLoL, tant que son créateur le garde ouvert.',
+      'Un clic sur un rival, dans la liste ou sur la montagne, ouvre sa fiche. Son équipe s\'affiche si vous êtes dans le même salon.',
+    ],
+    better: [
+      'Un ami qui est aussi dans ton salon n\'apparaît plus en double dans les rivaux et sur la montagne.',
+      'Un rival pas encore classé attend au camp de base au lieu d\'être invisible.',
+    ],
+    fixes: [],
+  },
+  {
     version: '2.1.3', date: '22 décembre 2026', name: 'Entrée en scène',
     theme: { sky: ['#0c0a1f', '#4a2c6e'], land: '#1a1430', color: '#c4b5fd' },
     stars: [
@@ -27,7 +109,7 @@ export const PATCHES = [
       'Les events s\'appellent maintenant Le Royaume des Morts, Le Marché et Le Pacte de Glace.',
       'La lune de Kindred est partagée entre Agneau et Loup.',
       'Le Marché s\'ouvre directement sous la montagne, sans fenêtre en plus.',
-      'L\'overlay ne montre que ton équipe.',
+      'L\'overlay ne montre que ton équipe, et aucun event ne s\'affiche pendant tes parties.',
       'Les champions réanimés courent sur la montagne jusqu\'à ta prochaine partie seulement.',
       'La barre d\'event grandit un peu au survol.',
     ],

@@ -17,20 +17,20 @@ export const DEFAULT_RULES = {
     pcAccess: 'event',     // 'always' : échanges libres avec le PC | 'event' : seulement quand l'event « PC » tombe
   },
   capture: {
-    placementGames: 5,     // pendant les N premières parties comptées, chaque victoire est une partie de capture
-    lpStep: 100,           // en classée, ensuite : une capture tous les 100 LP gagnés (palier jamais atteint)
-    winsStep: 3,           // hors classée : une capture toutes les N victoires
+    placementGames: 5,     // les N premières parties comptées donnent chacune une roulette
+    lostOnDefeat: false,   // true : pendant ces premières parties, une défaite ne donne pas de roulette
+    winsStep: 2,           // ensuite : une roulette toutes les N victoires, classée comprise
+    lpStep: 0,             // 100 : en classée, une roulette tous les 100 LP gagnés (palier jamais atteint) au lieu des victoires ; 0 : désactivé
     wheelWeighting: 'kills', // 'kills' : poids = nombre de kills sur le champion | 'uniform'
     wheelPool: 'mixed',    // 'mixed' : champions tués + champions au hasard (roulette façon Splinter) | 'kills' : seulement les tués | 'all' : au hasard
     wheelSize: 12,         // nombre de cases de la roulette
-    lostOnDefeat: true,    // partie de capture perdue = pas de capture
   },
   drops: {
     enabled: true,
-    base: 0.02,            // 2 % au premier kill sur un champion…
-    perExtraKill: 0.01,    // … +1 % par kill supplémentaire sur ce même champion (2, 3, 4, 5 %…)
-    max: 0.25,
-    onDefeat: false,       // drops possibles même en défaite
+    base: 0.02,            // chaque kill a son propre tirage : 2 % au premier kill sur un champion…
+    perExtraKill: 0.01,    // … et +1 % à chaque nouveau kill sur lui dans la partie (3 % au 2e, 4 % au 3e…)
+    max: 0.25,             // chance maximale d'un kill
+    onDefeat: true,        // une capture est une capture : même en défaite
   },
   shiny: {
     chance: 0.01,          // 1 chance sur 100 à chaque capture (purement visuel)
@@ -79,8 +79,8 @@ export const DEFAULT_RULES = {
   },
   world: {
     enabled: true,         // World Events : un boss s'installe sur la montagne pendant plusieurs parties
-    chance: 0.4,           // probabilité qu'il en arrive un après une partie comptée, une fois les conditions réunies
-    minTeam: 4,            // il faut au moins autant de champions dans l'équipe
+    chance: 0.2,           // probabilité qu'il en arrive un après une partie comptée, une fois qu'un petit event est tombé
+    minTeam: 4,            // il faut au moins autant de champions vivants (équipe, PC et pension) ; ne vaut pas pour le Marché
     smallWithin: 4,        // deux World Events ne se suivent jamais : il faut un petit event entre eux, garanti au bout de tant de parties
     pool: ['mist', 'ice', 'masks', 'death'],
   },
@@ -101,8 +101,8 @@ export const DEFAULT_RULES = {
   trainer: { enabled: true },  // progression de dresseur : niveau total de tes champions
   casu: { enabled: false },    // mode Casu : objectifs pendant la montée au niveau 30 d'un nouveau compte
   auto: {
-    spinWheel: true,       // la roue tourne toute seule à la fin d'une partie de capture (sauf si tu as une Honor Ball)
-    spinDelay: 4,          // secondes avant que la roue tourne
+    spinWheel: true,       // après une partie de capture, la roue tourne toute seule quand le joueur revient sur NuzLoL (sauf si tu as une Honor Ball)
+    spinDelay: 4,          // secondes au premier plan avant que la roue tourne
   },
 };
 
@@ -112,6 +112,7 @@ export const ITEMS = {
   honorBall: { name: 'Honor Ball', icon: '⚪', text: 'Prochaine roue : tu choisis toi-même le champion capturé.' },
   repel: { name: 'Repousse', icon: '🟣', text: 'Bloque le prochain event négatif (Team One, Rôle imposé).' },
   candy: { name: 'Super Bonbon', icon: '🍬', text: '+1 niveau au champion de ton choix.' },
+  buildDisc: { name: 'Capsule Technique', icon: '💿', rarity: 'peu commun', text: 'Débloque un build pour un champion qui n\'en a pas, comme ton starter. Il part dans LoL avec ses runes.' },
   // objets tenus : un par champion
   focusSash: { name: 'Ceinture Force', icon: '🥋', held: true, rarity: 'peu commun', text: 'Tenue : le champion survit à une défaite (une seule fois), puis la ceinture se brise.' },
   luckyEgg: { name: 'Œuf Chance', icon: '🥚', held: true, rarity: 'commun', text: 'Tenu : +50 % d\'XP pour ce champion.' },
@@ -142,7 +143,7 @@ export const CASU_STEPS = [
 ];
 
 export const TRAINER_REWARDS = [
-  { at: 10, title: 'Dresseur en herbe', item: 'superBall' },
+  { at: 10, title: 'Dresseur en herbe', item: 'buildDisc' },
   { at: 20, title: 'Randonneur', item: 'luckyEgg' },
   { at: 30, title: 'Campeur', item: 'honorBall' },
   { at: 45, title: 'Montagnard', item: 'scopeLens' },
@@ -201,7 +202,8 @@ export const LEVEL_REWARDS = {
 
 // Préréglages proposés dans l'onglet Règles.
 export const PRESETS = {
-  splinter: { name: 'Splinter (normal)', text: 'Les règles des lives de Splinter.', rules: {} },
+  normal: { name: 'Normal', text: 'Les règles de base de NuzLoL.', rules: {} },
+  splinter: { name: 'Splinter', text: 'Son rythme d\'origine : les 5 premières victoires, puis une roulette toutes les 3 victoires, ou tous les 100 LP en classée.', rules: { capture: { lostOnDefeat: true, winsStep: 3, lpStep: 100 } } },
   hardcore: {
     name: 'Hardcore', text: 'Drops plus rares, events plus fréquents, une partie à vide tue un champion au hasard, PC fermé hors event, XP réduite.',
     rules: { hardcore: true, drops: { base: 0.01, perExtraKill: 0.005, max: 0.12 }, voidGames: { penaltyKillRandom: true }, events: { chance: 0.3 }, levels: { xpWin: 70 }, team: { pcAccess: 'event' }, starter: { rerolls: 0 } },

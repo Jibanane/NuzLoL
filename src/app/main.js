@@ -12,9 +12,12 @@ import { checkAchievements, ACH, publicAchievements } from '../engine/achievemen
 import { checkAndInstall, currentVersion, updateConfig, RESTART_CODE } from './updater.js';
 import { loadData } from '../data/champions.js';
 import { Watcher } from '../lol/watcher.js';
+import { findBuild, hasBuild, importItemSets, importRunes, itemSets, nameRunes } from '../lol/loadout.js';
 import { startOverlay } from './overlay.js';
 import { fitsRole } from '../data/roles.js';
 import { RoomClient } from '../sync/client.js';
+import { hostRoom, invites, parseInvite } from '../sync/host.js';
+import { cleanView } from '../sync/view.js';
 import { readSave, writeSave } from './save.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -74,17 +77,17 @@ async function switchProfile(to) {
   profile = to; stateFile = fileFor(to);
   store = next; store.run = E.normalize(store.run);
   await writeFile(profileFile, JSON.stringify({ profile }));
-  if (store.room) room.connect(store.room);
-  await saveStore(); push();
+  if (store.room) await reconnect();
+  await saveStore(); push(); scheduleItemSets();
 }
 // rien de ce qui était en attente sur une sauvegarde ne doit tomber sur l'autre
 function forgetPending() {
   lastUndo = null; trades = { incoming: [], outgoing: [] };
-  clearTimeout(spinTimer); spinTimer = null;
   if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, phase: null, pick: null });
   lol.pickWarning = null;
 }
 // Les triches ne sont acceptées que sur la sauvegarde admin (ou en mode démo).
+const cheats = () => profile === 'admin' || DEMO;
 function cheat() {
   if (profile !== 'admin' && !DEMO) throw new E.RuleError('Les triches ne marchent que sur la sauvegarde admin : ta vraie run et ton Pokédex sont protégés.');
 }
@@ -101,12 +104,14 @@ const nextPending = () => store.pendingGames?.[0] || null;
 const dropPending = () => { store.pendingGames = (store.pendingGames || []).slice(1); };
 const room = new RoomClient();
 const uiClients = new Set();
+const roomsFile = path.join(dataDir, 'rooms.json');
 
 function snapshot() {
   const run = store.run;
   return {
     run: run && { ...run, before: undefined }, // l'instantané du Sablier est lourd et inutile à l'interface
     canRewind: !!run?.before,
+    itemsLocked: itemsLocked(),
     ascendedLevels: E.ASCENDED_LEVELS,
     locks: run ? Object.fromEntries(Object.keys(run.champions).map((k) => [k, E.worldLock(run, k)]).filter(([, why]) => why)) : {}, // champions impossibles à déplacer, et pourquoi
     trainer: store.trainer,
@@ -119,7 +124,8 @@ function snapshot() {
     pendingGame: nextPending(),
     saveNotice,
     playable: run?.status === 'active' ? E.playable(run, ctx()) : [],
-    room: store.room ? { ...room.room, me: store.room.playerId, server: store.room.server, code: store.room.code, online: room.online } : null,
+    me: run && run.status !== 'starter' ? cleanView(myView()) : null, // mon profil, tel que les amis le voient
+    room: store.room ? { ...room.room, invites: invites(store.room), me: store.room.playerId, server: store.room.server, code: store.room.code, online: room.online, hosted: !!store.room.hosted } : null,
     catalog: { version: catalog.version },
     defaults: DEFAULT_RULES,
     events: Object.fromEntries(Object.entries(EVENTS).map(([k, v]) => [k, v.name])),
@@ -139,12 +145,12 @@ function snapshot() {
     trainerLevel: store.run ? E.trainerLevel(store.run) : 0,
     trophies: store.trophies,
     profile,
-    cheats: profile === 'admin' || DEMO,
+    cheats: cheats(),
     dex: store.dex,
     dexResetAt: store.dexResetAt || 0,
     presets: Object.fromEntries(Object.entries(PRESETS).map(([k, v]) => [k, { name: v.name, text: v.text }])),
     tracking: tracking(),
-    settings: { discord: store.settings?.discord ? store.settings.discord.replace(/\/[\w-]+$/, '/••••') : '' },
+    settings: { runes: imports('runes'), build: imports('build'), discord: store.settings?.discord ? store.settings.discord.replace(/\/[\w-]+$/, '/••••') : '' },
   };
 }
 let pushTimer = null;
@@ -173,7 +179,7 @@ async function apply(fn) {
   for (const e of E.trainerProgress(state, now)) effects.push(e);
   for (const e of E.casuProgress(state, now)) effects.push(e);
   // succès
-  for (const id of checkAchievements(state, now)) {
+  for (const id of E.hasFallen(state) ? [] : checkAchievements(state, now)) { // pas avant la roue : un succès trahirait la mort qu'elle retarde
     const a = ACH[id];
     const first = !store.trophies[id];
     store.trophies[id] ||= now;
@@ -190,28 +196,25 @@ async function apply(fn) {
   push();
   shareEffects(effects);
   publishView();
-  scheduleAutoSpin();
+  scheduleItemSets();
   return effects;
 }
 
-let spinTimer = null;
-function scheduleAutoSpin() {
-  const s = store.run;
-  if (spinTimer || !s || s.status !== 'active' || !s.pending.wheels.length || !s.rules.auto.spinWheel || s.bag.honorBall > 0) return;
-  spinTimer = setTimeout(async () => {
-    spinTimer = null;
-    try { await apply((st) => E.spinWheel(st, { ctx: ctx() })); } catch (e) { if (!(e instanceof E.RuleError)) console.error(e); }
-  }, Math.max(0, s.rules.auto.spinDelay) * 1000);
-}
+// La roue ne tourne toute seule que sous les yeux du joueur : c'est la page qui la lance, une fois NuzLoL au premier plan (voir autoSpin dans app.js).
+// Ici, on vérifie seulement qu'elle peut partir. Une roue en attente est sauvegardée avec la run : elle n'est jamais perdue.
+const wheelWaits = (s) => s?.status === 'active' && s.pending.wheels.length > 0 && s.rules.auto.spinWheel && !(s.bag.honorBall > 0);
 
 // ---------- multijoueur ----------
-function publishView() {
-  if (!store.room || !store.run) return;
+const playerName = () => store.run?.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur';
+function myView() {
   const v = E.publicView(store.run);
   v.achievements = Object.keys(store.run.achievements || {}).filter((id) => ACH[id]).length;
   v.hardcore = !!store.run.rules.hardcore;
-  room.publish(v);
+  v.puuid = lol.summoner?.puuid || null;
+  v.runNo = store.history.length + (store.history.some((h) => h.createdAt === store.run.createdAt) ? 0 : 1); // une run finie est déjà dans l'historique
+  return v;
 }
+function publishView() { if (store.room && store.run) room.publish(myView()); }
 
 // ---------- Pokédex (toutes runs confondues) ----------
 function dexEntry(key) { return (store.dex[key] ||= { runs: [], deaths: 0, seen: 0, shiny: false, maxLevel: 0, first: Date.now() }); }
@@ -320,6 +323,12 @@ async function hostRules(rules) {
 }
 room.on('rules', (rules) => hostRules(rules).catch((e) => console.error(e)));
 room.on('room', (r) => hostRules(r?.rules).then(publishView).catch((e) => console.error(e)));
+// un salon ouvert sur ce PC redémarre avec l'app
+async function reconnect() {
+  const conf = store.room;
+  if (conf.hosted) await hostRoom(roomsFile).catch((e) => console.error('Salon :', e.message));
+  if (store.room === conf) room.connect(conf);
+}
 // la Conquête se termine quand tous les joueurs ont fini, ou après 48 h
 let settling = false;
 async function checkConquest() {
@@ -336,16 +345,69 @@ setInterval(() => checkConquest().catch((e) => console.error(e)), 60 * 1000).unr
 room.on('change', push);
 room.on('online', push);
 room.on('fatal', (msg) => { console.log('Salon :', msg); store.room = null; room.disconnect(); saveStore(); push(); });
-if (store.room) room.connect(store.room);
+if (store.room) reconnect();
+
+// ---------- import dans LoL : runes et ensembles d'objets ----------
+function imports(what) { return store.settings?.[what === 'runes' ? 'importRunes' : 'importBuild'] !== false; } // activés par défaut
+const champOf = (key) => catalog.champions.find((c) => c.key === key);
+function nameItems(b) {
+  b.items = (b.items || []).map((i) => ({ ...i, name: catalog.items[i.id]?.name || `Objet ${i.id}`, legendary: catalog.items[i.id] ? catalog.items[i.id].legendary : i.id >= 3000 }));
+  return b;
+}
+const IN_GAME = ['GameStart', 'InProgress', 'Reconnect'];
+// Pas d'objet pendant une partie, ni sur l'écran de fin tant que son résultat n'est pas compté :
+// sinon on pourrait sauver un champion en voyant la défaite arriver.
+let awaiting = false;
+const itemsLocked = () => IN_GAME.includes(lol.phase) || (awaiting && ['PreEndOfGame', 'WaitingForStats', 'EndOfGame'].includes(lol.phase));
+function needItems() { if (itemsLocked()) throw new E.RuleError('Pas d\'objet pendant une partie : attends qu\'elle soit finie.'); }
+let setsTimer = null; let setsSent = null;
+function scheduleItemSets() { if (!DEMO && !setsTimer) setsTimer = setTimeout(() => { setsTimer = null; syncItemSets().catch((e) => console.log('Import des builds :', e.message)); }, 1500); }
+// Un ensemble par champion de l'équipe : la boutique affiche celui du champion joué, même en Partie rapide (sans sélection).
+async function syncItemSets(force = false) {
+  const lcu = watcher?.lcu;
+  if (!lcu || (!force && (!tracking() || IN_GAME.includes(lol.phase)))) return;
+  const r = store.run?.rules.build;
+  const list = imports('build') && store.run?.status === 'active' ? E.team(store.run).filter(hasBuild) : [];
+  const sets = itemSets(list.map((c) => ({ championId: champOf(c.key)?.id, name: name(c.key), build: c.build, forced: c.buildFirstGameDone ? 0 : r.forcedFirstGame, bonusXp: r.bonusXp })).filter((x) => x.championId), catalog.items);
+  const sig = JSON.stringify(sets);
+  if (!force && sig === setsSent) return;
+  await importItemSets(lcu, sets);
+  setsSent = sig;
+}
+async function sendRunes(key, position = '') {
+  const lcu = watcher?.lcu; const c = store.run?.champions[key];
+  if (!lcu) throw new Error('client LoL introuvable');
+  await importRunes(lcu, { championId: champOf(key).id, name: name(key), runes: c.build.runes, position });
+}
+// Champion verrouillé : ses runes partent dans le client, une seule fois pour ne pas écraser ce que le joueur change ensuite.
+async function onLock({ champion, queueId, position }) {
+  const run = store.run; const c = run?.champions[champion];
+  const custom = queueId != null && (queueId <= 0 || queueId === 3140); // partie personnalisée et outil d'entraînement
+  if (!tracking() || run?.status !== 'active' || c?.status !== 'team' || !hasBuild(c)) return;
+  if (queueId != null && !custom && !run.rules.queues.allowed.includes(queueId)) return;
+  if (!imports('runes') || !c.build.runes) return;
+  try {
+    await sendRunes(champion, position);
+    pushFx([{ type: 'loadout', key: champion, ok: true }]);
+  } catch (e) { pushFx([{ type: 'loadout', key: champion, ok: false, text: e.message }]); }
+}
+// Capsule Technique : le build d'un joueur croisé récemment, sinon celui que Riot conseille.
+async function discoverBuild(key) {
+  const champ = champOf(key);
+  if (DEMO) return nameItems({ items: Object.entries(catalog.items).filter(([, i]) => i.legendary).map(([id]) => ({ id: Number(id) })).sort(() => Math.random() - 0.5).slice(0, 5), runes: { keystone: 'Conquérant', keystoneId: 8010, primary: 'Précision', secondary: 'Volonté', primaryId: 8000, subId: 8400 }, from: 'Démo' });
+  const lcu = watcher?.lcu || null;
+  const b = await findBuild(lcu, champ, { champions: catalog.champions, items: catalog.items });
+  if (!b) throw new E.RuleError(lcu ? `Aucun build trouvé pour ${champ.name} pour l'instant. Garde ta Capsule et réessaie après quelques parties.` : 'Ouvre le client LoL pour chercher un build, puis réessaie.');
+  b.runes = await nameRunes(lcu, b.runes);
+  return nameItems(b);
+}
 
 // ---------- connexion à LoL ----------
 async function onGame(game) {
   if (!store.run || store.run.status !== 'active') return;
   if (game.gameId != null && store.run.processed.includes(String(game.gameId))) return; // déjà traitée ou ignorée
   // Enrichit les builds hérités avec les noms d'objets
-  for (const b of Object.values(game.builds || {})) {
-    b.items = (b.items || []).map((i) => ({ ...i, name: catalog.items[i.id]?.name || `Objet ${i.id}`, legendary: catalog.items[i.id] ? catalog.items[i.id].legendary : i.id >= 3000 }));
-  }
+  for (const b of Object.values(game.builds || {})) nameItems(b);
   if (game.kills == null) {
     // Données live absentes (app lancée en cours de partie) : on demande les kills.
     const list = store.pendingGames || [];
@@ -373,6 +435,15 @@ async function announceEnemies() {
   if (!r) return;
   announcing = true;
   try { await apply(() => r); } finally { announcing = false; }
+}
+
+// Chaque kill tire sa capture tout de suite : l'overlay l'annonce au moment où elle arrive.
+async function rollKills(game) {
+  const r = store.run && E.liveKills(store.run, game, { ctx: ctx() });
+  if (!r) return;
+  store.run = r.state;
+  pushFx(r.effects);
+  await saveStore(); push();
 }
 
 // ---------- rang en direct ----------
@@ -430,12 +501,18 @@ setInterval(() => refreshFriendRanks().catch(() => null), 10 * 60 * 1000);
 
 if (!DEMO) {
   watcher = new Watcher({ idToKey: catalog.idToKey });
+  watcher.on('connected', () => { setsSent = null; scheduleItemSets(); });
+  watcher.on('lock', (l) => onLock(l).catch((e) => console.error(e)));
   watcher.on('connected', () => setTimeout(() => refreshFriendRanks().catch(() => null), 3000));
   watcher.on('status', (st) => {
+    const known = lol.summoner?.puuid;
     Object.assign(lol, { connected: st.connected, phase: st.phase, summoner: st.summoner });
+    if (IN_GAME.includes(st.phase)) awaiting = true;
     if (!st.connected) { lol.rankRead = false; lol.pick = lol.pickWarning = null; lol.windowMode = null; } else if (lol.windowMode == null || st.phase === 'Lobby' || st.phase === 'ChampSelect') refreshWindowMode();
+    if (st.connected) scheduleItemSets();
     const lv = st.summoner?.level;
     if (lv && store.run && store.run.account?.level !== lv) apply((s) => E.setAccountLevel(s, lv)).catch(() => null);
+    if (st.summoner?.puuid && st.summoner.puuid !== known) publishView(); // les amis du salon peuvent maintenant me reconnaître dans leur liste
     push();
   });
   watcher.on('pick', ({ champion, slot }) => {
@@ -447,8 +524,8 @@ if (!DEMO) {
   });
   watcher.on('rank', (ranks) => syncRank(ranks).then(() => { if (!lol.rankRead) { lol.rankRead = true; push(); } }).catch((e) => console.error(e)));
   watcher.on('select', (sel) => onSelect(sel).catch((e) => console.error(e)));
-  watcher.on('live', ({ kills, takedowns, enemies }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveTakedowns = takedowns; lol.liveEnemies = enemies; push(); announceEnemies().catch((e) => console.error(e)); } });
-  watcher.on('game', (g) => { if (!tracking()) { untracked(g).catch((e) => console.error(e)); return; } lol.liveKills = lol.liveTakedowns = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
+  watcher.on('live', ({ kills, takedowns, enemies, ...g }) => { if (!lol.fake && tracking()) { lol.liveKills = kills; lol.liveTakedowns = takedowns; lol.liveEnemies = enemies; push(); announceEnemies().catch((e) => console.error(e)); rollKills({ ...g, kills }).catch((e) => console.error(e)); } });
+  watcher.on('game', (g) => { if (!tracking()) { awaiting = false; untracked(g).catch((e) => console.error(e)); return; } lol.liveKills = lol.liveTakedowns = null; lol.liveEnemies = null; lol.pick = lol.pickWarning = null; onGame(g).finally(() => { awaiting = false; push(); }).then(() => refreshFriendRanks()).catch((e) => console.error(e)); });
   watcher.start();
 }
 
@@ -477,12 +554,13 @@ function randomGame(body) {
     const n = body.kills ?? Math.floor(Math.random() * 9);
     for (let i = 0; i < n; i++) { const k = enemies[Math.floor(Math.random() * enemies.length)]; kills[k] = (kills[k] || 0) + 1; }
   }
-  if (lol.fake) Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, phase: null });
+  const gameId = (lol.fake && lol.fakeId) || `test-${Date.now()}`;
+  if (lol.fake) Object.assign(lol, { fake: false, fakeId: null, liveKills: null, liveTakedowns: null, liveEnemies: null, phase: null });
   const takedowns = { ...kills }; // kills et assistances
   for (const [k, n] of Object.entries(body.takedowns || {})) takedowns[k] = Math.max(takedowns[k] || 0, n);
   const itemIds = Object.entries(catalog.items).filter(([, i]) => i.legendary).map(([id]) => Number(id));
   const builds = Object.fromEntries(enemies.map((k) => [k, { items: [...itemIds].sort(() => Math.random() - 0.5).slice(0, 4).map((id) => ({ id })), runes: null, from: 'Adversaire' }]));
-  return { kda: { k: Math.floor(Math.random() * 12), d: Math.floor(Math.random() * 9), a: Math.floor(Math.random() * 15) }, gameId: 'test-' + Date.now(), queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, takedowns, enemies, builds, items: [], spells: [4, 14] };
+  return { kda: { k: Math.floor(Math.random() * 12), d: Math.floor(Math.random() * 9), a: Math.floor(Math.random() * 15) }, gameId, queueId: body.queueId ?? 400, champion, win: body.win ?? Math.random() < 0.6, duration: 1700, kills, takedowns, enemies, builds, items: [], spells: [4, 14] };
 }
 
 // World Event : quel champion joue la partie simulée
@@ -535,7 +613,7 @@ async function route(req, res, url) {
   if (snap && store.run && store.run.counters.counted === counted) lastUndo = snap;
   return out;
 }
-const UNDOABLE = new Set(['/api/run/item', '/api/run/favorite', '/api/run/skin', '/api/run/move', '/api/run/text', '/api/run/close-pc']); // une décision de World Event ne s'annule pas
+const UNDOABLE = new Set(['/api/run/item', '/api/run/favorite', '/api/run/backdrop', '/api/run/skin', '/api/run/move', '/api/run/text', '/api/run/close-pc']); // une décision de World Event ne s'annule pas
 let lastUndo = null;
 async function routeAction(p, b, c, res) {
   switch (p) {
@@ -543,7 +621,7 @@ async function routeAction(p, b, c, res) {
       const trainer = String(b.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur').slice(0, 30);
       store.trainer = trainer;
       const rules = room.room?.rules && store.room && room.room.host !== store.room.playerId ? room.room.rules : b.rules;
-      store.run = E.newRun({ trainer, rules, champions: catalog.champions, excluded: room.othersChampions() });
+      store.run = E.newRun({ trainer, rules, climb: store.settings?.climb, champions: catalog.champions, excluded: room.othersChampions() });
       store.pendingGames = [];
       await saveStore(); push(); publishView();
       if (store.room) room.event({ type: 'run', msg: 'lance une nouvelle run' });
@@ -551,14 +629,25 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/run/starter': await apply((s) => E.chooseStarter(s, b.key, { ctx: c, skin: Number.isInteger(b.skin) ? b.skin : null })); break;
     case '/api/run/reroll': await apply((s) => E.rerollStarters(s, { champions: catalog.champions, excluded: c.excluded })); break;
-    case '/api/run/wheel': clearTimeout(spinTimer); spinTimer = null; await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
+    case '/api/run/wheel': if (b.auto && !wheelWaits(store.run)) break; if (b.choose) needItems(); await apply((s) => E.spinWheel(s, { ctx: c, choose: b.choose || null })); break;
     case '/api/run/item': {
+      needItems();
       if (b.item === 'banner') { // prêté à un ami du salon
         const to = (room.room?.players || []).find((x) => x.id === b.to && x.id !== store.room?.playerId);
         if (!store.room || !to) throw new E.RuleError('Choisis un ami de ton salon.');
         if (to.view?.champions?.some((x) => x.key === b.key)) throw new E.RuleError(`${to.name} a déjà ce champion.`);
         await apply((s) => E.useItem(s, 'banner', { key: b.key, ctx: c }));
         room.event({ type: 'lend', msg: `prête ${name(b.key)} à ${to.name} pour une partie`, data: { to: to.id, key: b.key } });
+        break;
+      }
+      if (b.item === 'buildDisc') { // on cherche le build avant de dépenser la capsule
+        const why = !(store.run?.bag.buildDisc > 0) ? 'Tu n\'as plus de Capsule Technique.' : E.buildLock(store.run.champions[b.key]);
+        if (why) throw new E.RuleError(why);
+        const run = store.run.createdAt;
+        const build = await discoverBuild(b.key);
+        needItems(); // la recherche a pu durer jusqu'au lancement de la partie
+        if (store.run?.createdAt !== run) throw new E.RuleError('La run a changé pendant la recherche.');
+        await apply((s) => E.useItem(s, 'buildDisc', { key: b.key, build, ctx: ctx() }));
         break;
       }
       await apply((s) => E.useItem(s, b.item, { key: b.key, key2: b.key2, choice: b.choice, skins: b.skins, ctx: c }));
@@ -575,6 +664,7 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/run/rivals': await apply((s) => E.setFriendRivals(s, b.list)); refreshFriendRanks().catch(() => null); break;
     case '/api/run/favorite': await apply((s) => E.setFavorite(s, b.key ?? null)); break;
+    case '/api/run/backdrop': await apply((s) => E.setBackdrop(s, b.key ?? null, b.num)); break;
     case '/api/run/skin': await apply((s) => E.setSkin(s, b.key, b.num)); break;
     case '/api/dev': {
       cheat();
@@ -604,13 +694,17 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/dev/live': {
       // Simule une partie en cours pour tester l'overlay sans lancer LoL.
-      if (b.on === false) { Object.assign(lol, { fake: false, liveKills: null, liveTakedowns: null, liveEnemies: null, pick: null, pickWarning: null }); if (DEMO || !lol.connected) lol.phase = null; push(); break; }
+      if (b.on === false) { Object.assign(lol, { fake: false, fakeId: null, liveKills: null, liveTakedowns: null, liveEnemies: null, pick: null, pickWarning: null }); if (DEMO || !lol.connected) lol.phase = null; push(); break; }
       lol.fake = true;
       lol.phase = 'InProgress';
       if (!lol.liveEnemies) lol.liveEnemies = [...catalog.champions].sort(() => Math.random() - 0.5).slice(0, 5).map((x) => x.key);
       if (b.loading) lol.liveKills = null; else lol.liveKills ||= {};
       if (b.kill) { const k = lol.liveEnemies[Math.floor(Math.random() * lol.liveEnemies.length)]; lol.liveKills[k] = (lol.liveKills[k] || 0) + 1; lol.liveTakedowns = { ...lol.liveTakedowns, [k]: (lol.liveTakedowns?.[k] || 0) + 1 }; }
       await announceEnemies();
+      if (b.catch) { // montre le bandeau, sans rien changer à la run
+        const free = catalog.champions.filter((x) => !store.run?.champions[x.key]); const k = free[Math.floor(Math.random() * free.length)].key;
+        pushFx([{ type: 'liveCatch', key: k, source: 'drop', sure: false }]);
+      } else if (cheats()) await rollKills({ gameId: lol.fakeId ||= `test-${Date.now()}`, champion: lol.pick || E.playable(store.run, c)[0], kills: lol.liveKills });
       if (b.assist) { const k = store.run?.world?.target || lol.liveEnemies[0]; lol.liveTakedowns = { ...lol.liveTakedowns, [k]: (lol.liveTakedowns?.[k] || 0) + 1 }; }
       push();
       break;
@@ -634,6 +728,12 @@ async function routeAction(p, b, c, res) {
     }
     case '/api/run/move': await apply((s) => E.move(s, b.key, b.to, { ctx: c })); break;
     case '/api/run/close-pc': await apply((s) => E.closePc(s)); break;
+    case '/api/run/climb': { // slider de la montagne, retenu pour les runs suivantes
+      await apply((s) => E.setClimb(s, b.mode));
+      store.settings = { ...store.settings, climb: store.run.climb };
+      await saveStore();
+      break;
+    }
     case '/api/run/casu': {
       if (!store.run) throw new E.RuleError('Lance d\'abord une run.');
       await apply((s) => { const r = E.updateRules(s, { casu: { enabled: !!b.on } }); if (b.on && lol.summoner?.level) r.state.account = { level: lol.summoner.level }; return r; });
@@ -652,6 +752,24 @@ async function routeAction(p, b, c, res) {
       if (url && !DISCORD_RE.test(url)) throw new E.RuleError('Adresse de webhook Discord invalide (https://discord.com/api/webhooks/…).');
       store.settings = { ...store.settings, discord: url };
       await saveStore(); push();
+      break;
+    }
+    case '/api/lol/imports': { // { runes, build } : ce que NuzLoL importe tout seul
+      const set = { ...store.settings };
+      if (typeof b.runes === 'boolean') set.importRunes = b.runes;
+      if (typeof b.build === 'boolean') set.importBuild = b.build;
+      store.settings = set;
+      await saveStore(); push(); scheduleItemSets();
+      break;
+    }
+    case '/api/lol/import': { // à la demande, depuis la fiche
+      const x = store.run?.champions[b.key];
+      if (!hasBuild(x)) throw new E.RuleError('Ce champion n\'a pas de build.');
+      if (!watcher?.lcu) throw new E.RuleError('Client LoL introuvable : lance-le puis réessaie.');
+      try {
+        if (x.build.runes) await sendRunes(b.key);
+        if (imports('build') && x.status === 'team') await syncItemSets(true);
+      } catch (e) { throw new E.RuleError(`Import impossible : ${e.message}.`); }
       break;
     }
     case '/api/tracking': {
@@ -750,17 +868,18 @@ async function routeAction(p, b, c, res) {
       break;
     }
     case '/api/room/create': {
-      const server = String(b.server || '').trim();
-      if (!/^https?:\/\//.test(server)) throw new E.RuleError('Adresse du serveur invalide (http://… ou https://…).');
-      store.room = await RoomClient.create(server, store.run?.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur', store.run?.rules || null);
+      const online = String(b.server || '').trim(); // vide : le salon s'ouvre sur ce PC
+      if (online && !/^https?:\/\//.test(online)) throw new E.RuleError('Adresse du serveur invalide (http://… ou https://…).');
+      const server = online || await hostRoom(roomsFile);
+      store.room = { ...await RoomClient.create(server, playerName(), store.run?.rules || null), hosted: !online };
       room.connect(store.room);
       await saveStore(); push();
       break;
     }
     case '/api/room/join': {
-      const server = String(b.server || '').trim();
-      if (!/^https?:\/\//.test(server)) throw new E.RuleError('Adresse du serveur invalide (http://… ou https://…).');
-      store.room = await RoomClient.join(server, String(b.code || ''), store.run?.trainer || store.trainer || lol.summoner?.name?.split('#')[0] || 'Dresseur');
+      const to = parseInvite(b.invite);
+      if (!to) throw new E.RuleError('Invitation illisible : colle le texte complet envoyé par ton ami.');
+      store.room = await RoomClient.join(to.server, to.code, playerName());
       room.connect(store.room);
       await saveStore(); push();
       break;

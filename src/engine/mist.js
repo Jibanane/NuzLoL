@@ -159,7 +159,8 @@ function release(s, c) {
 // `me` a déjà reçu son XP, ou est déjà mort (ou protégé) : ici on ne s'occupe que de la brume.
 export function mistAfterGame(s, { me, win, joker, excluded = new Set(), now, ctx, effects }) {
   const w = s.world;
-  if (w?.type !== 'mist' || !team(s).length) return; // plus personne dans l'équipe : la fin de run est gérée ailleurs
+  if (w?.type !== 'mist') return;
+  if (!team(s).length) { if (w.phase === 'horizon') { if (s.event?.mist) s.event = null; mistOver(s); } return; } // plus personne dans l'équipe : la brume passe son chemin, le reste est géré ailleurs
   if (w.phase === 'horizon') { arrive(s, now, ctx, effects); return; }
   if (joker) { log(s, now, 'mist', 'Partie jouée avec un joker : la brume attend.'); return; }
   const last = w.phase === 'viego';

@@ -1,5 +1,5 @@
 // Interface du NuzLoL (sans framework).
-import { veil, unveil, view, wheelWins } from '/veil.js';
+import { veil, unveil, view, wheelWins, fallenOf } from '/veil.js';
 import { sfx, burst, shakeScreen, isMuted, setMuted } from '/fx.js';
 import { vol, setVolume } from '/audio.js';
 import { musicOn, setMusicOn, setMood } from '/music.js';
@@ -10,7 +10,10 @@ import { createMist, CORRUPT_TIP, FRAG_TIP, FOG, MIST_TOP } from '/mist.js';
 import { createWorlds, isWorld, isFirst } from '/worlds.js';
 import { createArrival } from '/arrival.js';
 import { edge, skinOf } from '/stages.js';
+import { createRivals } from '/rivals.js';
+import { createProfiles } from '/profile.js';
 import { createItemUse } from '/useitem.js';
+import { WIN_STEPS, winTier, winHeight, heightWins, trail } from '/climb.js';
 import { THEMES as WORLD_THEMES, bossSvg } from '/bosses.js';
 import { createPatchnote } from '/patchnote.js';
 
@@ -106,6 +109,21 @@ const back = () => { seenAt = Date.now(); if (document.body.classList.contains('
 for (const ev of ['pointermove', 'pointerdown', 'wheel', 'keydown', 'focus']) addEventListener(ev, back, { passive: true });
 setInterval(eco, 1500);
 
+// ---------- la roue toute seule ----------
+// Elle attend que le joueur soit revenu sur NuzLoL : fenêtre au premier plan, sans interruption pendant le délai réglé.
+// Une fenêtre seulement visible (deuxième écran) ne suffit pas.
+const here = () => !document.hidden && document.hasFocus();
+const wheelWaits = () => { const r = S?.run; return r?.status === 'active' && r.rules.auto.spinWheel && r.pending.wheels.length > 0 && !(r.bag.honorBall > 0); };
+let hereSince = 0; let spinSent = false;
+async function autoSpin() {
+  if (spinSent || wheelOpen || !here() || !wheelWaits()) { hereSince = 0; return; }
+  hereSince ||= Date.now();
+  if (Date.now() - hereSince < Math.max(0, S.run.rules.auto.spinDelay) * 1000) return;
+  hereSince = 0; spinSent = true;
+  try { await api('/api/run/wheel', { auto: true }); } catch { /* déjà affiché */ } finally { spinSent = false; }
+}
+setInterval(autoSpin, 250);
+
 // ---------- Bilan de la soirée (quand LoL se ferme) ----------
 let bootSnap = null;
 function sessSnap() {
@@ -154,15 +172,17 @@ function showSession(old, preview = false) {
   const since = new Date(old.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const nm = (c) => esc(c.nickname || cname(c.key));
   const pl = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
-  const verdict = games === 0 ? 'Aucune partie jouée pendant cette session.' : died.length ? 'Session rude : on pense aux disparus.' : lp >= 100 ? 'Grosse session, la montagne a reculé !' : lp > 0 ? 'Session positive, on avance.' : lp === 0 ? 'Session à l\'équilibre.' : 'Petite glissade, on remonte la prochaine fois.';
+  const verdict = games === 0 ? 'Aucune partie jouée pendant cette session.' : died.length ? 'Session rude : on pense aux disparus.' : isCasu(r) ? (wins > 0 ? 'Session positive, on avance.' : 'Pas de victoire cette fois, on remonte la prochaine fois.') : lp >= 100 ? 'Grosse session, la montagne a reculé !' : lp > 0 ? 'Session positive, on avance.' : lp === 0 ? 'Session à l\'équilibre.' : 'Petite glissade, on remonte la prochaine fois.';
+  // montagne en Casu : le résumé montre les camps gagnés aux victoires, le rang reste dans sa tuile
+  const casu = isCasu(r); const won = r.counters.wins - old.wins; const camp = (w) => ({ tier: TIERS[winTier(w)] || null, wins: w });
   let emb = 0;
-  const rkBadge = (x, cls) => { const col = x ? TIER_COLORS[x.tier] : '#64748b'; const id = `emb${++emb}${Date.now() % 1e5}`; const letter = x ? esc((S.tiers[x.tier] || x.tier).slice(0, 1)) : '?'; const div = x && !isApex(x) ? esc(x.division || '') : '';
+  const rkBadge = (x, cls) => { const base = x && !x.tier; const col = x && !base ? TIER_COLORS[x.tier] : '#64748b'; const id = `emb${++emb}${Date.now() % 1e5}`; const letter = base ? '⛺' : x ? esc((S.tiers[x.tier] || x.tier).slice(0, 1)) : '?'; const div = x && !isApex(x) ? esc(x.division || '') : '';
     return `<div class="sr-rank ${cls}" style="--tc:${col}"><svg class="sr-emb" viewBox="0 0 64 70" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset=".35" stop-color="${col}"/><stop offset="1" stop-color="#0b1020" stop-opacity=".85"/></linearGradient></defs>
       <path d="M4 22 L14 14 L10 4 L22 10 L32 2 L42 10 L54 4 L50 14 L60 22 L54 30 L58 44 L32 68 L6 44 L10 30 Z" fill="${col}" opacity=".35"/>
       <path d="M32 8 L52 18 L52 42 L32 62 L12 42 L12 18 Z" fill="url(#${id})" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
       <path d="M32 14 L47 21.5 L47 40 L32 55 L17 40 L17 21.5 Z" fill="none" stroke="#0b1020" stroke-opacity=".45" stroke-width="1.5"/>
       <text x="32" y="35" text-anchor="middle" dominant-baseline="central" font-family="Fredoka, Inter, sans-serif" font-weight="700" font-size="22" fill="#fff" stroke="#0b1020" stroke-width="3" paint-order="stroke">${letter}</text>
-      ${div ? `<rect x="20" y="58" width="24" height="11" rx="5.5" fill="#0b1020" stroke="${col}" stroke-width="1.5"/><text x="32" y="63.8" text-anchor="middle" dominant-baseline="central" font-family="Inter, sans-serif" font-weight="800" font-size="8" fill="#fff">${div}</text>` : ''}</svg><b>${esc(rkName(x))}</b><small>${x ? `${x.leaguePoints} LP` : '—'}</small></div>`; };
+      ${div ? `<rect x="20" y="58" width="24" height="11" rx="5.5" fill="#0b1020" stroke="${col}" stroke-width="1.5"/><text x="32" y="63.8" text-anchor="middle" dominant-baseline="central" font-family="Inter, sans-serif" font-weight="800" font-size="8" fill="#fff">${div}</text>` : ''}</svg><b>${esc(base ? 'Camp de base' : rkName(x))}</b><small>${x?.wins != null ? pl(x.wins, 'victoire') : x ? `${x.leaguePoints} LP` : '—'}</small></div>`; };
   const R0 = 44, C0 = 2 * Math.PI * R0;
   const empty = (t) => `<div class="sr-empty">${t}</div>`;
   const details = {
@@ -181,7 +201,8 @@ function showSession(old, preview = false) {
     <p class="sr-verdict">${verdict}</p>
     <div class="sr-hero">
       <div class="sr-wr"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="${R0}"/><circle class="fg" cx="50" cy="50" r="${R0}" stroke-dasharray="${C0}" stroke-dashoffset="${C0 * (1 - wr / 100)}"/></svg><div><b>${wr}%</b><small>victoires</small></div></div>
-      ${rkBadge(old.rank, 'from')}<div class="sr-arrow ${lp >= 0 ? 'up' : 'down'}"><b>${lp > 0 ? '+' : lp < 0 ? '−' : ''}${Math.abs(lp)} LP</b><i></i></div>${rkBadge(r.lastRank, 'to')}
+      ${casu ? `${rkBadge(camp(old.wins), 'from')}<div class="sr-arrow up"><b>+${pl(Math.max(0, won), 'victoire')}</b><i></i></div>${rkBadge(camp(r.counters.wins), 'to')}`
+        : `${rkBadge(old.rank, 'from')}<div class="sr-arrow ${lp >= 0 ? 'up' : 'down'}"><b>${lp > 0 ? '+' : lp < 0 ? '−' : ''}${Math.abs(lp)} LP</b><i></i></div>${rkBadge(r.lastRank, 'to')}`}
     </div>
     <div class="sr-tiles">
       ${tile('games', games, pl(games, 'partie').replace(/^\d+ /, ''), `<em class="w">${wins} V</em> · <em class="l">${losses} D</em>`)}
@@ -237,12 +258,11 @@ async function nextCine() {
   if (!cine.length) { cineBusy = false; onScreen = null; checkNick(); worldAsk(); return; }
   cineBusy = true;
   // un event n'arrive et ne part que sous les yeux du joueur : on attend qu'il revienne sur NuzLoL et ferme sa fenêtre
-  while (cine[0].stage && (document.hidden || !document.hasFocus() || $('.modal'))) await wait(250);
-  // la roue lancée toute seule arrive un peu après la fin de partie : le World Event l'attend
+  while (cine[0].stage && (!here() || $('.modal'))) await wait(250);
+  // la roue lancée toute seule arrive un peu après le retour du joueur : le World Event l'attend
   if (cine[0].rank >= RANK.world) {
     await wait(150);
-    const spinning = () => { const r = S?.run; return r?.status === 'active' && r.rules.auto.spinWheel && r.pending.wheels.length && !(r.bag.honorBall > 0); };
-    for (let n = 0; n < 40 && cine[0].rank >= RANK.world && spinning(); n++) await wait(200);
+    for (let n = 0; n < 40 && cine[0].rank >= RANK.world && wheelWaits(); n += here() ? 1 : 0) await wait(200);
   }
   const it = onScreen = cine.shift();
   if (!it.isToast) document.querySelectorAll('#toasts .toast').forEach((t) => t.classList.add('out'));
@@ -277,12 +297,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function reveal(key) { if (unveil(key)) { S = view(); render(); } }
 function onFx(effects) {
   if (effects.some((e) => e.type === 'world' || e.source === 'market')) askReady = true;
-  for (const k of wheelWins(effects)) veil(k); // il rejoint l'équipe à l'écran quand la roue s'arrête
+  for (const k of wheelWins(effects)) veil(k, fallenOf(effects)); // il rejoint l'équipe à l'écran quand la roue s'arrête
   for (const e of effects) {
     if (e.type === 'wheelSpun') { const market = effects.some((x) => x.type === 'capture' && x.source === 'market' && x.key === e.result); queueCine(() => showWheel(e.candidates, e.result, market ? { title: 'La roue de Tahm Kench', sub: '10 fois plus de chances de shiny', label: 'Gagné au Marché' } : {}).finally(() => reveal(e.result)), market ? RANK.world : RANK.capture); }
     else if (e.type === 'joker') queueCine(() => showWheel(e.candidates.map((key) => ({ key, weight: 1 })), e.key, { title: 'Roue joker', sub: `Tous tes champions sont bannis ou pris${POS_FR[e.position] ? ` · poste ${POS_FR[e.position]}` : ''}`, label: 'Joue pour cette partie' }), RANK.game);
     else if (e.type === 'capture') queueCine(async () => { while (document.getElementById('intro')) await new Promise((r) => setTimeout(r, 200)); return catchAnim(e.key, e.shiny, e.source); }, ['mist', 'world', 'market'].includes(e.source) ? RANK.world : RANK.capture);
-    else if (e.type === 'death') queueCine(() => deathAnim(e.key, e.reason), RANK.game);
+    else if (e.type === 'death') queueCine(() => deathAnim(e.key, e.reason), e.afterWheel ? RANK.capture : RANK.game);
     else if (e.type === 'levelUp') queueCine(() => levelAnim(e.key, e.level, e.reward), RANK.progress);
     else if (e.type === 'evolution') queueCine(() => evoAnim(e.key, e.stage), RANK.progress);
     else if (e.type === 'badge') queueCine(() => badgeAnim(e.tier), RANK.progress);
@@ -297,6 +317,7 @@ function onFx(effects) {
     else if (e.type === 'rescued' && e.from) queueToast(RANK.world, () => { sfx.capture(); toast(`${cname(e.key)} est de retour`, e.key, 'gold', e.from === 'escape' ? 'Il ne te restait plus personne : il s\'est échappé.' : `${S.worlds[e.from]?.boss || 'Le World Boss'} l'a relâché.`); });
     else if (e.type === 'gone') queueToast(RANK.game, () => { sfx.death(); toast(`${cname(e.key)} est parti`, e.key, 'death'); });
     else if (e.type === 'item') queueCine(() => sfx.item(), RANK.capture);
+    else if (e.type === 'loadout') { if (e.ok) sfx.item(); else sfx.warn(); toast(e.ok ? `Runes de ${cname(e.key)} importées` : `Runes de ${cname(e.key)} non importées`, e.key, e.ok ? 'gold' : 'death', e.ok ? 'La page NuzLoL est active dans le client.' : `Raison : ${e.text}.`); }
     else if (e.type === 'wheelReady') queueToast(RANK.capture, () => { sfx.event(); toast('Roue disponible !', null, 'capture', S?.run?.rules.auto.spinWheel && !(S.run.bag.honorBall > 0) ? 'La roue va tourner…' : 'Lance la roue quand tu veux.'); });
     else if (e.type === 'runOver') queueCine(async () => { sfx.death(); await wait(400); toast('Run terminée', null, 'death'); }, RANK.end);
     else if (e.type === 'void') queueToast(RANK.game, () => { sfx.warn(); toast('Partie à vide', null, 'death', e.reason); });
@@ -361,7 +382,8 @@ function render() {
   setHTML($('#stats'), run && run.status !== 'starter' ? [
     `<button class="pill hb trainer" data-action="goTab" data-t="trainer" title="Ton profil de dresseur">${fav ? `<img class="pfp" src="${img(fav)}" alt="">` : `<span class="pfp none">${ico('trainer')}</span>`}<b>${esc(run.trainer)}</b>${run.rules.trainer?.enabled ? `<small class="lvchip">Niv. ${S.trainerLevel}</small>` : ''}</button>`,
     `<button class="pill hb" data-action="goTab" data-t="log" title="Tes statistiques">Parties ${run.counters.counted} · <b class="w">${run.counters.wins}V</b> <b class="l">${run.counters.losses}D</b></button>`,
-    run.lastRank ? `<button class="pill hb" data-action="rankZoom" style="border-color:${TIER_COLORS[run.lastRank.tier]}" title="Voir ton perso sur la montagne">${esc(S.tiers[run.lastRank.tier] || run.lastRank.tier)} ${esc(run.lastRank.division || '')} · ${run.lastRank.leaguePoints} LP</button>` : '',
+    isCasu(run) ? `<button class="pill hb" data-action="rankZoom" style="border-color:${campColor(run.counters.wins)}" title="Voir ton perso sur la montagne">${esc(campName(run.counters.wins))} · ${plWins(run.counters.wins)}</button>`
+      : run.lastRank ? `<button class="pill hb" data-action="rankZoom" style="border-color:${TIER_COLORS[run.lastRank.tier]}" title="Voir ton perso sur la montagne">${esc(S.tiers[run.lastRank.tier] || run.lastRank.tier)} ${esc(run.lastRank.division || '')} · ${run.lastRank.leaguePoints} LP</button>` : '',
     evName ? `<button class="pill hb evpill" ${we ? `style="--wc:${WORLD_THEMES[we.type].color}"` : ''} data-action="goTab" data-t="mountain" title="${esc(we ? 'World Event en cours' : run.event.text || '')}">${ico(we ? we.type : 'star')} ${esc(evName)}</button>` : '',
     ...activeItems(run).map((x) => `<button class="pill hb using" data-action="goTab" data-t="bag" data-tip="${tipInfo(`${x.name} : en cours`, x.text)}" aria-label="${esc(x.name)} en cours d'utilisation">${itemIco(x.k, '')}<i></i></button>`),
     `<button class="pill hb" data-action="goTab" data-t="wheel">${ico('wheel')} ${esc(nextCapture(run).replace('🎯 ', ''))}</button>`,
@@ -389,7 +411,7 @@ function render() {
   if (tab === 'mountain' && run && run.status !== 'starter') mountVoxel();
   if (tab === 'team' && run && run.status !== 'starter') mountPix();
   afterRender();
-  worlds.refresh();
+  worlds.refresh(); profiles.refresh();
   checkNick();
 }
 
@@ -415,9 +437,9 @@ function nextCapture(run) {
   const r = run.rules; const c = run.counters;
   const left = r.capture.placementGames - c.counted;
   if (run.pending?.wheels?.length) return `🎯 Roulette prête !`;
-  if (left > 0) return `🎯 Roulette à chaque victoire (${left} partie${left > 1 ? 's' : ''})`;
-  if (c.captureMilestone != null && run.lastRank) return `🎯 Roulette au prochain palier de ${r.capture.lpStep} LP`;
-  const n = r.capture.winsStep - c.winsSinceCapture;
+  if (left > 0) return `🎯 Roulette à chaque ${r.capture.lostOnDefeat ? 'victoire' : 'partie, gagnée ou perdue'} (${left} partie${left > 1 ? 's' : ''})`;
+  if (r.capture.lpStep > 0 && c.captureMilestone != null && run.lastRank) return `🎯 Roulette au prochain palier de ${r.capture.lpStep} LP`;
+  const n = Math.max(1, r.capture.winsStep - c.winsSinceCapture);
   return `🎯 Roulette dans ${n} victoire${n > 1 ? 's' : ''}`;
 }
 
@@ -471,16 +493,18 @@ function banners() {
   return out.join('');
 }
 
+const liveCaught = (run, key) => Object.values(run.live || {}).some((g) => g.caught[key]);
 function dropPct(run, key, n) {
+  if (liveCaught(run, key)) return 'capturé';
   if (run.champions[key]) return 'possédé';
   if (run.drowned?.includes(key)) return 'Carnet !';
   if (run.blade && Object.keys(S.lol.liveKills || {}).find((k) => S.lol.liveKills[k] > 0 && !run.champions[k]) === key) return 'Lame !';
   const r = run.rules.drops;
-  let p = r.base + (n - 1) * r.perExtraKill;
-  if (run.event?.type === 'tallGrass') p += 0.03;
-  if (run.event?.type === 'superBall') p *= 2;
-  if (run.boost?.superBall) p *= 2;
-  return `${Math.round(Math.min(r.max, p) * 100)} %`;
+  const flat = run.event?.type === 'tallGrass' ? 0.03 : 0;
+  const mult = (run.event?.type === 'superBall' ? 2 : 1) * (run.boost?.superBall ? 2 : 1);
+  let miss = 1; // un tirage par kill
+  for (let i = 0; i < n; i++) miss *= 1 - Math.min(r.max, (r.base + i * r.perExtraKill + flat) * mult);
+  return `${Math.round((1 - miss) * 100)} %`;
 }
 
 function killsForm() {
@@ -502,6 +526,7 @@ function card(c, opts = {}) {
     c.legendary ? '<span class="tag legend">🌟 Légendaire</span>' : '',
     c.held ? `<span class="tag held" title="${esc(S.items[c.held]?.name)}">${itemIco(c.held, S.items[c.held]?.icon)} ${esc(S.items[c.held]?.name)}</span>` : '',
     c.stage ? `<span class="tag gold">${'★'.repeat(c.stage)}</span>` : '',
+    c.fallen ? '<span class="tag angry">En sursis</span>' : '',
     c.resting ? '<span class="tag tired">😴 Refuse</span>' : '',
     c.status === 'kidnapped' && !captive(c) ? `<span class="tag kid" data-tip="${esc(tipInfo('Kidnappé', STATUS_TIP.kidnapped))}">⛓ Kidnappé</span>` : '',
     c.status === 'gone' ? '<span class="tag angry">Parti</span>' : '',
@@ -530,6 +555,7 @@ const pcIsOpen = (run) => !(run.world?.type === 'mist' && run.world.phase !== 'h
 function moveButtons(c) {
   const run = S.run; const acts = [];
   if (run.status !== 'active') return '';
+  if (c.fallen) return '<div class="mvrow muted small">Tombé au combat : il meurt dès que la roue a tourné.</div>';
   const pcOk = pcIsOpen(run);
   if (c.corrupted) return '<div class="mvrow muted small">Corrompu par Viego : il ne peut pas quitter l\'équipe.</div>';
   if (S.locks[c.key]) return `<div class="mvrow muted small">${esc(S.locks[c.key])}</div>`;
@@ -558,8 +584,8 @@ function champTitles(c, all = Object.values(S.run.champions)) {
   const alive = all.filter((x) => ['team', 'pc', 'pension', 'kidnapped', 'revenant'].includes(x.status));
   const best = alive.reduce((a, x) => (score(x) > score(a || { kills: -1 }) ? x : a), null);
   const wr = c.games ? c.wins / c.games : 0;
-  if (best && best.key === c.key && score(c) > 0) out.push(['Carry', '#f5c542', 'Le champion qui porte la run : le plus de victoires et de kills de tes champions encore en vie.']);
-  if (c.source === 'starter') out.push(['Le Premier', '#60a5fa', 'Ton starter : il est là depuis le début de l\'aventure.']);
+  if (best && best.key === c.key && score(c) > 0) out.push(['Carry', '#f5c542', 'Le champion qui porte la run : le plus de victoires et de kills parmi les champions encore en vie.']);
+  if (c.source === 'starter') out.push(['Le Premier', '#60a5fa', 'Le starter : il est là depuis le début de l\'aventure.']);
   if (c.kills >= 15) out.push(['Boucher', '#ef4444', `${c.kills} kills au compteur.`]);
   if (c.games >= 5 && wr >= 0.6) out.push(['Increvable', '#34d399', `${Math.round(wr * 100)} % de victoires sur ${c.games} parties.`]);
   if (c.wins >= 10) out.push(['Machine à gagner', '#34d399', `${c.wins} victoires avec lui.`]);
@@ -769,11 +795,11 @@ function deadView() {
 }
 function bagView() {
   const run = S.run;
-  const using = new Set(activeItems(run).map((x) => x.k));
+  const using = new Set(activeItems(run).map((x) => x.k)); const off = S.itemsLocked;
   const shownItems = Object.entries(S.items).filter(([k, it]) => !it.world || run.bag[k] > 0 || using.has(k) || k === 'ruinedBlade'); // les objets des World Events se découvrent
   // objet à donner à un champion : il passe au bout de la souris (useitem.js)
-  const hand = (k, label = 'Utiliser') => `<button class="small" data-action="handItem" data-item="${k}" ${run.bag[k] && run.status === 'active' && itemUse.possible(k) ? '' : 'disabled'}>${label}</button>`;
-  const use = (k, label, on = true) => `<button class="small" data-action="useWorld" data-item="${k}" ${run.bag[k] && on ? '' : 'disabled'}>${label}</button>`;
+  const hand = (k, label = 'Utiliser') => `<button class="small" data-action="handItem" data-item="${k}" ${!off && run.bag[k] && run.status === 'active' && itemUse.possible(k) ? '' : 'disabled'}>${label}</button>`;
+  const use = (k, label, on = true) => `<button class="small" data-action="useWorld" data-item="${k}" ${!off && run.bag[k] && on ? '' : 'disabled'}>${label}</button>`;
   const friends = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view?.status === 'active');
   const WORLD_ACT = {
     trueIce: () => hand('trueIce'),
@@ -786,10 +812,11 @@ function bagView() {
     banner: () => (friends.length ? `<select data-w="w-to" aria-label="Ami à qui prêter">${friends.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>${hand('banner', 'Prêter')}` : '<span class="muted small">Rejoins un salon pour prêter un champion</span>'),
   };
   return `<div class="panel bagpanel"><h2><span class="hico2 bagico">${ico('backpack')}</span>Sac</h2>
+    ${off ? '<div class="baglock">Partie en cours : tes objets sont bloqués jusqu\'au résultat.</div>' : ''}
     <div class="bag">${shownItems.map(([k, it]) => {
-      const act = WORLD_ACT[k] ? (run.bag[k] ? WORLD_ACT[k]() : '') : k === 'superBall' ? `<button class="small" data-action="useItem" data-item="superBall" ${run.bag[k] && !run.boost?.superBall ? '' : 'disabled'}>Utiliser</button>`
-        : k === 'candy' ? hand('candy')
-        : k === 'ruinedBlade' ? `<button class="small" data-action="useItem" data-item="ruinedBlade" ${run.bag[k] && !run.blade ? '' : 'disabled'}>${run.blade ? 'Active' : 'Activer'}</button>`
+      const act = WORLD_ACT[k] ? (run.bag[k] ? WORLD_ACT[k]() : '') : k === 'superBall' ? `<button class="small" data-action="useItem" data-item="superBall" ${!off && run.bag[k] && !run.boost?.superBall ? '' : 'disabled'}>Utiliser</button>`
+        : k === 'candy' || k === 'buildDisc' ? hand(k)
+        : k === 'ruinedBlade' ? `<button class="small" data-action="useItem" data-item="ruinedBlade" ${!off && run.bag[k] && !run.blade ? '' : 'disabled'}>${run.blade ? 'Active' : 'Activer'}</button>`
         : k === 'honorBall' || k === 'repel' || it.auto ? '<span class="muted small">Automatique</span>'
         : it.held ? hand(k, 'Équiper') : '';
       return `<div class="itemcard ${using.has(k) ? 'using' : run.bag[k] ? '' : 'empty-item'}"><div class="ico">${itemIco(k, it.icon)}</div><div class="grow">
@@ -860,30 +887,40 @@ const ladder = (r) => {
   return t * 400 + ({ IV: 0, III: 1, II: 2, I: 3 }[r.division] ?? 0) * 100 + (r.leaguePoints || 0);
 };
 const ALT = (l) => Math.round(l); // altitude en mètres : 1 LP cumulé depuis le Fer IV = 1 m
-const ladderT = (l) => Math.max(0, Math.min(1.05, l / 3200));
+const ladderT = (l) => trail(l, isCasu(S.run));
+// ce qui fait grimper : les victoires de la run (Casu, par défaut) ou le rang LoL
+const isCasu = (run) => run?.climb !== 'ranked';
+const heightOf = (x) => (isCasu(S.run) ? winHeight(x?.counters?.wins || 0) : ladder(x?.lastRank));
+const plWins = (n) => `${n} victoire${Math.abs(n) > 1 ? 's' : ''}`;
+const campName = (wins) => S.tiers[TIERS[winTier(wins)]] || 'Camp de base';
+const campColor = (wins) => TIER_COLORS[TIERS[winTier(wins)]] || '#60a5fa';
+const climbSwitch = (casu) => `<button class="climbsw ${casu ? '' : 'ranked'}" role="switch" aria-checked="${!casu}" aria-label="Grimper au rang plutôt qu'aux victoires" data-action="climbMode" data-tip="info:${casu ? 'Casu|Chaque victoire de ta run te fait grimper. Clique pour suivre ton rang à la place.' : 'Ranked|Ton rang LoL te fait grimper ou glisser. Clique pour compter tes victoires à la place.'}"><i></i><span>${ico('win')} Casu</span><span>${ico('mountain')} Ranked</span></button>`;
 let voxel = null; let zoomMeNext = false;
 function mountainView() {
   const run = S.run;
-  const others = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p) => ({ id: p.id, name: p.name, rank: p.view.lastRank }));
-  const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
-  const l = ladder(run.lastRank);
-  const here = l == null ? null : ALT(l);
-  const r = run.rules; const c = run.counters;
-  const curT = run.lastRank ? Math.min(7, TIERS.indexOf(run.lastRank.tier)) : -1;
+  const others = (S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p) => ({ id: p.id, name: p.name, rank: p.view.lastRank, wins: p.view.counters?.wins || 0 }));
+  const casu = isCasu(run); const wins = run.counters.wins;
+  const best = casu ? winTier(wins) : run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
+  const l = heightOf(run);
+  const curT = casu ? winTier(wins) : run.lastRank ? Math.min(7, TIERS.indexOf(run.lastRank.tier)) : -1;
+  // Casu : un cran par victoire entre deux camps
+  const notches = (i) => (i === 7 ? `<span class="dv wide ${curT === 7 ? 'cur' : ''}"><i style="width:${curT === 7 ? 100 : 0}%"></i><b>${curT === 7 ? plWins(wins) : 'Le sommet'}</b></span>`
+    : Array.from({ length: WIN_STEPS[i + 1] - WIN_STEPS[i] }, (_, k) => `<span class="dv ${wins > WIN_STEPS[i] + k ? 'full' : ''}"><i style="width:${wins > WIN_STEPS[i] + k ? 100 : 0}%"></i></span>`).join(''));
   // échelle des rangs : un palier par rang, chacun découpé en 4 divisions (IV → I), du Fer (en bas) à Maître+ (en haut)
   const stairs = TIERS.slice(0, 8).map((t, i) => {
     const st = i === curT ? 'here' : i <= best || (l != null && l >= (i + 1) * 400) ? 'ok' : i === Math.max(curT, best) + 1 ? 'next' : '';
-    const divs = i < 7 ? ['IV', 'III', 'II', 'I'].map((d, k) => {
+    const divs = casu ? notches(i) : i < 7 ? ['IV', 'III', 'II', 'I'].map((d, k) => {
       const from = i * 400 + k * 100; const fill = l == null ? 0 : Math.max(0, Math.min(1, (l - from) / 100));
       return `<span class="dv ${fill >= 1 ? 'full' : fill > 0 ? 'cur' : ''}"><i style="width:${Math.round(fill * 100)}%"></i><b>${d}</b></span>`;
     }).join('') : `<span class="dv wide ${l != null && l >= 2800 ? 'cur' : ''}"><i style="width:${l != null && l >= 2800 ? Math.min(100, ((l - 2800) / 400) * 100) : 0}%"></i><b>${l != null && l >= 2800 ? `${l - 2800} LP` : 'LP illimités'}</b></span>`;
-    return `<div class="stair ${st}" style="--c:${TIER_COLORS[t]}"><div class="stop"><span class="sname">${esc(S.tiers[t])}${i === 7 ? ' +' : ''}</span>${st === 'next' ? '<span class="snext">prochain</span>' : st === 'here' ? '<span class="snext here">tu es ici</span>' : ''}<em>${ALT(i * 400).toLocaleString('fr-FR')} m</em></div><div class="dvs">${divs}</div></div>`;
+    return `<div class="stair ${st}" style="--c:${TIER_COLORS[t]}"><div class="stop"><span class="sname">${esc(S.tiers[t])}${i === 7 ? ' +' : ''}</span>${st === 'next' ? '<span class="snext">prochain</span>' : st === 'here' ? '<span class="snext here">tu es ici</span>' : ''}<em>${casu ? plWins(WIN_STEPS[i]) : `${ALT(i * 400).toLocaleString('fr-FR')} m`}</em></div><div class="dvs ${casu ? 'thin' : ''}">${divs}</div></div>`;
   }).reverse().join('');
   const ev = run.event;
-  return `<div class="panel adventure"><h2>Aventure <span class="grow"></span>${misty(run.world) ? `<span class="evchip mistchip" style="--wc:${WORLD_THEMES[run.world.type].color}">${S.worlds[run.world.type].small ? 'Event' : 'World Event'} · ${esc(S.worlds[run.world.type].name)}</span>` : ev ? `<span class="evchip">${esc(ev.name)} actif</span>` : ''}</h2>
+  return `<div class="panel adventure"><h2>Aventure <span class="grow"></span>${climbSwitch(casu)}${misty(run.world) ? `<span class="evchip mistchip" style="--wc:${WORLD_THEMES[run.world.type].color}">${S.worlds[run.world.type].small ? 'Event' : 'World Event'} · ${esc(S.worlds[run.world.type].name)}</span>` : ev ? `<span class="evchip">${esc(ev.name)} actif</span>` : ''}</h2>
     <div class="adv">
       <div class="alt">
-        <div class="alt-now" style="--c:${run.lastRank ? TIER_COLORS[run.lastRank.tier] : '#60a5fa'}">${run.lastRank ? `<small>Ton rang</small><b>${esc(S.tiers[run.lastRank.tier])} ${esc(['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(run.lastRank.tier) ? '' : run.lastRank.division || '')}</b><span>${run.lastRank.leaguePoints} LP · ${ALT(l).toLocaleString('fr-FR')} m</span>` : '<small>Pas encore classé</small><b>Camp de base</b><span>Joue une classée pour grimper</span>'}</div>
+        ${casu ? `<div class="alt-now" style="--c:${campColor(wins)}"><small>Ton camp</small><b>${esc(campName(wins))}${curT === 7 ? ' +' : ''}</b><span>${plWins(wins)}${curT < 7 ? ` · plus que ${WIN_STEPS[curT + 1] - wins} pour ${esc(S.tiers[TIERS[curT + 1]])}` : ''}</span></div>`
+    : `<div class="alt-now" style="--c:${run.lastRank ? TIER_COLORS[run.lastRank.tier] : '#60a5fa'}">${run.lastRank ? `<small>Ton rang</small><b>${esc(S.tiers[run.lastRank.tier])} ${esc(['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(run.lastRank.tier) ? '' : run.lastRank.division || '')}</b><span>${run.lastRank.leaguePoints} LP · ${ALT(l).toLocaleString('fr-FR')} m</span>` : '<small>Pas encore classé</small><b>Camp de base</b><span>Joue une classée pour grimper</span>'}</div>`}
         <div class="stairs">${stairs}</div>
       </div>
       <div class="vox" id="voxSlot"></div>
@@ -892,7 +929,7 @@ function mountainView() {
   ${mist.panel(run) || worlds.panel(run)}
   <div class="adv-row adv3">
     ${teamCard(run)}
-    ${captureCard(run, l)}
+    ${captureCard(run, ladder(run.lastRank))}
     ${rivalsCard(run, l, others)}
   </div>
   <div class="adv-row adv3">
@@ -918,20 +955,21 @@ function captureCard(run, l) {
   const left = r.capture.placementGames - c.counted;
   let pct = 0; let center = ''; let title = ''; let sub = ''; let dots = '';
   if (left > 0) {
-    title = 'Chaque victoire lance la roulette'; pct = (c.counted / r.capture.placementGames) * 100;
+    const any = !r.capture.lostOnDefeat;
+    title = any ? 'Chaque partie lance la roulette' : 'Chaque victoire lance la roulette'; pct = (c.counted / r.capture.placementGames) * 100;
     center = `<b>${left}</b><span>partie${left > 1 ? 's' : ''}</span>`;
-    sub = `Phase de placement : encore ${left} partie${left > 1 ? 's' : ''} où chaque victoire lance la roue.`;
+    sub = any ? 'Victoire ou défaite. Si tu perds, la roue tourne avant la mort de ton champion.' : `Encore ${left} partie${left > 1 ? 's' : ''} où chaque victoire lance la roue.`;
     dots = Array.from({ length: r.capture.placementGames }, (_, i) => `<i class="${i < c.counted ? 'on' : ''}"></i>`).join('');
-  } else if (c.captureMilestone != null && run.lastRank) {
+  } else if (r.capture.lpStep > 0 && c.captureMilestone != null && run.lastRank) {
     const step = r.capture.lpStep; const next = c.captureMilestone; const from = next - step;
     pct = Math.max(0, Math.min(100, ((l - from) / step) * 100));
     title = `Palier de ${step} LP`; center = `<b>${Math.max(0, next - l)}</b><span>LP</span>`;
     sub = `Encore ${Math.max(0, next - l)} LP pour la prochaine roue (palier jamais atteint).`;
     dots = Array.from({ length: 5 }, (_, i) => `<i class="${i < (from / step) % 5 ? 'on' : ''}"></i>`).join('');
   } else {
-    const n = r.capture.winsStep; const w = c.winsSinceCapture || 0;
-    pct = (w / n) * 100; title = `${n} victoires = 1 roulette`; center = `<b>${n - w}</b><span>victoire${n - w > 1 ? 's' : ''}</span>`;
-    sub = `Hors classée : une roue toutes les ${n} victoires.`;
+    const n = r.capture.winsStep; const w = Math.min(n - 1, c.winsSinceCapture || 0);
+    pct = (w / n) * 100; title = n > 1 ? `${n} victoires = 1 roulette` : '1 victoire = 1 roulette'; center = `<b>${n - w}</b><span>victoire${n - w > 1 ? 's' : ''}</span>`;
+    sub = r.capture.lpStep > 0 ? 'Hors classée. Le rythme se règle dans les Règles.' : 'Le rythme se règle dans les Règles.';
     dots = Array.from({ length: n }, (_, i) => `<i class="${i < w ? 'on' : ''}"></i>`).join('');
   }
   const R0 = 42; const C0 = 2 * Math.PI * R0;
@@ -950,16 +988,21 @@ function captureCard(run, l) {
 }
 function rivalsCard(run, mine, others) {
   const fr = run.friendRivals || [];
+  const casu = isCasu(run);
+  // Casu : les joueurs du salon et le rival fantôme se comparent en victoires ; un ami LoL n'a que son rang
+  const winRow = (name, wins, cls, id) => { const d = wins - run.counters.wins;
+    return `<div class="rvrow ${cls}" data-action="voxFocus" data-id="${esc(id)}" title="Voir sa fiche sur la montagne" style="--c:${campColor(wins)}"><i></i><div class="grow"><b>${esc(name)}</b><span>${esc(campName(wins))} · ${plWins(wins)}</span></div>
+      <em class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${d ? `${d > 0 ? '+' : '−'}${plWins(Math.abs(d))}` : 'égalité'}</em></div>`; };
   const row = (name, lad, rank, cls = '', id = '') => {
     const tier = rank ? rank.tier : lad != null ? TIERS[Math.min(7, Math.floor(lad / 400))] : null;
-    const diff = mine == null || lad == null ? null : lad - mine;
-    return `<div class="rvrow ${cls}" ${id && lad != null ? `data-action="voxFocus" data-id="${esc(id)}" title="Voir sur la montagne"` : ''} style="--c:${tier ? TIER_COLORS[tier] : '#64748b'}"><i></i><div class="grow"><b>${esc(name)}</b><span>${tier ? `${esc(S.tiers[tier] || tier)}${rank?.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(rank.tier) ? ' ' + esc(rank.division) : ''}${rank ? ` · ${rank.leaguePoints} LP` : ''}` : 'Pas classé'}</span></div>
-      <em class="${diff == null ? '' : diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${diff == null ? '—' : diff > 0 ? `+${diff} LP` : diff < 0 ? `${diff} LP` : 'égalité'}</em></div>`;
+    const diff = casu || mine == null || lad == null ? null : lad - mine;
+    return `<div class="rvrow ${cls}" ${id ? `data-action="voxFocus" data-id="${esc(id)}" title="Voir sa fiche sur la montagne"` : ''} style="--c:${tier ? TIER_COLORS[tier] : '#64748b'}"><i></i><div class="grow"><b>${esc(name)}</b><span>${tier ? `${esc(S.tiers[tier] || tier)}${rank?.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(rank.tier) ? ' ' + esc(rank.division) : ''}${rank ? ` · ${rank.leaguePoints} LP` : ''}` : 'Pas classé'}</span></div>
+      <em class="${diff == null ? '' : diff > 0 ? 'up' : diff < 0 ? 'down' : ''}">${casu ? (tier ? 'en classée' : '—') : diff == null ? '—' : diff > 0 ? `+${diff} LP` : diff < 0 ? `${diff} LP` : 'égalité'}</em></div>`;
   };
   return `<div class="adv-card rivals"><h4>${ico('swords')} Rivaux <span class="grow"></span><button class="small" data-action="rivalPick">${fr.length ? 'Changer' : 'Choisir'}</button></h4>
-    ${fr.map((f) => row(f.name, f.ladder, f.rank, 'friend', `friend:${f.puuid}`)).join('')}
-    ${run.rival ? row(`${run.rival.name} (rival fantôme)`, run.rival.ladder, null, 'ghost', 'ghost') : ''}
-    ${others.map((p) => row(p.name, ladder(p.rank), p.rank, 'room', `room:${p.id}`)).join('')}
+    ${fr.map((f) => { const p = casu && rivals.player(f); return p?.view ? winRow(f.name, p.view.counters?.wins || 0, 'friend', `friend:${f.puuid}`) : row(f.name, f.ladder, f.rank, 'friend', `friend:${f.puuid}`); }).join('')}
+    ${run.rival ? casu ? winRow(`${run.rival.name} (rival fantôme)`, heightWins(run.rival.ladder), 'ghost', 'ghost') : row(`${run.rival.name} (rival fantôme)`, run.rival.ladder, null, 'ghost', 'ghost') : ''}
+    ${others.filter((p) => !fr.some((f) => rivals.player(f)?.id === p.id)).map((p) => casu ? winRow(p.name, p.wins, 'room', `room:${p.id}`) : row(p.name, ladder(p.rank), p.rank, 'room', `room:${p.id}`)).join('')}
     ${!fr.length ? '<div class="muted small">Choisis 1 ou 2 amis de ta liste LoL : leur rang est suivi sur la montagne.</div>' : `<label class="switch mini" title="Petite notification dans l'appli quand un ami monte ou descend"><input type="checkbox" id="friendNotif" ${localStorage.getItem('nuzlol-friendnotif') !== '0' ? 'checked' : ''}><span></span><b>Notifs de mes amis en direct</b></label>`}
     ${S.season && run.rules.seasons?.enabled ? `<div class="seasonbox"><b>${S.season.icon} ${esc(S.season.name)}</b><span>${esc(S.season.text)}</span></div>` : ''}</div>`;
 }
@@ -1019,18 +1062,21 @@ async function mountVoxel() {
   voxel ||= import('/voxel.js').then((m) => m.createVoxelMountain());
   const vx = await voxel; if (!host()) return null;
   if (vx.canvas.parentNode !== host()) host().append(vx.canvas);
-  vx.onPick ||= (id) => { sfx.open(); if (id === 'boss') goEvent(); }; // le World Boss mène à la fenêtre de son event
+  vx.onPick ||= (id) => { sfx.open(); if (id === 'boss') goEvent(); if (rivals.has(id)) rivals.open(id, vx); else rivals.close(); }; // le World Boss mène à la fenêtre de son event
   const run = S.run; const colors = ['#ef4444', '#60a5fa', '#34d399', '#f5c542', '#a78bfa', '#fb923c'];
-  const best = run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
-  const l = ladder(run.lastRank);
+  const casu = isCasu(run); const wins = run.counters.wins;
+  const best = casu ? winTier(wins) : run.bestTier ? TIERS.indexOf(run.bestTier) : -1;
+  const l = heightOf(run);
   const rk = (x) => (x ? `${S.tiers[x.tier] || x.tier}${x.division && !['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(x.tier) ? ' ' + x.division : ''} · ${x.leaguePoints} LP` : 'Pas classé');
-  const markers = [{ t: ladderT(l ?? 0), color: colors[0], me: true, label: `${run.trainer} · ${rk(run.lastRank)}` },
-    ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view).map((p, i) => ({ id: `room:${p.id}`, avatar: true, fav: roomFav(p.view), t: ladderT(ladder(p.view.lastRank) ?? 0), color: colors[(i + 1) % 6], label: p.name })),
-    ...(run.friendRivals || []).filter((f) => f.ladder != null).map((f, i) => ({ id: `friend:${f.puuid}`, avatar: true, fav: f.icon ? { icon: `${DD}/${version}/img/profileicon/${f.icon}.png` } : null, t: ladderT(f.ladder), color: ['#f472b6', '#22d3ee'][i], label: `${f.name.split('#')[0]} · ${rk(f.rank)}` })),
+  const markers = [{ t: ladderT(l ?? 0), color: colors[0], me: true, label: `${run.trainer} · ${casu ? plWins(wins) : rk(run.lastRank)}` },
+    ...(S.room?.players || []).filter((p) => p.id !== S.room.me && p.view && !(run.friendRivals || []).some((f) => rivals.player(f)?.id === p.id)).map((p, i) => ({ id: `room:${p.id}`, avatar: true, fav: roomFav(p.view), t: ladderT(heightOf(p.view) ?? 0), color: colors[(i + 1) % 6], label: casu ? `${p.name} · ${plWins(p.view.counters?.wins || 0)}` : p.name })),
+    ...(run.friendRivals || []).map((f, i) => { const v = rivals.player(f)?.view; const w = casu && v ? v.counters?.wins || 0 : null; // ami du salon : comparé en victoires, comme les autres joueurs
+      return { id: `friend:${f.puuid}`, avatar: true, fav: roomFav(v || {}) || (f.icon ? { icon: `${DD}/${version}/img/profileicon/${f.icon}.png` } : null), t: ladderT((w != null ? heightOf(v) : f.ladder) ?? 0), color: ['#f472b6', '#22d3ee'][i], label: `${f.name.split('#')[0]} · ${w != null ? plWins(w) : rk(f.rank)}` }; }),
     ...(run.rival ? [{ id: 'ghost', t: ladderT(run.rival.ladder), color: '#cbd5e1', label: run.event?.type === 'rival' ? `${run.rival.name} te défie : XP ×2` : run.rival.name }] : [])];
   const nextT = Math.max(best, l == null ? -1 : Math.min(7, Math.floor(l / 400))) + 1;
   const divisions = [];
-  for (let t = 0; t < 7; t++) ['IV', 'III', 'II', 'I'].forEach((d, k) => { if (k) divisions.push({ t: ladderT(t * 400 + k * 100), label: `${S.tiers[TIERS[t]]} ${d}`, color: TIER_COLORS[TIERS[t]], reached: l != null && l >= t * 400 + k * 100 }); });
+  if (casu) { for (let w = WIN_STEPS[0]; w < WIN_STEPS[7]; w += 5) if (!WIN_STEPS.includes(w)) divisions.push({ t: ladderT(winHeight(w)), label: plWins(w), color: TIER_COLORS[TIERS[winTier(w)]], reached: wins >= w }); } // une borne toutes les 5 victoires
+  else for (let t = 0; t < 7; t++) ['IV', 'III', 'II', 'I'].forEach((d, k) => { if (k) divisions.push({ t: ladderT(t * 400 + k * 100), label: `${S.tiers[TIERS[t]]} ${d}`, color: TIER_COLORS[TIERS[t]], reached: l != null && l >= t * 400 + k * 100 }); });
   const ev = run.event ? { ...run.event, name: run.event.key ? (run.champions[run.event.key]?.nickname || cname(run.event.key)) : null } : null;
   const world = worldShown();
   const risen = (c) => c.status === 'revenant' && c.revivedGame === run.counters.counted; // les réanimés courent jusqu'à la prochaine partie
@@ -1039,12 +1085,14 @@ async function mountVoxel() {
     mist: world ? { type: world.type, boss: S.worlds[world.type].boss, phase: world.phase, gauge: world.gauge, notches: world.notches, dir: world.dir ?? (world.since * 1.7) % (Math.PI * 2) } : null, // dir : d'où vient la brume
     walkers: Object.values(run.champions).filter((c) => (world?.phase !== 'horizon' && ((c.spectre && world?.type === 'mist') || (c.status === 'dead' && !c.exiled && world?.type === 'death') || c.frozen)) || captive(c) || risen(c)).slice(0, 14).map((c) => ({ id: `w:${c.key}`, kind: captive(c) || c.status === 'revenant' ? 'captive' : c.frozen ? 'frozen' : 'spectre', color: c.frozen ? WORLD_THEMES.ice.color : c.status === 'revenant' ? WORLD_THEMES.death.color : c.kidnappedBy === 'viego' || !captive(c) ? '#34d399' : WORLD_THEMES[c.kidnappedBy].color, label: `${c.nickname || cname(c.key)}${captive(c) ? ` · captif${c.kidnapLeft ? ` ${c.kidnapLeft} partie${c.kidnapLeft > 1 ? 's' : ''}` : ''}` : c.frozen ? ' · gelé' : c.status === 'revenant' ? ' · réanimé' : ''}`, icon: img(c.key), sprite: spriteUrl(c.key) })),
     // tombes des champions morts, plantées à l'altitude où ils sont tombés
-    graves: Object.values(run.champions).filter((c) => c.status === 'dead').map((c) => ({ t: ladderT(c.diedLadder ?? 0), label: c.nickname || cname(c.key), shiny: c.shiny })) });
+    graves: Object.values(run.champions).filter((c) => c.status === 'dead').map((c) => ({ t: ladderT(casu ? winHeight(c.diedWins ?? 0) : c.diedLadder ?? 0), label: c.nickname || cname(c.key), shiny: c.shiny })) });
+  rivals.refresh();
   // l'avatar grimpe (ou glisse) de l'ancienne position à la nouvelle, avec l'altimètre
-  const L = l ?? 0, lk = `nuzlol-lastL:${S.profile === 'admin' ? 'admin:' : ''}${run.createdAt}`, prev = localStorage.getItem(lk);
+  const L = l ?? 0, lk = `nuzlol-last${casu ? 'W' : 'L'}:${S.profile === 'admin' ? 'admin:' : ''}${run.createdAt}`, prev = localStorage.getItem(lk);
   if (prev != null && Number(prev) !== L && !document.hidden && !$('#weStage')) {
-    const P = Number(prev), tierUp = Math.floor(L / 400) > Math.floor(P / 400);
-    vx.climb(ladderT(P), ladderT(L), { meters: ALT(L) - ALT(P), tierUp, onEnd: () => { if (tierUp) sfx.badge(); } });
+    const P = Number(prev), camp = (x) => Math.min(7, Math.floor(x / 400)), tierUp = camp(L) > camp(P);
+    const dw = heightWins(L) - heightWins(P);
+    vx.climb(ladderT(P), ladderT(L), { meters: ALT(L) - ALT(P), tierUp, label: casu ? `${dw > 0 ? '+' : '−'}${plWins(Math.abs(dw))}` : null, onEnd: () => { if (tierUp) sfx.badge(); } });
     setTimeout(() => (L > P ? sfx.climb : sfx.fall)(), 500);
   }
   if (!$('#weStage')) localStorage.setItem(lk, String(L)); // la montée attend la fin de la scène
@@ -1058,38 +1106,7 @@ function goEvent() {
 }
 
 function multiView() {
-  const R = S.room;
-  if (!R) {
-    const saved = localStorage.getItem('nuzlol-server') || '';
-    return `<div class="panel"><h2>Jouer à plusieurs</h2>
-      <p class="muted">Chaque joueur lance l'app sur son PC (elle lit son propre client LoL). Le salon partage les équipes, les captures et les morts en direct, et applique les règles de l'hôte.
-      Il faut un serveur de salon : l'un de vous lance <code>Lancer_Serveur.bat</code> et donne son adresse aux autres, ou vous le déployez sur un hébergeur Node.</p>
-      <div class="row" style="margin:12px 0"><label class="grow">Adresse du serveur <input id="srv" class="grow" style="width:100%" placeholder="http://192.168.1.20:8787" value="${esc(saved)}"></label></div>
-      <div class="row"><button class="primary" data-action="roomCreate">Créer un salon</button><span class="muted">ou</span>
-        <input id="roomCode" placeholder="CODE" maxlength="8" style="width:120px;text-transform:uppercase"><button data-action="roomJoin">Rejoindre</button></div>
-      <p class="muted" style="margin-top:14px">Règles multijoueur (onglet Règles) : <b>captures exclusives</b> et <b>lien d'âme</b>.</p></div>`;
-  }
-  const me = R.me; const host = R.host === me;
-  const players = (R.players || []).map((p) => {
-    const v = p.view;
-    const alive = v ? v.champions.filter((c) => ['team', 'pc', 'pension', 'kidnapped'].includes(c.status)).length : 0;
-    const team = v ? v.champions.filter((c) => c.status === 'team') : [];
-    const dead = v ? v.champions.filter((c) => c.status === 'dead' || c.status === 'gone') : [];
-    return `<div class="panel player"><div class="row"><span class="dot ${p.online ? 'on' : ''}"></span><b>${esc(p.name)}</b>${p.id === R.host ? '<span class="tag">Hôte</span>' : ''}${p.id === me ? '<span class="tag">Toi</span>' : ''}<span class="grow"></span>
-      ${v ? `<span class="muted">${v.status === 'over' ? 'Run terminée' : `${alive} en vie · ${v.counters.counted} parties · ${v.counters.wins}V`}</span>` : '<span class="muted">pas encore de run</span>'}</div>
-      ${v?.lastRank ? `<div class="muted">${esc(S.tiers[v.lastRank.tier] || v.lastRank.tier)} ${esc(v.lastRank.division || '')} ${v.lastRank.leaguePoints} LP · ${v.badges.length} badge(s)</div>` : ''}
-      ${v?.event ? `<div class="muted">Event : ${esc(v.event.name)}</div>` : ''}
-      <div class="mini">${team.map((c) => `<span class="mc"><img class="${c.shiny ? 'shiny' : ''}" src="${img(c.key)}" title="${esc(cname(c.key))} niv. ${c.level}${S.run?.rules.multiplayer.soulLink ? ` · lien ${c.link + 1}` : ''}" alt=""><i>${c.level}</i></span>`).join('')}</div>
-      ${dead.length ? `<div class="mini">${dead.map((c) => `<img class="dead" src="${img(c.key)}" title="${esc(cname(c.key))}" alt="">`).join('')}</div>` : ''}</div>`;
-  }).join('');
-  const feed = [...(R.feed || [])].reverse().slice(0, 80).map((f) => `<div class="item ${esc(f.type)}"><time>${new Date(f.t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</time><span><b>${esc(f.name)}</b> ${esc(f.msg)}${f.conflict ? ` <span class="conflict">(déjà possédé par ${esc(f.conflict)})</span>` : ''}</span></div>`).join('');
-  return `<div class="panel"><div class="row"><h2 style="margin:0">${esc(R.name || 'Salon')}</h2><span class="code priv">${esc(R.code)}</span><span class="muted">Donne ce code et l'adresse du serveur (<span class="priv">${esc(R.server)}</span>) à tes amis.</span><span class="grow"></span>
-    ${host ? '<button class="small" data-action="roomPushRules">Appliquer mes règles au salon</button>' : '<span class="muted">Règles fixées par l\'hôte</span>'}
-    <button class="small" data-action="roomLeave">Quitter</button></div></div>
-    ${leaderboard(R)}
-    ${tradesPanel(R)}
-    <div class="players">${players}</div>
-    <div class="panel"><h2>Fil du salon</h2><div class="log">${feed || '<div class="muted">Rien pour l\'instant.</div>'}</div></div>`;
+  return profiles.view(localStorage.getItem('nuzlol-server') || '');
 }
 
 // ---------- règles ----------
@@ -1098,8 +1115,8 @@ const LABELS = {
   queues: ['Files comptées', { allowed: 'Files' }],
   remakeSeconds: 'Durée minimale (s) : en dessous, remake ignoré',
   team: ['Équipe', { size: 'Taille de l\'équipe', pcAccess: 'Accès au PC' }],
-  capture: ['Captures', { placementGames: 'Parties de placement (chaque victoire = capture)', lpStep: 'Classée : une capture tous les … LP', winsStep: 'Hors classée : une capture toutes les … victoires', wheelWeighting: 'Pondération de la roue', wheelPool: 'Contenu de la roue', wheelSize: 'Taille de la roue (champions)', lostOnDefeat: 'Pas de capture si la partie est perdue' }],
-  drops: ['Drops par kill', { enabled: 'Activés', base: 'Chance au 1er kill', perExtraKill: 'Bonus par kill supplémentaire', max: 'Chance maximale', onDefeat: 'Possibles en défaite' }],
+  capture: ['Captures', { lpStep: 'Classée : une roulette tous les … LP au lieu des victoires (0 : désactivé)', wheelWeighting: 'Pondération de la roue', wheelPool: 'Contenu de la roue', wheelSize: 'Taille de la roue (champions)' }],
+  drops: ['Drops par kill', { enabled: 'Activés', base: 'Chance au 1er kill sur un champion', perExtraKill: 'En plus à chaque nouveau kill sur lui', max: 'Chance maximale d\'un kill', onDefeat: 'Possibles en défaite' }],
   shiny: ['Shiny', { chance: 'Chance de shiny' }],
   death: ['Mort', { onDefeat: 'Défaite = mort du champion joué' }],
   voidGames: ['Parties à vide', { penaltyKillRandom: 'Pénalité : un champion de l\'équipe meurt au hasard' }],
@@ -1109,9 +1126,9 @@ const LABELS = {
   build: ['Build hérité', { inherit: 'Un champion capturé arrive avec le build de l\'adversaire', forcedFirstGame: '1re partie : objets imposés', bonusXp: 'Bonus d\'XP si respecté' }],
   pension: ['Pension', { enabled: 'Activée', slots: 'Places', levelEvery: '+1 niveau toutes les … parties', eggEvery: 'Œuf toutes les … parties (à deux)' }],
   events: ['Events aléatoires', { enabled: 'Activés', chance: 'Chance après chaque partie', pool: 'Events possibles' }],
-  world: ['World Events', { enabled: 'Activés', chance: 'Chance après chaque partie', minTeam: 'Champions nécessaires dans l\'équipe', smallWithin: 'Entre deux World Events : un petit event, garanti en … parties', pool: 'Events possibles' }],
+  world: ['World Events', { enabled: 'Activés', chance: 'Chance après chaque partie', minTeam: 'Champions vivants nécessaires', smallWithin: 'Entre deux World Events : un petit event, garanti en … parties', pool: 'Events possibles' }],
   multiplayer: ['Multijoueur', { exclusive: 'Captures exclusives (un champion par salon)', soulLink: 'Lien d\'âme' }],
-  auto: ['Automatisation', { spinWheel: 'La roue tourne toute seule', spinDelay: 'Délai avant la roue (s)' }],
+  auto: ['Automatisation', { spinWheel: 'La roue tourne toute seule', spinDelay: 'Délai une fois revenu sur NuzLoL (s)' }],
   hardcore: 'Mode Hardcore',
   legendary: ['Légendaires', { enabled: 'Réservés aux World Events' }],
   classes: ['Faiblesses de classe', { enabled: 'Activées', xpPerEffectiveKill: 'XP par kill super efficace' }],
@@ -1133,12 +1150,25 @@ function field(path, val) {
   if (typeof val === 'number') return `<input type="number" step="any" data-rule="${id}" value="${val}">`;
   return `<input data-rule="${id}" value="${esc(val)}">`;
 }
+// le rythme de la roulette a son propre panneau, en tête de l'onglet
+const PACE = new Set(['capture.placementGames', 'capture.winsStep', 'capture.lostOnDefeat']);
+function pacePanel(r, locked) {
+  const c = r.capture; const off = locked ? 'disabled' : '';
+  const step = (k, min, max, title, text) => `<div class="pace-row"><div class="grow"><b>${title}</b><span class="muted small">${text}</span></div>
+    <div class="stepper"><button type="button" data-action="pace" data-k="${k}" data-v="${c[k] - 1}" aria-label="Moins" ${locked || c[k] <= min ? 'disabled' : ''}>−</button><output>${c[k]}</output><button type="button" data-action="pace" data-k="${k}" data-v="${c[k] + 1}" aria-label="Plus" ${locked || c[k] >= max ? 'disabled' : ''}>+</button></div></div>`;
+  return `<div class="panel pace"><h2>Rythme de la roulette</h2>
+    <p class="muted">${locked ? 'L\'hôte du salon fixe ce rythme.' : 'Le changement s\'applique tout de suite à ta run.'}</p>
+    ${step('winsStep', 1, 20, 'Victoires pour une roulette', c.lpStep > 0 ? 'Hors classée. En classée, c\'est un palier de LP, à régler plus bas dans Captures.' : 'Dans toutes les files, classée comprise.')}
+    ${step('placementGames', 0, 20, 'Premières parties avec roulette', 'Au début de la run, chacune de ces parties donne une roulette.')}
+    <div class="pace-row"><div class="grow"><b>Même en cas de défaite</b><span class="muted small">Pour ces premières parties. La roue tourne avant la mort du champion, donc la run continue.</span></div>
+      <label class="switch"><input type="checkbox" data-pace="lostOnDefeat" aria-label="Même en cas de défaite" ${c.lostOnDefeat ? '' : 'checked'} ${off}><span></span></label></div></div>`;
+}
 function rulesForm(rules) {
   return Object.entries(rules).map(([k, v]) => {
     const lab = LABELS[k];
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       const [title, sub] = lab || [k, {}];
-      return `<fieldset><legend>${esc(title)}</legend>${Object.entries(v).map(([k2, v2]) => `<label><span>${esc(sub[k2] || k2)}</span><span class="row">${field([k, k2], v2)}</span></label>`).join('')}</fieldset>`;
+      return `<fieldset><legend>${esc(title)}</legend>${Object.entries(v).filter(([k2]) => !PACE.has(`${k}.${k2}`)).map(([k2, v2]) => `<label><span>${esc(sub[k2] || k2)}</span><span class="row">${field([k, k2], v2)}</span></label>`).join('')}</fieldset>`;
     }
     return `<fieldset><legend>Divers</legend><label><span>${esc(lab || k)}</span>${field([k], v)}</label></fieldset>`;
   }).join('');
@@ -1164,17 +1194,21 @@ function worldRulesView(r) {
   const on = Object.entries(S.worlds).filter(([k, x]) => !x.draft && !x.small && w.pool.includes(k)); const sm = r.events.pool.length;
   return `<div class="panel wrules"><h2>Quand arrive un World Event ?</h2>
     <p><b>${pc(w.chance)} de chances après chaque partie</b>, dès que tout ceci est réuni :</p>
-    <ul><li>tu as au moins ${w.minTeam} champions dans l'équipe ;</li><li>aucun World Event n'est en cours ;</li><li>un petit event est tombé depuis le dernier World Event. S'il se fait attendre, il est garanti au bout de ${w.smallWithin} parties.</li></ul>
+    <ul><li>tu as au moins ${w.minTeam} champions vivants ;</li><li>aucun World Event n'est en cours ;</li><li>un petit event est tombé depuis le dernier World Event. S'il se fait attendre, il est garanti au bout de ${w.smallWithin} parties.</li></ul>
     <p>Les World Events possibles ont la même chance d'être tirés, et un event déjà vu laisse passer les autres d'abord.</p>
     <div class="wrl">${on.map(([k, x]) => `<div style="--wc:${WORLD_THEMES[k].color}">${bossSvg(k)}<div><b>${esc(x.name)}</b><span>${esc(x.boss)}. ${x.when ? `Demande ${esc(x.when)}.` : 'Sans autre condition.'}</span></div></div>`).join('')}</div>
-    <p>Petits events : ${pc(r.events.chance)} de chances après chaque partie, ${r.events.pool.includes('market') ? `dont le Marché de Tahm Kench (1 petit event sur ${sm}, avec ${w.minTeam} champions dans l'équipe)` : 'sans le Marché'}.</p></div>`;
+    <p>Petits events : ${pc(r.events.chance)} de chances après chaque partie, ${r.events.pool.includes('market') ? `dont le Marché de Tahm Kench (1 petit event sur ${sm}, sans condition)` : 'sans le Marché'}.</p></div>`;
 }
 function rulesView() {
   const R = S.room; const locked = R && R.host !== R.me; const u = S.update || {};
-  return `${worldRulesView(S.run.rules)}<div class="panel rules"><h2>Règles de la run</h2>
-    <p class="muted">Valeurs par défaut tirées des lives de Splinter. ${locked ? 'Tu es dans un salon : c\'est l\'hôte qui fixe les règles.' : 'Modifiables à tout moment ; en salon, l\'hôte les partage avec tout le monde.'}</p>
+  return `${pacePanel(S.run.rules, locked)}${worldRulesView(S.run.rules)}<div class="panel rules"><h2>Règles de la run</h2>
+    <p class="muted">Valeurs par défaut inspirées des lives de Splinter. ${locked ? 'Tu es dans un salon : c\'est l\'hôte qui fixe les règles.' : 'Modifiables à tout moment ; en salon, l\'hôte les partage avec tout le monde.'}</p>
     <form id="rulesForm">${rulesForm(S.run.rules)}${locked ? '' : '<div class="row"><button class="primary" type="submit">Enregistrer</button><button type="button" data-action="rulesReset">Valeurs par défaut</button></div>'}</form></div>
     ${locked ? '' : `<div class="panel"><h2>Préréglages</h2><div class="presets">${Object.entries(S.presets || {}).map(([k, p]) => `<button class="preset ${k === 'hardcore' && S.run.rules.hardcore ? 'on' : ''}" data-action="preset" data-p="${k}"><b>${k === 'hardcore' ? '💀 ' : k === 'chill' ? '🌿 ' : '🎮 '}${esc(p.name)}</b><span class="muted small">${esc(p.text)}</span></button>`).join('')}</div></div>`}
+    <div class="panel"><h2>Import dans LoL</h2>
+      <p class="muted">Le build d'un champion part tout seul dans le client. Tes propres pages de runes et ensembles d'objets ne sont jamais modifiés. En Partie rapide, il n'y a pas de sélection : clique sur « Importer dans LoL » dans la fiche, puis choisis la page NuzLoL avant de lancer la file.</p>
+      <div class="row" style="gap:22px"><label class="switch"><input type="checkbox" data-import="runes" ${S.settings?.runes ? 'checked' : ''}><span></span><b>Runes au verrouillage</b></label>
+      <label class="switch"><input type="checkbox" data-import="build" ${S.settings?.build ? 'checked' : ''}><span></span><b>Build dans la boutique</b></label></div></div>
     <div class="panel"><h2>Discord</h2>
       <p class="muted">Envoie automatiquement tes captures, morts, évolutions, badges et succès dans un salon Discord. Sur Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook › Copier l'URL. L'adresse reste sur ton PC, elle n'est jamais partagée au salon NuzLoL.</p>
       <form id="discordForm" class="row priv"><input name="discord" class="grow" placeholder="${S.settings?.discord ? esc(S.settings.discord) : 'https://discord.com/api/webhooks/…'}" autocomplete="off"><button type="submit">Enregistrer</button>${S.settings?.discord ? '<button type="button" data-action="discordTest">Tester</button><button type="button" data-action="discordOff">Déconnecter</button>' : ''}</form></div>
@@ -1224,7 +1258,7 @@ function renderDetail() {
   const run = S.run; const maxLv = capOf(c);
   const pct = c.level >= maxLv ? 100 : Math.round(100 * c.xp / S.xpTable[c.level - 1]);
   const b = c.build; const ch = champs[c.key] || {};
-  const forced = run.rules.build.forcedFirstGame;
+  const mustBuild = c.buildFirstGameDone ? [] : (b?.items || []).filter((i) => i.legendary !== false).slice(0, run.rules.build.forcedFirstGame); // comme le moteur : les bottes ne comptent pas
   const winrate = c.games ? Math.round(100 * c.wins / c.games) : 0;
   const acc = c.stage >= 2 ? '#f5c542' : c.stage ? '#60a5fa' : '#34d399';
   const nextLv = Object.keys(S.rewards).map(Number).find((lv) => lv > c.level);
@@ -1250,13 +1284,14 @@ function renderDetail() {
       <div class="dsec dbuild" style="--sc:#a78bfa"><h3><em>${ico('shield')}</em>Build</h3>
       ${b && (b.items?.length || b.runes) ? `
         ${b.runes?.keystone ? `<div class="runes"><span class="ks">✦ ${esc(b.runes.keystone)}</span><span>${esc(b.runes.primary || '')}</span><span>${esc(b.runes.secondary || '')}</span></div>` : ''}
-        <div class="items">${(b.items || []).map((i, n) => `<div class="it ${n < forced && !c.buildFirstGameDone && i.legendary !== false ? 'forced' : ''}" title="${esc(i.name || i.id)}"><img src="${itemImg(i.id)}" alt=""><span>${esc(i.name || i.id)}</span></div>`).join('')}</div>`
-        : '<div class="muted">Aucun build hérité (starter, œuf ou partie sans données).</div>'}</div>
+        <div class="items">${(b.items || []).map((i) => `<div class="it ${mustBuild.includes(i) ? 'forced' : ''}" title="${esc(i.name || i.id)}"><img src="${itemImg(i.id)}" alt=""><span>${esc(i.name || i.id)}</span></div>`).join('')}</div>
+        <div class="row" style="margin-top:8px">${b.from ? `<span class="muted small priv">Build de ${esc(b.from)}</span>` : ''}<span class="grow"></span>${S.lol.connected && !['dead', 'gone'].includes(c.status) ? `<button class="small" data-action="lolImport" data-key="${esc(c.key)}">Importer dans LoL</button>` : ''}</div>`
+        : `<div class="row"><span class="muted grow">Pas encore de build (starter, œuf ou partie sans données).${run.bag.buildDisc > 0 ? '' : ' Une Capsule Technique peut lui en débloquer un.'}</span>${run.bag.buildDisc > 0 && run.status === 'active' && !c.fallen && ['team', 'pc', 'pension'].includes(c.status) ? `<button class="small gold" data-action="discOn" data-key="${esc(c.key)}" ${lockAttr()}>${itemIco('buildDisc')} Débloquer son build (${run.bag.buildDisc})</button>` : ''}</div>`}</div>
       ${(c.ribbons || []).length ? `<div class="dsec" style="--sc:#f5c542"><h3><em>${ico('ribbon')}</em>Rubans</h3><div class="row">${c.ribbons.map((r) => `<span class="ribbon" style="--rc:${RIB_COL[r.replace('Ruban ', '')] || '#a855f7'}">${ico('ribbon')} ${esc(r)}</span>`).join('')}</div></div>` : ''}
       <div class="dsec" style="--sc:#60a5fa"><h3><em>${ico('star')}</em>Récompenses de niveau</h3><div class="rewards rw5">${rewardTrack(c, nextLv)}</div></div>
       ${c.status === 'dead' ? `<div class="dsec" style="--sc:#ef4444"><h3><em>${ico('grave')}</em>Épitaphe</h3><div>${c.epitaph ? `« ${esc(c.epitaph)} »` : '<span class="muted">Aucune.</span>'}</div></div>` : ''}
       ${moveButtons(c)}<div class="row" style="margin-top:16px">${c.status === 'dead' ? `<button class="small" data-action="epitaph" data-key="${esc(c.key)}">🪦 Épitaphe</button>` : ''}
-        ${run.bag.candy > 0 && ['team', 'pc', 'pension'].includes(c.status) && c.level < maxLv && !(c.ice > 0) ? `<button class="small gold" data-action="candyOn" data-key="${esc(c.key)}">🍬 Super Bonbon (${run.bag.candy})</button>` : ''}</div>
+        ${run.bag.candy > 0 && !c.fallen && ['team', 'pc', 'pension'].includes(c.status) && c.level < maxLv && !(c.ice > 0) ? `<button class="small gold" data-action="candyOn" data-key="${esc(c.key)}" ${lockAttr()}>🍬 Super Bonbon (${run.bag.candy})</button>` : ''}</div>
     </div></div>`;
   // ne réécrit la fiche que si son contenu change, et sans rejouer l'animation d'ouverture
   if (m._html === html) return;
@@ -1264,8 +1299,9 @@ function renderDetail() {
   m.innerHTML = html; m._html = html; m._key = detailKey;
   if (again) { const bx = m.querySelector('.box'); bx.classList.add('noanim'); bx.scrollTop = sc; }
 }
+const lockAttr = () => (S.itemsLocked ? 'disabled title="Pas d\'objet pendant une partie"' : '');
 function detailExtras(c) {
-  const run = S.run; const alive = ['team', 'pc', 'pension'].includes(c.status);
+  const run = S.run; const alive = !c.fallen && ['team', 'pc', 'pension'].includes(c.status);
   const held = c.held ? S.items[c.held] : null;
   const heldOpts = Object.entries(S.items).filter(([k, it]) => it.held && run.bag[k] > 0);
   const tags = champs[c.key]?.tags || [];
@@ -1273,8 +1309,8 @@ function detailExtras(c) {
   const weak = Object.entries(S.classBeats || {}).filter(([, v]) => tags.some((t) => v.includes(t))).map(([k]) => k);
   const chip = (t) => `<span class="role" style="--rc:${ROLE_COL[t] || '#475569'}">${esc(S.classFr?.[t] || t)}</span>`;
   return `<div class="dgrid2">
-    <div class="dsec heldsec" style="--sc:#34d399"><h3><em>${ico('bag')}</em>Objet tenu</h3>${!held && !(alive && run.status === 'active' && heldOpts.length) ? '<div class="heldnone">Aucun</div>' : ''}${held ? `<div class="heldbox"><span class="hico" data-tip="${esc(c.held)}">${itemIco(c.held, held.icon)}</span><div class="grow"><b>${esc(held.name)}</b><div class="muted small">${esc(held.text)}</div></div>${alive && run.status === 'active' ? `<button class="small" data-action="unequip" data-key="${esc(c.key)}">Retirer</button>` : ''}</div>` : ''}
-      ${alive && run.status === 'active' && heldOpts.length ? `<div class="row" style="margin-top:8px">${heldOpts.map(([k, it]) => `<button class="small" data-tip="${k}" data-action="equip" data-item="${k}" data-key="${esc(c.key)}">${itemIco(k, it.icon)} Donner ${esc(it.name)} (${run.bag[k]})</button>`).join('')}</div>` : ''}</div>
+    <div class="dsec heldsec" style="--sc:#34d399"><h3><em>${ico('bag')}</em>Objet tenu</h3>${!held && !(alive && run.status === 'active' && heldOpts.length) ? '<div class="heldnone">Aucun</div>' : ''}${held ? `<div class="heldbox"><span class="hico" data-tip="${esc(c.held)}">${itemIco(c.held, held.icon)}</span><div class="grow"><b>${esc(held.name)}</b><div class="muted small">${esc(held.text)}</div></div>${alive && run.status === 'active' ? `<button class="small" data-action="unequip" data-key="${esc(c.key)}" ${lockAttr()}>Retirer</button>` : ''}</div>` : ''}
+      ${alive && run.status === 'active' && heldOpts.length ? `<div class="row" style="margin-top:8px">${heldOpts.map(([k, it]) => `<button class="small" data-tip="${k}" data-action="equip" data-item="${k}" data-key="${esc(c.key)}" ${lockAttr()}>${itemIco(k, it.icon)} Donner ${esc(it.name)} (${run.bag[k]})</button>`).join('')}</div>` : ''}</div>
     ${run.rules.classes?.enabled !== false && tags.length ? `<div class="dsec" style="--sc:#fb923c"><h3><em>${ico('swords')}</em>Faiblesses de classe</h3>
       <div class="small"><span class="muted">Super efficace contre</span> ${beats.map(chip).join(' ') || '—'}</div>
       <div class="small" style="margin-top:6px"><span class="muted">Craint</span> ${weak.map(chip).join(' ') || '—'}</div>
@@ -1332,14 +1368,14 @@ function renderDev() {
     <section><h4>Partie</h4><div class="row">
       <button data-action="devGame" data-win="1">🏆 Victoire</button><button data-action="devGame" data-win="0">💀 Défaite</button>
       <label class="small">Kills <input id="devKills" type="number" min="0" max="30" value="${esc(kills)}" style="width:60px"></label></div>
-      <div class="row"><button class="small" data-action="devLive">🔴 Simuler « en partie »</button><button class="small" data-action="devLiveKill">⚔ Kill en direct</button><button class="small" data-action="devLiveOff">Fin de simu</button></div>
+      <div class="row"><button class="small" data-action="devLive">🔴 Simuler « en partie »</button><button class="small" data-action="devLiveKill">⚔ Kill en direct</button><button class="small" data-action="devLiveCatch">Bandeau de capture</button><button class="small" data-action="devLiveOff">Fin de simu</button></div>
       <div class="muted small">Après une simu « en partie », Victoire ou Défaite reprend les kills faits en direct.</div></section>
     <section><h4>Champion</h4><select id="devChamp">${mine.map((c) => `<option value="${esc(c.key)}" ${c.key === sel ? 'selected' : ''}>${esc(cname(c.key))} · ${esc(STATUS_FR[c.status])} · niv. ${c.level}</option>`).join('')}</select>
       <div class="row"><button class="small" data-action="devC" data-a="kill">☠ Tuer</button><button class="small" data-action="devC" data-a="revive">✚ Ressusciter</button><button class="small" data-action="devC" data-a="levelUp">⬆ +1 niveau</button><button class="small" data-action="devC" data-a="xp" data-n="60">+60 XP</button>
       <button class="small" data-action="devC" data-a="shiny">✨ Shiny</button><button class="small" data-action="devC" data-a="neglect">😠 Négliger</button><button class="small" data-action="devC" data-a="rest">😴 Fatigue</button><button class="small" data-action="devC" data-a="remove">🗑 Retirer</button><button class="small" data-action="devPick">🎯 Le sélectionner</button></div>
       <div class="row"><button class="small" data-action="devC" data-a="ticket">🎟 +1 Ticket skin</button>${(() => { const k = sel || mine[0]?.key; const sk = k ? skinCache[k] : null; if (k && !sk) loadSkins(k); return !sk ? '<span class="muted small">Skins en chargement…</span>' : !sk.length ? '<span class="muted small">Liste de skins indisponible</span>' : `<select id="devSkin">${sk.map((x) => `<option value="${x.num}">${esc(x.name)}${run.champions[k]?.skins?.includes(x.num) ? ' ✓' : ''}</option>`).join('')}</select><button class="small" data-action="devSkin">🎨 Donner ce skin</button>`; })()}</div></section>
     <section><h4>Ajouter un champion</h4><div class="row"><select id="devAdd">${others.map((c) => `<option value="${esc(c.key)}" ${c.key === selAdd ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select><button class="small" data-action="devAdd">Ajouter</button><button class="small" data-action="devAdd" data-shiny="1">Ajouter ✨</button></div></section>
-    <section><h4>Rang</h4><div class="row"><button class="small" data-action="devRank" data-lp="-400">−1 rang</button><button class="small" data-action="devRank" data-lp="-100">−100 LP</button><button class="small" data-action="devRank" data-lp="100">+100 LP</button><button class="small" data-action="devRank" data-lp="400">+1 rang</button></div></section>
+    <section><h4>Rang</h4><div class="row"><button class="small" data-action="devWins" data-n="-1">−1 victoire</button><button class="small" data-action="devWins" data-n="1">+1 victoire</button><button class="small" data-action="devWins" data-n="5">+5 victoires</button></div><div class="row"><button class="small" data-action="devRank" data-lp="-400">−1 rang</button><button class="small" data-action="devRank" data-lp="-100">−100 LP</button><button class="small" data-action="devRank" data-lp="100">+100 LP</button><button class="small" data-action="devRank" data-lp="400">+1 rang</button></div></section>
     <section><h4>Events</h4><div class="row">${Object.entries(S.events).map(([k, n]) => `<button class="small" data-action="devEvent" data-type="${k}">${esc(n)}</button>`).join('')}<button class="small" data-action="devD" data-a="clearEvent">Annuler l'event</button></div></section>
     <section><h4>Objets</h4><div class="row">${Object.entries(S.items).map(([k, it]) => `<button class="small" data-action="devGive" data-item="${k}">${itemIco(k, it.icon)} +1 ${esc(it.name)}</button>`).join('')}</div></section>
     <section><h4>Divers</h4><div class="row"><button class="small" data-action="devD" data-a="wheel">🎡 Roue de test</button><button class="small" data-action="devD" data-a="pc">🏥 Ouvrir/fermer le PC</button><button class="small" data-action="devD" data-a="arenaWin">🏟 Valider l'arène</button><button class="small" data-action="devRival" data-lp="200">🏃 Rival +200</button><button class="small" data-action="devRival" data-lp="-200">Rival −200</button><button class="small" data-action="devJoker">🃏 Roue joker</button><button class="small" data-action="devDexReset">📕 Reset mon Pokédex</button></div></section></fieldset>
@@ -1536,13 +1572,13 @@ function toast(title, key, kind = '', sub = '') {
 // Chaque évolution change le splash du champion : skin du milieu à ★, le plus récent à ★★.
 const skinCache = JSON.parse(localStorage.getItem('nuzlol-skins2') || '{}');
 const skinLoading = new Set();
-function skinFor(key, stage) {
+function skinFor(key, stage, skins = S?.run?.champions?.[key]?.skins) {
   if (!stage) return null;
   const sk = skinCache[key];
   if (!sk) { loadSkins(key); return null; }
   if (sk.length < 2) return null;
   // jamais deux fois le même skin : on saute ceux déjà gagnés au ticket, et ★★ ne reprend pas celui de ★
-  const owned = new Set(S?.run?.champions?.[key]?.skins || []);
+  const owned = new Set(skins || []);
   let i1 = Math.max(1, Math.floor((sk.length - 1) / 2)); while (i1 < sk.length && owned.has(sk[i1].num)) i1++;
   const s1 = sk[i1] || null;
   if (stage < 2) return s1;
@@ -1571,7 +1607,7 @@ function wheelView() {
     const tot = w.candidates.reduce((t, c) => t + c.weight, 0);
     cur = `<div class="panel wheelnext ${honorMode && run.bag.honorBall > 0 ? 'honormode' : ''}"><h2 class="wn-head"><span class="wn-title">Roue disponible</span>${run.pending.wheels.length > 1 ? `<span class="wn-count">${run.pending.wheels.length} roues en attente</span>` : ''}<span class="grow"></span><span class="wn-hint">Appuie sur <kbd>Espace</kbd> pour la lancer</span><button class="spinbtn big" data-action="wheel"><span class="sb-ball"></span><span class="sb-txt">Lancer la roue</span></button></h2>
       <div class="wcands">${w.candidates.map((c) => `<div class="wc ${c.killed ? 'killed' : ''}" ${run.bag.honorBall > 0 ? `data-action="honor" data-key="${esc(c.key)}"` : ''}><em class="wc-pick">${itemIco('honorBall', '')}Choisir</em><img src="${img(c.key)}" alt=""><b>${esc(cname(c.key))}</b><span>${Math.round((100 * c.weight) / tot)} %</span>${c.killed ? `<i class="wc-kill">${ico('kills')} tué</i>` : ''}</div>`).join('')}</div>
-      ${run.bag.honorBall > 0 ? `<div class="wn-honor">${itemIco('honorBall', '')}<span><b>Honor Ball × ${run.bag.honorBall}</b> · prends le champion que tu veux, sans tourner la roue.</span><span class="grow"></span><button class="hb-use" data-action="honorMode">${honorMode ? 'Annuler' : 'Utiliser une Honor Ball'}</button></div>` : ''}</div>`;
+      ${run.bag.honorBall > 0 ? `<div class="wn-honor">${itemIco('honorBall', '')}<span><b>Honor Ball × ${run.bag.honorBall}</b> · prends le champion que tu veux, sans tourner la roue.</span><span class="grow"></span><button class="hb-use" data-action="honorMode" ${lockAttr()}>${honorMode ? 'Annuler' : 'Utiliser une Honor Ball'}</button></div>` : ''}</div>`;
   } else cur = `<div class="panel hero"><div class="ball big spin-slow"></div><h2>Pas de roue en attente</h2><p class="muted">${esc(nextCapture(run).replace('🎯 ', ''))}.</p></div>`;
   return `${cur}
     <div class="panel"><h2>Gagnés à la roue <span class="count">${hist.length}</span></h2>${hist.length ? `<div class="grid">${hist.map((c) => card(c, { readonly: true })).join('')}</div>` : '<div class="muted">Aucun pour l\'instant.</div>'}</div>`;
@@ -1599,6 +1635,7 @@ function trainerView() {
       <div class="grow"><div class="th-title"><span class="priv">${esc(run.trainer)}</span>, <span class="gold">${esc(T.title)}</span></div>
       <div class="th-bar"><div style="width:${T.pct}%"></div></div>
       <div class="th-legend"><span>${T.from ? `Palier ${T.from}` : 'Départ'}</span><span class="grow">${T.next ? `Plus que <b>${T.next.at - T.total}</b> niveau${T.next.at - T.total > 1 ? 'x' : ''} pour devenir <b class="gold">${esc(T.next.title)}</b>` : '<b class="gold">Progression terminée, Légende !</b>'}</span><span>${T.next ? `Palier ${T.next.at}` : ''}</span></div></div></div>
+    ${profiles.editor()}
     ${casuPanel(run)}
     <div class="panel"><h2>Récompenses de dresseur</h2>${trainerSteps(T, R)}</div>
     <div class="panel superball"><h2>Niveau des Champions</h2><div class="tcontrib">${alive.map((c) => `<span class="tc ${['dead', 'gone'].includes(c.status) ? 'dead' : ''}" data-action="detail" data-key="${esc(c.key)}"><img src="${img(c.key)}" alt=""><b>${c.level}</b></span>`).join('')}</div></div>
@@ -1655,12 +1692,12 @@ function trainerSteps(T, R) {
 let casuAnim = false;
 function casuPanel(run) {
   const on = !!run.rules.casu?.enabled;
-  const sw = `<label class="switch" title="Pour les nouveaux comptes qui montent au niveau 30"><input type="checkbox" id="casuOn" ${on ? 'checked' : ''}><span></span><b>Mode Casu</b></label>`;
+  const sw = `<label class="switch" title="Pour les nouveaux comptes qui montent au niveau 30"><input type="checkbox" id="casuOn" ${on ? 'checked' : ''}><span></span><b>Montée au niveau 30</b></label>`;
   if (!on) return `<div class="casu-off">${sw}</div>`;
   const lv = run.account?.level || 0; const steps = S.casuSteps || [];
   const doneSet = new Set(run.casuDone || []);
   const anim = casuAnim; casuAnim = false;
-  return `<div class="panel casu ${anim ? 'appear' : ''}"><h2>${ico('mountain')} Montée au niveau 30 <span class="grow"></span>${sw}</h2>
+  return `<div class="panel casu ${anim ? 'appear' : ''}"><h2>${ico('mountain')} Objectifs du nouveau compte <span class="grow"></span>${sw}</h2>
     <div class="casu-lv"><b>${lv || '?'}</b><div class="grow"><div class="th-bar"><div style="width:${Math.min(100, (lv / 30) * 100)}%"></div></div></div><span>30</span></div>
     <div class="casu-steps">${steps.map((st, i) => { const ok = doneSet.has(st.lv); const lvOk = lv >= st.lv; const gOk = st.progress >= st.goal.n; const cur = !ok && steps.slice(0, i).every((p) => doneSet.has(p.lv)); return `<div class="cstep ${ok ? 'got' : cur ? 'next' : ''}">
       <div class="sdot">${ok ? ico('check') : `<b>${i + 1}</b>`}</div><div class="grow"><b>${esc(st.name)}</b>
@@ -1692,7 +1729,7 @@ async function skinMenu(key) {
   m.innerHTML = `<div class="box skinbox"><button class="close" data-action="skinClose">${ico('close')}</button>
     <div class="skhead"><span class="skico">${ico('palette')}</span><div><h2>Skins de <span class="nickfont">${esc(c.nickname || cname(key))}</span></h2><div class="muted small">${esc(cname(key))}</div></div></div>
     <div class="skcount"><div class="skc-num"><b>${got}</b><span>/ ${total}</span></div><div class="grow"><div class="skc-bar"><div style="width:${pctS}%"></div></div><div class="small muted">${got ? `${pctS} % de la collection` : 'Aucun skin obtenu pour l\'instant'}</div></div>
-      <button class="primary" data-action="skinRoll" data-key="${esc(key)}" ${c.skinTickets > 0 && S.run.status === 'active' ? '' : 'disabled'}>${ico('palette')} Ticket skin × ${c.skinTickets || 0}</button></div>
+      <button class="primary" data-action="skinRoll" data-key="${esc(key)}" ${c.skinTickets > 0 && S.run.status === 'active' && !S.itemsLocked ? '' : 'disabled'}>${ico('palette')} Ticket skin × ${c.skinTickets || 0}</button></div>
     <div class="sktiles">${tile(0, 'Classique', cur === 0 || (cur == null && !evo))}${evo ? tile('', evo.name, cur == null) : ''}${(c.skins || []).filter((n) => n !== 0).map((n) => tile(n, sk.find((x) => x.num === n)?.name || `Skin ${n}`, cur === n)).join('')}</div>
     <div class="muted small" style="text-align:center">Un ticket aux niveaux 3, 6 et 9 de chaque champion.</div></div>`;
 }
@@ -1773,19 +1810,20 @@ document.addEventListener('pointerover', (e) => {
   clearTimeout(tipTimer); $('#itemTip')?.remove(); tipEl = t;
   tipTimer = setTimeout(() => {
     const tp = t.dataset.tip; const info = tp.startsWith('info:') ? tp.slice(5).split('|') : null;
-    const it = (tp.startsWith('ach:') ? achTip(tp.slice(4)) : null) || S?.items?.[tp] || (tp.startsWith('ribbons:') ? ribbonTip(tp.slice(8)) : null) || (tp.startsWith('ribbon:') ? { name: 'Rubans', icon: '', text: tp.slice(7) } : info ? { name: info[0], text: info.slice(1).join('|'), info: true } : null); if (!it || !t.isConnected) return;
+    const it = (tp.startsWith('ach:') ? achTip(tp.slice(4)) : null) || S?.items?.[tp] || (tp.startsWith('rival:') ? rivals.tip(tp.slice(6)) : null) || (tp.startsWith('ribbons:') ? ribbonTip(tp.slice(8)) : null) || (tp.startsWith('ribbon:') ? { name: 'Rubans', icon: '', text: tp.slice(7) } : info ? { name: info[0], text: info.slice(1).join('|'), info: true } : null); if (!it || !t.isConnected) return;
     const r = t.getBoundingClientRect();
     const d = document.createElement('div'); d.id = 'itemTip';
     const mt = t.dataset.mtip; if (mt) d.className = `mtip ${mt}`; // World Event : bulle prise dans la brume
     if (it.ribbons) d.classList.add('rtip');
     const wc = it.wc || (mt === 'term' && t.closest('.we')?.style.getPropertyValue('--wc')); if (wc) { d.style.setProperty('--wc', wc); d.classList.add('we'); }
-    if (it.ribbons || it.wc) d.innerHTML = it.html; else d.innerHTML = `<div class="tiph">${it.info ? '' : itemIco(t.dataset.tip, it.icon)}<b>${esc(it.name)}</b>${it.rarity ? `<span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(cap(it.rarity))}</span>` : ''}</div><div>${esc(it.text)}</div>`;
+    if (it.rival) d.classList.add('rvtip');
+    if (it.html) d.innerHTML = it.html; else d.innerHTML = `<div class="tiph">${it.info ? '' : itemIco(t.dataset.tip, it.icon)}<b>${esc(it.name)}</b>${it.rarity ? `<span class="tag rar-${it.rarity === 'peu commun' ? 'uc' : 'c'}">${esc(cap(it.rarity))}</span>` : ''}</div><div>${esc(it.text)}</div>`;
     if (mt) d.insertAdjacentHTML('afterbegin', '<div class="mfx"><i></i><i></i></div>');
     document.body.append(d);
     const w = d.offsetWidth; d.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`; d.style.top = `${r.top - d.offsetHeight - 10}px`;
-    if (r.top - d.offsetHeight - 10 < 8) d.style.top = `${r.bottom + 10}px`;
+    if (it.rival || r.top - d.offsetHeight - 10 < 8) d.style.top = `${r.bottom + 10}px`;
     (it.wc ? () => sfx.we(it.type, 'page') : mt === 'bad' ? sfx.whisper : mt === 'term' ? sfx.vwip : mt ? sfx.isolde : sfx.vwip)();
-  }, t.dataset.mtip === 'term' ? 40 : t.dataset.mtip ? 180 : 500);
+  }, t.dataset.mtip === 'term' ? 40 : t.dataset.mtip ? 180 : t.dataset.tip.startsWith('rival:') ? 120 : 500);
 });
 document.addEventListener('pointerout', (e) => {
   if (!tipEl || tipEl.contains(e.relatedTarget)) return;
@@ -1898,7 +1936,7 @@ const TUTO = [
   { t: 'Bienvenue dans NuzLoL', x: 'Le Nuzlocke de Splinter, branché sur ton client League of Legends. Laisse l\'app ouverte pendant que tu joues : elle suit tout toute seule.', tab: null },
   { t: 'Ton équipe', x: 'Tu ne peux jouer que les champions de ton équipe. Une défaite = le champion meurt (sauf s\'il tient une Ceinture Force).', tab: 'team' },
   { t: 'La roulette', x: 'Les parties de capture font tourner une roue de 12 champions. Ceux que tu as tués ont plus de chances. Appuie sur Espace pour la lancer.', tab: 'wheel' },
-  { t: 'L\'aventure', x: 'Ton rang est une montagne. Chaque nouveau rang ouvre une arène : réussis son défi pour gagner le badge. Un rival grimpe en même temps que toi.', tab: 'mountain' },
+  { t: 'L\'aventure', x: 'Chaque victoire te fait grimper la montagne, et le slider du haut la branche sur ton rang. Chaque nouveau camp ouvre une arène : réussis son défi pour gagner le badge. Un rival grimpe en même temps que toi.', tab: 'mountain' },
   { t: 'Dresseur et objets', x: 'Les niveaux de tous tes champions s\'additionnent : chaque palier débloque une récompense. Les objets tenus s\'équipent depuis le Sac.', tab: 'trainer' },
   { t: 'À plusieurs', x: 'Crée un salon dans Multijoueur : équipes en direct, captures exclusives, lien d\'âme et échanges. Bonne run !', tab: 'multi' },
 ];
@@ -1933,12 +1971,21 @@ const arrival = createArrival({ mount: () => { if (onScreen?.stage === 'out') on
 const mist = createMist({ terms: () => S.worlds.mist.terms, play: arrival.play, champId: (k) => champs[k]?.id, trophies: (t) => worlds.trophies(t), busy: () => cine.some((x) => x.rank === RANK.world) || onScreen?.rank === RANK.world, esc, img, cname, cine: overlayCine, sfx, burst, showWheel, toast, state: () => S.run });
 const itemUse = createItemUse({ S: () => S, esc, cname, capOf, card, byStatus, api, sfx, toast, go: (t) => { tab = t; location.hash = t; render(); } });
 const worlds = createWorlds({ play: arrival.play, visit: () => goEvent(), esc, img, cname, champId: (k) => champs[k]?.id, cine: overlayCine, sfx, burst, toast, api, S: () => S });
+// fiche d'un rival, au-dessus de son personnage sur la montagne
+const rivals = createRivals({ S: () => S, esc, ico, img, cname, tiers: TIER_COLORS, shinyMark: PLAT, loadSkins, art: (key, num) => `${DD}/img/champion/loading/${encodeURIComponent(key)}_${num}.jpg`,
+  skinNum: (c) => c.skin ?? skinFor(c.key, c.stage, c.skins)?.num ?? 0, skinName: (key, num) => (num ? skinCache[key]?.find((x) => x.num === num)?.name : 'Classique') });
+// skins possédés : le classique, ceux des évolutions atteintes et ceux gagnés au ticket
+const ownedSkins = (c) => [...new Set([0, ...(c.stage ? [skinFor(c.key, 1, c.skins)?.num] : []), ...(c.stage >= 2 ? [skinFor(c.key, 2, c.skins)?.num] : []), ...(c.skins || []), c.skin])].filter((n) => n != null);
+const profiles = createProfiles({ S: () => S, esc, ico, img, cname, tiers: TIER_COLORS, shinyMark: PLAT, loadSkins, ownedSkins, statusFr, render: () => render(), leaderboard, trades: tradesPanel, chips: titleChips,
+  art: (key, num) => `${DD}/img/champion/loading/${encodeURIComponent(key)}_${num}.jpg`, splash: (key, num) => `${DD}/img/champion/splash/${encodeURIComponent(key)}_${num}.jpg`,
+  skinNum: (c) => c.skin ?? skinFor(c.key, c.stage, c.skins)?.num ?? 0, skinName: (key, num) => (num ? skinCache[key]?.find((x) => x.num === num)?.name : 'Classique'),
+  titleOf: (lv) => [...(S.trainerRewards || [])].reverse().find((r) => lv >= r.at)?.title || 'Débutant' });
 // le patchnote passe en dernier : après l'intro, le tutoriel, les animations, les surnoms et les décisions d'event
 const BUSY = '#intro, #weStage, #tuto, #weTuto, #weAsk, #useBar, .modal, .catch, .cine, .trophypop, .pop:not(.hidden), #toasts .toast';
 const patchnote = createPatchnote({ esc, sfx, S: () => S, onClose: () => checkNick(), calm: () => {
   const run = S?.run; if (!run || run.status === 'starter' || !localStorage.getItem('nuzlol-intro') || !localStorage.getItem('nuzlol-tuto2')) return false;
   if (cineBusy || cine.length || wheelOpen || askReady || pointerHeld || document.hidden || ['ReadyCheck', 'ChampSelect', 'GameStart', 'InProgress', 'Reconnect'].includes(S.lol.phase)) return false;
-  if (run.status === 'active' && run.rules.auto.spinWheel && run.pending.wheels.length && !(run.bag.honorBall > 0)) return false; // une roue va tourner toute seule
+  if (wheelWaits()) return false; // une roue va tourner toute seule
   return !document.querySelector(BUSY) && !document.activeElement?.matches('input, textarea, select');
 } });
 async function sashAnim(key) {
@@ -2038,6 +2085,7 @@ document.addEventListener('click', async (ev) => {
   if (tb) { sfx.click(); tab = tb.dataset.tab; location.hash = tab; render(); centerTab(true); tabAnim(); return; }
   if (ev.target.id === 'detail') { closeDetail(); return; }
   if (['skinModal', 'dexModal'].includes(ev.target.id)) { sfx.close(); ev.target.remove(); return; }
+  if (ev.target.id === 'profileModal') { sfx.close(); profiles.close(); return; }
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const a = el.dataset.action; const key = el.dataset.key;
@@ -2071,6 +2119,16 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'handItem') itemUse.start(el.dataset.item, { to: el.closest('.itemcard')?.querySelector('[data-w="w-to"]')?.value, x: ev.clientX || undefined, y: ev.clientY || undefined });
     else if (a === 'unequip') await api('/api/run/item', { item: 'unequip', key });
     else if (a === 'tradeAnswer') await api('/api/trade/answer', { id: el.dataset.id, accept: el.dataset.ok === '1' });
+    else if (a === 'rivalCard') { sfx.close(); rivals.close(); }
+    else if (a === 'profile') { if (profiles.show(el.dataset.id)) sfx.open(); }
+    else if (a === 'profileClose') { sfx.close(); profiles.close(); }
+    else if (a === 'profileMine') { profiles.close(); tab = 'trainer'; location.hash = tab; profiles.toggleEdit(true); }
+    else if (a === 'profileEdit') { sfx.open(); profiles.toggleEdit(); }
+    else if (a === 'profileChamp') profiles.pickChamp(key);
+    else if (a === 'profilePic') { if (S.run.favorite !== key) { await api('/api/run/favorite', { key }); sfx.shling(); } }
+    else if (a === 'profileBg') { await api('/api/run/backdrop', { key, num: Number(el.dataset.num) }); sfx.item(); }
+    else if (a === 'profileBgReset') { await api('/api/run/backdrop', { key: null }); sfx.close(); }
+    else if (a === 'roomCopy') { await navigator.clipboard.writeText(el.dataset.text); sfx.item(); toast('Invitation copiée', null, 'gold', 'Envoie-la à tes amis : il leur suffit de la coller dans Multijoueur.'); }
     else if (a === 'rivalPick') rivalPicker();
     else if (a === 'rivalClose') $('#rivalModal')?.remove();
     else if (a === 'rivalToggle') { const p = el.dataset.p; if (rivalSel.has(p)) rivalSel.delete(p); else if (rivalSel.size < 2) rivalSel.add(p); else { sfx.warn(); toast('Deux rivaux maximum', null, 'death'); } sfx.click(); const q = $('#rivalSearch')?.value; rivalPicker.draw(); if (q) { $('#rivalSearch').value = q; $('#rivalSearch').dispatchEvent(new Event('input')); } }
@@ -2100,7 +2158,12 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'closeSession') { const m = $('#sessModal'); m?.classList.add('closing'); setTimeout(() => m?.remove(), 260); }
     else if (a === 'borderless') { await api('/api/lol/borderless'); sfx.item(); toast('LoL passe en Sans bordure', null, 'gold', 'Pris en compte à la prochaine partie (ou relance la partie en cours).'); }
     else if (a === 'fsDismiss') { sessionStorage.setItem('nuzlol-fsok', '1'); render(); }
-    else if (a === 'voxFocus') { const vx = await voxel; vx?.focus(el.dataset.id); sfx.open(); $('#voxSlot')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (a === 'voxFocus') { const vx = await voxel; vx?.focus(el.dataset.id); if (vx) rivals.open(el.dataset.id, vx); sfx.open(); $('#voxSlot')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    else if (a === 'climbMode') {
+      const ranked = !el.classList.contains('ranked'); el.classList.toggle('ranked', ranked); el.disabled = true; $('#itemTip')?.remove(); sfx.shling();
+      await new Promise((ok) => setTimeout(ok, 240)); // le curseur finit de glisser avant que la page se redessine
+      try { await api('/api/run/climb', { mode: ranked ? 'ranked' : 'wins' }); } catch (e) { render(); throw e; }
+    }
     else if (a === 'rankZoom') { zoomMeNext = true; tab = 'mountain'; location.hash = tab; render(); sfx.open(); }
     else if (a === 'favorite') { const was = S.run.favorite === key; await api('/api/run/favorite', { key }); if (was) sfx.unstar(); else sfx.shling(); toast(was ? 'Ce n\'est plus ton favori' : `${cname(key)} devient ton champion favori`, key, 'gold', 'Photo de profil et perso sur la montagne.'); }
     else if (a === 'goEvent') goEvent();
@@ -2117,16 +2180,20 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'epitaph') { const v = await askEpitaph(S.run.champions[key]); if (v != null) await api('/api/run/text', { key, field: 'epitaph', value: v }); }
     else if (a === 'skipGame') await api('/api/game/skip');
     else if (a === 'abandon') { if (await askOk('Abandonner la run ?', 'Tes champions et ta progression dans cette run seront perdus.', 'Abandonner')) await api('/api/run/abandon'); }
+    else if (a === 'pace') await api('/api/run/rules', { rules: { capture: { [el.dataset.k]: Number(el.dataset.v) } } });
     else if (a === 'rulesReset') { if (await askOk('Remettre les règles par défaut ?', '', 'Remettre')) await api('/api/run/rules', { rules: S.defaults }); }
-    else if (a === 'roomCreate' || a === 'roomJoin') {
-      const server = $('#srv').value.trim(); localStorage.setItem('nuzlol-server', server);
-      if (a === 'roomCreate') await api('/api/room/create', { server }); else await api('/api/room/join', { server, code: $('#roomCode').value });
-    } else if (a === 'roomLeave') { if (await askOk('Quitter le salon ?', '', 'Quitter')) await api('/api/room/leave'); }
+    else if (a === 'roomCreate') await api('/api/room/create', {});
+    else if (a === 'roomCreateOn') {
+      const server = $('#srv').value.trim(); if (!server) return; localStorage.setItem('nuzlol-server', server);
+      await api('/api/room/create', { server }); document.activeElement?.blur(); render();
+    } else if (a === 'roomLeave') { if (await askOk('Quitter le salon ?', S.room?.hosted ? 'Il tourne sur ton PC : tes amis le perdront quand tu fermeras NuzLoL.' : '', 'Quitter')) await api('/api/room/leave'); }
     else if (a === 'roomPushRules') { await api('/api/run/rules', { rules: S.run.rules }); toast('Règles partagées avec le salon'); }
     else if (a === 'mute') { setMuted(!isMuted()); render(); if ($('#soundPop') && !$('#soundPop').classList.contains('hidden')) soundPop(); }
     else if (a === 'soundMenu') { const p = soundPop(); p.classList.toggle('hidden'); }
     else if (a === 'soundClose') $('#soundPop')?.classList.add('hidden');
     else if (a === 'preset') { if (await askOk(`Appliquer « ${S.presets[el.dataset.p].name} » ?`, 'Les autres règles reviennent à leur valeur par défaut.', 'Appliquer')) { await api('/api/run/preset', { preset: el.dataset.p }); toast(`Préréglage ${S.presets[el.dataset.p].name} appliqué`); } }
+    else if (a === 'discOn') { el.disabled = true; el.textContent = 'Recherche d\'un build…'; try { await api('/api/run/item', { item: 'buildDisc', key }); toast(`Build débloqué pour ${cname(key)}`, key, 'gold', 'Ctrl+Z pour annuler (10 s).'); } finally { const m = $('#detail'); if (m) m._html = null; renderDetail(); } }
+    else if (a === 'lolImport') { el.disabled = true; try { await api('/api/lol/import', { key }); sfx.item(); toast(`Build de ${cname(key)} importé`, key, 'gold', 'Runes dans le client, objets dans la boutique en partie.'); } finally { el.disabled = false; } }
     else if (a === 'discordTest') { await api('/api/discord/test'); toast('Message de test envoyé sur Discord'); }
     else if (a === 'discordOff') { await api('/api/settings', { discord: '' }); toast('Discord déconnecté'); }
     else if (a === 'recap') await makeRecap();
@@ -2139,12 +2206,14 @@ document.addEventListener('click', async (ev) => {
     else if (a === 'devSkin') { await api('/api/dev', { action: 'giveSkin', key: devVal('devChamp'), n: Number($('#devSkin').value) }); sfx.item(); }
     else if (a === 'devC') await api('/api/dev', { action: el.dataset.a, key: devVal('devChamp'), n: el.dataset.n ? Number(el.dataset.n) : undefined });
     else if (a === 'devAdd') await api('/api/dev', { action: 'add', key: devVal('devAdd'), shiny: !!el.dataset.shiny });
+    else if (a === 'devWins') await api('/api/dev', { action: 'wins', n: Number(el.dataset.n) });
     else if (a === 'devRank') await api('/api/dev', { action: 'rank', lp: Number(el.dataset.lp) });
     else if (a === 'devEvent') await api('/api/dev', { action: 'event', type: el.dataset.type });
     else if (a === 'devGive') await api('/api/dev', { action: 'give', item: el.dataset.item });
     else if (a === 'devD') await api('/api/dev', { action: el.dataset.a });
     else if (a === 'devLive') await api('/api/dev/live', {});
     else if (a === 'devLiveKill') await api('/api/dev/live', { kill: true });
+    else if (a === 'devLiveCatch') await api('/api/dev/live', { catch: true });
     else if (a === 'devLiveOff') await api('/api/dev/live', { on: false });
     else if (a === 'devPick') await api('/api/dev/pick', { champion: devVal('devChamp') });
   } catch { /* déjà signalé */ }
@@ -2153,14 +2222,15 @@ document.addEventListener('click', async (ev) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F2' || (e.key === '²' && !e.target.matches('input,textarea'))) { e.preventDefault(); devOpen = !devOpen; localStorage.setItem('nuzlol-dev', devOpen ? '1' : '0'); render(); }
   if (e.key === 'Escape' && ($('#skinModal') || $('#dexModal'))) { sfx.close(); $('#skinModal')?.remove(); $('#dexModal')?.remove(); return; }
-  if (e.key === 'Escape' && detailKey) closeDetail();
+  if (e.key === 'Escape' && profiles.close()) { sfx.close(); return; }
+  if (e.key === 'Escape' && detailKey) closeDetail(); else if (e.key === 'Escape' && !$('.modal') && rivals.close()) sfx.close();
 });
 
 document.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const f = ev.target;
   try {
-    if (f.id === 'killsForm') {
+    if (f.id === 'joinForm') { await api('/api/room/join', { invite: new FormData(f).get('invite') }); document.activeElement?.blur(); render(); } else if (f.id === 'killsForm') {
       const kills = {}; new FormData(f).forEach((v, k) => { if (Number(v) > 0) kills[k] = Number(v); });
       await api('/api/game/kills', { kills });
     } else if (f.id === 'nickForm') {
@@ -2192,6 +2262,8 @@ document.addEventListener('submit', async (ev) => {
 window.addEventListener('hashchange', () => { if ($('#weStage') && location.hash !== '#mountain') { location.hash = 'mountain'; return; } tab = location.hash.slice(1) || 'mountain'; render(); });
 boot();
 // console dev : changer de champion recharge la liste de ses skins
+document.addEventListener('change', (e) => { if (e.target.dataset?.pace) api('/api/run/rules', { rules: { capture: { lostOnDefeat: !e.target.checked } } }).catch(() => { e.target.checked = !e.target.checked; }); });
+document.addEventListener('change', (e) => { const k = e.target.dataset?.import; if (k) api('/api/lol/imports', { [k]: e.target.checked }).catch(() => { e.target.checked = !e.target.checked; }); });
 document.addEventListener('change', (e) => { if (e.target.id === 'devChamp') { e.target.blur(); renderDev(); } });
 // Ctrl+Z : annule la dernière action de clic (déplacement, objet, favori, skin, surnom) pendant 10 s
 document.addEventListener('keydown', async (e) => {
