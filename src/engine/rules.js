@@ -27,9 +27,8 @@ export const DEFAULT_RULES = {
   },
   drops: {
     enabled: true,
-    base: 0.02,            // 2 % au premier kill sur un champion…
-    perExtraKill: 0.01,    // … +1 % par kill supplémentaire sur ce même champion (2, 3, 4, 5 %…)
-    max: 0.25,
+    base: 0.02,            // chaque kill sur un champion a sa propre chance de le capturer
+    max: 0.25,             // plafond pour tous les kills d'une partie sur un même champion
     onDefeat: false,       // drops possibles même en défaite
   },
   shiny: {
@@ -206,9 +205,9 @@ export const PRESETS = {
   splinter: { name: 'Splinter', text: 'Son rythme d\'origine : les 5 premières victoires, puis une roulette toutes les 3 victoires, ou tous les 100 LP en classée.', rules: { capture: { lostOnDefeat: true, winsStep: 3, lpStep: 100 } } },
   hardcore: {
     name: 'Hardcore', text: 'Drops plus rares, events plus fréquents, une partie à vide tue un champion au hasard, PC fermé hors event, XP réduite.',
-    rules: { hardcore: true, drops: { base: 0.01, perExtraKill: 0.005, max: 0.12 }, voidGames: { penaltyKillRandom: true }, events: { chance: 0.3 }, levels: { xpWin: 70 }, team: { pcAccess: 'event' }, starter: { rerolls: 0 } },
+    rules: { hardcore: true, drops: { base: 0.01, max: 0.12 }, voidGames: { penaltyKillRandom: true }, events: { chance: 0.3 }, levels: { xpWin: 70 }, team: { pcAccess: 'event' }, starter: { rerolls: 0 } },
   },
-  chill: { name: 'Détente', text: 'Pour découvrir : PC toujours ouvert, drops plus fréquents.', rules: { starter: { rerolls: 1 }, team: { pcAccess: 'always' }, drops: { base: 0.04, perExtraKill: 0.02, max: 0.35 }, levels: { xpWin: 130 } } },
+  chill: { name: 'Détente', text: 'Pour découvrir : PC toujours ouvert, drops plus fréquents.', rules: { starter: { rerolls: 1 }, team: { pcAccess: 'always' }, drops: { base: 0.04, max: 0.35 }, levels: { xpWin: 130 } } },
 };
 
 export function mergeRules(base, patch) {

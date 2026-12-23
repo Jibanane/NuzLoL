@@ -22,6 +22,7 @@ export const PATCHES = [
       'Les objets sont bloqués pendant une partie, jusqu\'à ce que son résultat soit compté.',
     ],
     better: [
+      'Chaque kill sur un champion a 2 % de chances de le capturer, pas seulement le premier.',
       'Une fois un petit event passé, chaque partie a 20 % de chances d\'amener un World Event, au lieu de 40 %.',
       'Les World Events demandent 4 champions vivants, PC compris. Tahm Kench peut venir n\'importe quand.',
       'Le préréglage Splinter garde son rythme d\'origine.',

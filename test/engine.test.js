@@ -74,11 +74,18 @@ test('partie déjà traitée refusée', () => {
   assert.throws(() => processGame(r.state, g, { ctx }), RuleError);
 });
 
-test('drops : 2 % + 1 % par kill supplémentaire', () => {
+test('drops : une run commencée perd l\'ancien bonus par kill supplémentaire', () => {
+  const s = started(); s.rules.drops.perExtraKill = 0.01;
+  const d = normalize(s).rules.drops; assert.ok(!('perExtraKill' in d)); assert.equal(d.base, 0.02);
+});
+
+test('drops : 2 % à chaque kill, un tirage par kill', () => {
   const s = started({ ...noEvents, capture: { placementGames: 0, winsStep: 99, wheelPool: 'kills' } });
   const r = processGame(s, game(s, { kills: { Garen: 4 } }), { ctx });
   const roll = r.effects.find((e) => e.type === 'dropRoll');
-  assert.ok(Math.abs(roll.chance - 0.05) < 1e-9);
+  assert.ok(Math.abs(roll.chance - (1 - 0.98 ** 4)) < 1e-9);
+  const one = processGame(s, game(s, { kills: { Garen: 1 } }), { ctx }).effects.find((e) => e.type === 'dropRoll');
+  assert.ok(Math.abs(one.chance - 0.02) < 1e-9);
 });
 
 test('obéissance : 5 parties d’affilée puis refus', () => {

@@ -381,11 +381,11 @@ function pct(run, key, n) {
   if (run.drowned?.includes(key)) return 'Carnet !';
   if (run.blade && Object.keys(S.lol.liveKills || {}).find((k) => S.lol.liveKills[k] > 0 && !run.champions[k]) === key) return 'Lame !';
   const r = run.rules.drops;
-  let p = r.base + (n - 1) * r.perExtraKill;
+  let p = r.base; // chance de chaque kill
   if (run.event?.type === 'tallGrass') p += 0.03;
   if (run.event?.type === 'superBall') p *= 2;
   if (run.boost?.superBall) p *= 2;
-  return `${Math.round(Math.min(r.max, p) * 100)} %`;
+  return `${Math.round(Math.min(r.max, 1 - (1 - Math.min(1, p)) ** n) * 100)} %`;
 }
 
 // une ligne sur le World Event en cours : ce qu'il faut savoir pendant la partie

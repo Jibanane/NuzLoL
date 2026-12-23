@@ -391,7 +391,8 @@ export function processGame(state, game, { now = Date.now(), ctx = {}, replay = 
     const flat = (ev?.type === 'tallGrass' ? 0.03 : 0) + (season?.dropFlat || 0) + (me.held === 'scopeLens' ? 0.02 : 0);
     for (const [k, nk] of Object.entries(game.kills || {})) {
       if (!nk || !catchable(k)) continue;
-      const p = Math.min(r.drops.max, (r.drops.base + (nk - 1) * r.drops.perExtraKill + flat + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult);
+      const each = Math.min(1, (r.drops.base + flat + (maxLevel ? r.levels.maxLevelDropBonus : 0)) * mult);
+      const p = Math.min(r.drops.max, 1 - (1 - each) ** nk); // un tirage par kill, résumés en un seul : au moins un réussi
       const roll = rand(s);
       effects.push({ type: 'dropRoll', key: k, chance: p, roll, success: roll < p });
       if (roll < p) {
@@ -1136,6 +1137,7 @@ export function normalize(state) {
   }
   // 2.5 : les World Events passent de 40 à 20 %, aussi pour les runs déjà commencées (sauf réglage personnalisé)
   if (!s.worldPace) { s.worldPace = true; if (s.rules.world.chance === 0.4) s.rules.world.chance = DEFAULT_RULES.world.chance; }
+  delete s.rules.drops.perExtraKill; // 2.5 : chaque kill a sa propre chance, sans bonus par kill supplémentaire
   if (s.pending && !s.pending.wheels) { s.pending.wheels = s.pending.wheel ? [s.pending.wheel] : []; delete s.pending.wheel; }
   if (s.event?.type === 'flash') s.event = null; // Éblouissement désactivé
   // v5.3 : nerf de l'XP pour les runs déjà commencées (gains par kill réduits)

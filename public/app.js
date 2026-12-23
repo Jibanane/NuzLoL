@@ -484,11 +484,11 @@ function dropPct(run, key, n) {
   if (run.drowned?.includes(key)) return 'Carnet !';
   if (run.blade && Object.keys(S.lol.liveKills || {}).find((k) => S.lol.liveKills[k] > 0 && !run.champions[k]) === key) return 'Lame !';
   const r = run.rules.drops;
-  let p = r.base + (n - 1) * r.perExtraKill;
+  let p = r.base; // chance de chaque kill
   if (run.event?.type === 'tallGrass') p += 0.03;
   if (run.event?.type === 'superBall') p *= 2;
   if (run.boost?.superBall) p *= 2;
-  return `${Math.round(Math.min(r.max, p) * 100)} %`;
+  return `${Math.round(Math.min(r.max, 1 - (1 - Math.min(1, p)) ** n) * 100)} %`;
 }
 
 function killsForm() {
@@ -966,7 +966,7 @@ function captureCard(run, l) {
     <div class="capchips">
       <span class="${wheels ? 'hot' : ''}">${ico('wheel')} ${wheels} roue${wheels > 1 ? 's' : ''} en attente</span>
       <span>${ico('dex')} ${caught} capturé${caught > 1 ? 's' : ''}</span>
-      <span>${ico('kills')} ${Math.round(r.drops.base * 100)} % de drop au 1er kill</span>
+      <span>${ico('kills')} ${Math.round(r.drops.base * 100)} % de drop par kill</span>
       ${boost ? `<span class="hot">${ico('star')} ${esc(boost)}</span>` : ''}
     </div></div>`;
 }
@@ -1100,7 +1100,7 @@ const LABELS = {
   remakeSeconds: 'Durée minimale (s) : en dessous, remake ignoré',
   team: ['Équipe', { size: 'Taille de l\'équipe', pcAccess: 'Accès au PC' }],
   capture: ['Captures', { lpStep: 'Classée : une roulette tous les … LP au lieu des victoires (0 : désactivé)', wheelWeighting: 'Pondération de la roue', wheelPool: 'Contenu de la roue', wheelSize: 'Taille de la roue (champions)' }],
-  drops: ['Drops par kill', { enabled: 'Activés', base: 'Chance au 1er kill', perExtraKill: 'Bonus par kill supplémentaire', max: 'Chance maximale', onDefeat: 'Possibles en défaite' }],
+  drops: ['Drops par kill', { enabled: 'Activés', base: 'Chance à chaque kill', max: 'Chance maximale par champion et par partie', onDefeat: 'Possibles en défaite' }],
   shiny: ['Shiny', { chance: 'Chance de shiny' }],
   death: ['Mort', { onDefeat: 'Défaite = mort du champion joué' }],
   voidGames: ['Parties à vide', { penaltyKillRandom: 'Pénalité : un champion de l\'équipe meurt au hasard' }],
