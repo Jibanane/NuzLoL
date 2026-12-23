@@ -18,6 +18,31 @@ export function rawToKey(raw) {
   return m ? ALIAS[m[1]] || m[1] : null;
 }
 
+// Viego prend l'apparence de celui qu'il achève, et le jeu le renvoie alors sous le nom de sa victime :
+// ses kills et ses morts passeraient pour ceux d'un autre, parfois d'un allié. On rend à chaque joueur son vrai champion.
+// teams : champions des deux équipes d'après le client LoL ([] si inconnus), dans n'importe quel ordre. known : nom du joueur -> champion déjà reconnu, complété ici.
+const playerId = (p) => p.riotId || p.riotIdGameName || p.summonerName || '';
+export function realChampions(players, teams, known) {
+  const raw = new Map(players.map((p) => [p, rawToKey(p.rawChampionName)]));
+  const twice = (p) => players.some((x) => x !== p && raw.get(x) === raw.get(p)); // la victime est toujours dans la partie : son nom apparaît deux fois
+  // quelle liste du client correspond à quel côté : celle qui a le plus de champions en commun
+  const sides = [...new Set(players.map((p) => p.team))]; const common = (side, list) => players.filter((p) => p.team === side && list?.includes(raw.get(p))).length;
+  const score = (lists) => sides.reduce((n, side, i) => n + common(side, lists[i]), 0);
+  const swapped = [teams[1], teams[0]]; const best = sides.length === 2 && teams.length === 2 && score(teams) !== score(swapped) ? (score(teams) > score(swapped) ? teams : swapped) : [];
+  return players.map((p) => {
+    let key = raw.get(p);
+    const mates = players.filter((x) => x.team === p.team).map((x) => raw.get(x));
+    const roster = best[sides.indexOf(p.team)];
+    if (roster?.length === mates.length && mates.filter((k) => !roster.includes(k)).length <= 1) {
+      if (!roster.includes(key)) key = roster.find((k) => !mates.includes(k)) || null;
+      known.set(playerId(p), key);
+    } else if (known.has(playerId(p))) key = known.get(playerId(p));
+    else if (twice(p)) key = null; // impossible de savoir lequel des deux est le vrai : ses kills attendent qu'il reprenne sa forme
+    else known.set(playerId(p), key);
+    return { ...p, rawChampionName: key ? `game_character_displayname_${key}` : '' };
+  });
+}
+
 function rankOf(ranked, queueId) {
   const q = ranked?.queueMap?.[RANK_QUEUE[queueId]] || ranked?.queues?.find((x) => x.queueType === RANK_QUEUE[queueId]);
   if (!q) return null;
@@ -170,11 +195,13 @@ export class Watcher extends EventEmitter {
         const sess = await this.lcu.session().catch(() => null);
         this.game.queueId ||= sess?.gameData?.queue?.id ?? null;
         this.game.gameId = sess?.gameData?.gameId || null;
+        this.game.teams = [sess?.gameData?.teamOne, sess?.gameData?.teamTwo].map((t) => (t || []).map((p) => (p.championId ? this.idToKey(p.championId) : null))).filter((t) => t.length && t.every(Boolean));
       }
       if (!this.game.ranked) this.game.ranked = await this.lcu.ranked().catch(() => null);
       const snap = await live.all().catch(() => null);
       if (snap) {
         for (const e of snap.events?.Events || []) this.game.events.set(e.EventID, e);
+        snap.allPlayers = realChampions(snap.allPlayers || [], this.game.teams || [], this.game.known ||= new Map());
         this.game.snap = { ...snap, events: [...this.game.events.values()] };
         const k = killsFromLive(this.game.snap);
         const enemies = k?.me ? snap.allPlayers.filter((p) => p.team !== k.me.team).map((p) => rawToKey(p.rawChampionName)).filter(Boolean) : null;

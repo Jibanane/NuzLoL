@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Watcher, killsFromLive, rawToKey } from '../src/lol/watcher.js';
+import { Watcher, killsFromLive, rawToKey, realChampions } from '../src/lol/watcher.js';
 
 const ids = { 103: 'Ahri', 64: 'LeeSin', 62: 'MonkeyKing', 222: 'Jinx', 412: 'Thresh', 86: 'Garen' };
 const P = (name, champ, team) => ({ riotIdGameName: name, riotId: `${name}#EUW`, summonerName: name, rawChampionName: `game_character_displayname_${champ}`, team, position: name === 'Moi' ? 'MIDDLE' : '', items: [], runes: { keystone: { id: 8112, displayName: 'Électrocution' }, primaryRuneTree: { displayName: 'Domination' }, secondaryRuneTree: { displayName: 'Sorcellerie' } } });
@@ -55,4 +55,17 @@ test('sans données live, les kills sont à saisir', async () => {
   assert.equal(g.champion, 'Garen');
   assert.equal(g.win, false);
   assert.deepEqual(g.enemies, ['Thresh']);
+});
+
+test('Viego transformé : ses morts lui reviennent, jamais à l\'allié dont il a pris l\'apparence', () => {
+  const team = (viego) => [P('Moi', 'Karthus', 'ORDER'), P('Allie', 'Kaisa', 'ORDER'), P('Ennemi1', viego, 'CHAOS'), P('Ennemi2', 'Thresh', 'CHAOS')];
+  const events = [{ EventID: 1, EventName: 'ChampionKill', KillerName: 'Moi', VictimName: 'Ennemi1' }, { EventID: 2, EventName: 'ChampionKill', KillerName: 'Ennemi1', VictimName: 'Allie' }];
+  const kills = (viego, teams, known) => killsFromLive({ activePlayer: snap.activePlayer, allPlayers: realChampions(team(viego), teams, known), events }).kills;
+  const rosters = [['Karthus', 'Kaisa'], ['Thresh', 'Viego']];
+  for (const form of ['Viego', 'Kaisa', 'Karthus']) assert.deepEqual(kills(form, rosters, new Map()), { Viego: 1 }, form);
+  // sans les équipes du client : reconnu dès qu'il a été vu sous sa vraie forme, et rien n'est compté d'ici là
+  const known = new Map(); assert.deepEqual(kills('Kaisa', [], known), {}); assert.deepEqual(kills('Viego', [], known), { Viego: 1 }); assert.deepEqual(kills('Kaisa', [], known), { Viego: 1 });
+  // Viego joué par toi : ton champion reste Viego
+  const mine = realChampions([P('Moi', 'Thresh', 'ORDER'), P('Allie', 'Kaisa', 'ORDER'), P('Ennemi1', 'Jinx', 'CHAOS'), P('Ennemi2', 'Thresh', 'CHAOS')], [['Viego', 'Kaisa'], ['Jinx', 'Thresh']], new Map());
+  assert.equal(rawToKey(mine[0].rawChampionName), 'Viego'); assert.equal(rawToKey(mine[3].rawChampionName), 'Thresh');
 });
