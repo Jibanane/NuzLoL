@@ -51,7 +51,7 @@ Le bouton de version, en haut à droite, ouvre le patchnote. L'historique est da
 | Parties de capture | Les 5 premières parties donnent chacune une roulette, gagnées ou perdues : la roue tourne avant la mort du champion, donc une défaite ne termine pas la run. Ensuite, une roulette toutes les 2 victoires, classée comprise. Le tout se règle en haut de l'onglet Règles (en classée, un palier de LP peut remplacer les victoires) |
 | Objets | Bloqués du chargement de la partie jusqu'à ce que son résultat soit compté |
 | Roue de capture | Seulement les champions tués pendant la partie, pondérés par tes kills sur eux. Partie de capture perdue = pas de capture |
-| Drops | 2 % de chance de capturer un champion à chaque kill sur lui (3 kills : 3 tirages) |
+| Drops | Chaque kill peut capturer le champion tué : 2 % au premier kill sur lui, puis 1 % de plus à chaque nouveau kill dans la partie |
 | Partie à vide | Jouer un champion hors équipe (ban, mort, PC…) : la partie ne compte pas |
 | Négligence | Pas joué depuis 6 parties : mécontent. Depuis 10 : il s'en va |
 | Obéissance | Joué 5 parties d'affilée : il refuse la partie suivante |
